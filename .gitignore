@@ -1,0 +1,73 @@
+# Ignore everything unless a rule below explicitly allows it.
+*
+
+# Repository metadata and the parent POM.
+!/.gitignore
+!/.gitattributes
+!/.editorconfig
+!/LICENSE
+!/*.md
+!/pom.xml
+
+# Maven Wrapper (only-script distribution).
+!/mvnw
+!/mvnw.cmd
+!/.mvn/
+!/.mvn/wrapper/
+!/.mvn/wrapper/maven-wrapper.properties
+
+# GitHub workflows and project documentation.
+!/.github/
+!/.github/workflows/
+!/.github/workflows/*.yml
+!/.github/workflows/*.yaml
+!/docs/
+!/docs/**/
+!/docs/**/*.md
+!/docs/**/*.png
+!/docs/**/*.svg
+!/docs/**/*.puml
+
+# Maven modules. Git must be able to traverse every parent directory.
+!/roachopia-*/
+!/roachopia-*/pom.xml
+!/roachopia-*/README.md
+!/roachopia-*/src/
+!/roachopia-*/src/main/
+!/roachopia-*/src/test/
+
+# Java sources and tests.
+!/roachopia-*/src/*/java/
+!/roachopia-*/src/*/java/**/
+!/roachopia-*/src/*/java/**/*.java
+
+# Runtime assets, configuration and test fixtures.
+!/roachopia-*/src/*/resources/
+!/roachopia-*/src/*/resources/**/
+!/roachopia-*/src/*/resources/**/*.fxml
+!/roachopia-*/src/*/resources/**/*.css
+!/roachopia-*/src/*/resources/**/*.properties
+!/roachopia-*/src/*/resources/**/*.xml
+!/roachopia-*/src/*/resources/**/*.json
+!/roachopia-*/src/*/resources/**/*.yaml
+!/roachopia-*/src/*/resources/**/*.yml
+!/roachopia-*/src/*/resources/**/*.sql
+!/roachopia-*/src/*/resources/**/*.csv
+!/roachopia-*/src/*/resources/**/*.txt
+!/roachopia-*/src/*/resources/**/*.svg
+!/roachopia-*/src/*/resources/**/*.png
+!/roachopia-*/src/*/resources/**/*.jpg
+!/roachopia-*/src/*/resources/**/*.jpeg
+!/roachopia-*/src/*/resources/**/*.ico
+!/roachopia-*/src/*/resources/**/*.ttf
+!/roachopia-*/src/*/resources/**/*.otf
+!/roachopia-*/src/*/resources/**/*.wav
+!/roachopia-*/src/*/resources/**/*.mp3
+
+# Keep local overrides and IDE metadata out of allowed subtrees.
+.idea/
+.vscode/
+.env
+.env.*
+*.local.*
+application-local.*

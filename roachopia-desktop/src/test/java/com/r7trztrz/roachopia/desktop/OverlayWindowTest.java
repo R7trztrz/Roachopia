@@ -2,12 +2,13 @@ package com.r7trztrz.roachopia.desktop;
 
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
@@ -55,12 +56,25 @@ class OverlayWindowTest {
                 assertEquals(bounds.getWidth(), overlay.getWidth(), 1);
                 assertEquals(bounds.getHeight(), overlay.getHeight(), 1);
 
-                Circle marker = (Circle) overlay.getScene().getRoot().getChildrenUnmodifiable().get(0);
-                assertEquals(bounds.getWidth() / 2, marker.getLayoutX(), 1);
-                assertEquals(bounds.getHeight() / 2, marker.getLayoutY(), 1);
+                var root = overlay.getScene().getRoot();
+                assertEquals(1, root.getChildrenUnmodifiable().size());
+                Canvas canvas = assertInstanceOf(Canvas.class, root.getChildrenUnmodifiable().get(0));
+                assertEquals(bounds.getWidth(), canvas.getWidth(), 1);
+                assertEquals(bounds.getHeight(), canvas.getHeight(), 1);
+                double centerX = canvas.getWidth() / 2;
+                double centerY = canvas.getHeight() / 2;
                 var pixels = overlay.getScene().snapshot(null).getPixelReader();
                 assertEquals(Color.TRANSPARENT, pixels.getColor(0, 0));
-                assertEquals(Color.CORAL, pixels.getColor((int) marker.getLayoutX(), (int) marker.getLayoutY()));
+                assertEquals(Color.CORAL, pixels.getColor((int) centerX, (int) centerY));
+
+                // This point lies inside the bounding square but outside the circle.
+                click(canvas, centerX + 35, centerY + 35);
+                assertTrue(overlay.isShowing());
+
+                root.resize(centerX, centerY);
+                assertEquals(centerX, canvas.getWidth());
+                assertEquals(centerY, canvas.getHeight());
+                root.resize(centerX * 2, centerY * 2);
 
                 hide.fire();
                 assertFalse(overlay.isShowing());
@@ -70,8 +84,8 @@ class OverlayWindowTest {
                 assertFalse(overlay.isShowing());
                 assertFalse(show.isDisabled());
                 show.fire();
-                marker.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, null, 1,
-                        false, false, false, false, false, false, false, false, false, true, null));
+                assertSame(canvas, root.getChildrenUnmodifiable().get(0));
+                click(canvas, centerX, centerY);
                 assertFalse(overlay.isShowing());
                 show.fire();
                 controller.close();
@@ -87,6 +101,11 @@ class OverlayWindowTest {
         } finally {
             Platform.exit();
         }
+    }
+
+    private void click(Canvas canvas, double x, double y) {
+        canvas.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, x, y, 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, false, false, false, true, false, true, null));
     }
 
     private Button button(Stage controller, String text) {

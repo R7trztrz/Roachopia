@@ -1,17 +1,21 @@
 package com.r7trztrz.roachopia.desktop;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.stage.Window;
+import javafx.util.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -55,14 +59,29 @@ class OverlayWindowTest {
                 assertEquals(bounds.getWidth(), overlay.getWidth(), 1);
                 assertEquals(bounds.getHeight(), overlay.getHeight(), 1);
 
-                Circle marker = (Circle) overlay.getScene().getRoot().getChildrenUnmodifiable().get(0);
-                assertEquals(bounds.getWidth() / 2, marker.getLayoutX(), 1);
-                assertEquals(bounds.getHeight() / 2, marker.getLayoutY(), 1);
+                var root = overlay.getScene().getRoot();
+                assertEquals(1, root.getChildrenUnmodifiable().size());
+                Canvas canvas = assertInstanceOf(Canvas.class, root.getChildrenUnmodifiable().get(0));
+                assertEquals(bounds.getWidth(), canvas.getWidth(), 1);
+                assertEquals(bounds.getHeight(), canvas.getHeight(), 1);
+                double centerX = canvas.getWidth() / 2;
+                double centerY = canvas.getHeight() / 2;
                 var pixels = overlay.getScene().snapshot(null).getPixelReader();
                 assertEquals(Color.TRANSPARENT, pixels.getColor(0, 0));
-                assertEquals(Color.CORAL, pixels.getColor((int) marker.getLayoutX(), (int) marker.getLayoutY()));
+                assertEquals(Color.CORAL, pixels.getColor((int) centerX, (int) centerY));
 
+                // This point lies inside the bounding square but outside the circle.
+                click(canvas, centerX + 35, centerY + 35);
+                assertTrue(overlay.isShowing());
+
+                root.resize(centerX, centerY);
+                assertEquals(centerX, canvas.getWidth());
+                assertEquals(centerY, canvas.getHeight());
+                root.resize(centerX * 2, centerY * 2);
+
+                assertLoopActivity(canvas, true);
                 hide.fire();
+                assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
                 show.fire();
                 overlay.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
@@ -70,23 +89,53 @@ class OverlayWindowTest {
                 assertFalse(overlay.isShowing());
                 assertFalse(show.isDisabled());
                 show.fire();
-                marker.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, null, 1,
-                        false, false, false, false, false, false, false, false, false, true, null));
+                assertSame(canvas, root.getChildrenUnmodifiable().get(0));
+                assertLoopActivity(canvas, true);
+                click(canvas, centerX, centerY);
                 assertFalse(overlay.isShowing());
                 show.fire();
                 controller.close();
+                assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
             } finally {
                 controller.close();
             }
             return null;
         });
-        Platform.startup(scenario);
+        Platform.startup(() -> {
+            // Keep pulses available for the check after the last window closes.
+            Platform.setImplicitExit(false);
+            Platform.runLater(scenario);
+        });
         try {
             scenario.get(15, TimeUnit.SECONDS);
         } finally {
             Platform.exit();
         }
+    }
+
+    private void assertLoopActivity(Canvas canvas, boolean active) {
+        // A live frame must erase this probe. A stopped loop must leave it untouched.
+        var graphics = canvas.getGraphicsContext2D();
+        graphics.setFill(Color.BLUE);
+        graphics.fillRect(0, 0, 4, 4);
+
+        // Yield to actual JavaFX pulses without blocking the application thread.
+        PauseTransition delay = new PauseTransition(Duration.millis(250));
+        delay.setOnFinished(event -> Platform.exitNestedEventLoop(delay, null));
+        delay.play();
+        Platform.enterNestedEventLoop(delay);
+
+        SnapshotParameters parameters = new SnapshotParameters();
+        parameters.setFill(Color.TRANSPARENT);
+        parameters.setViewport(new Rectangle2D(0, 0, 4, 4));
+        var pixels = canvas.snapshot(parameters, null).getPixelReader();
+        assertEquals(active ? Color.TRANSPARENT : Color.BLUE, pixels.getColor(1, 1));
+    }
+
+    private void click(Canvas canvas, double x, double y) {
+        canvas.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, x, y, 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, false, false, false, true, false, true, null));
     }
 
     private Button button(Stage controller, String text) {

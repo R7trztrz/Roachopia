@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "id": "roachopia:common",
+  "designSize": 512,
+  "defaultSize": 64,
+  "origin": [256, 256],
+  "forwardAngle": 154,
+  "outline": {
+    "color": "#fff7e6",
+    "extraStrokeWidth": 10
+  },
+  "legs": {
+    "color": "#231f20",
+    "strokeWidth": 17,
+    "segments": [
+      {
+        "id": "rear-far",
+        "root": [361, 174],
+        "joint": [385, 83],
+        "tip": [422, 75],
+        "phaseGroup": 0
+      },
+      {
+        "id": "middle-far",
+        "root": [305, 151],
+        "joint": [300, 86],
+        "tip": [325, 62],
+        "phaseGroup": 1
+      },
+      {
+        "id": "front-far",
+        "root": [230, 185],
+        "joint": [202, 109],
+        "tip": [167, 113],
+        "phaseGroup": 0
+      },
+      {
+        "id": "rear-near",
+        "root": [407, 265],
+        "joint": [468, 294],
+        "tip": [470, 330],
+        "phaseGroup": 1
+      },
+      {
+        "id": "middle-near",
+        "root": [321, 325],
+        "joint": [369, 382],
+        "tip": [351, 414],
+        "phaseGroup": 0
+      },
+      {
+        "id": "front-near",
+        "root": [204, 352],
+        "joint": [231, 422],
+        "tip": [204, 444],
+        "phaseGroup": 1
+      }
+    ]
+  },
+  "body": {
+    "texture": "body/base.png",
+    "outline": "body/base-outline.png"
+  },
+  "wings": {
+    "pivot": [212, 251],
+    "membraneFar": {
+      "texture": "wings/membrane.png",
+      "outline": "wings/membrane-outline.png"
+    },
+    "membraneNear": {
+      "texture": "wings/membrane.png",
+      "outline": "wings/membrane-outline.png"
+    },
+    "coverFar": {
+      "texture": "wings/cover-far.png",
+      "outline": "wings/cover-far-outline.png"
+    },
+    "coverNear": {
+      "texture": "wings/cover-near.png",
+      "outline": "wings/cover-near-outline.png"
+    }
+  },
+  "head": {
+    "pivot": [160, 298],
+    "texture": "head/base.png",
+    "outline": "head/base-outline.png",
+    "eyesPivot": [142, 306],
+    "faces": {
+      "normal": {
+        "eyes": "head/eyes.png",
+        "mouth": "head/mouth.png"
+      },
+      "scared": {
+        "eyes": "head/eyes.png",
+        "mouth": "head/mouth-scared.png"
+      },
+      "dead": {
+        "eyes": "head/eyes-dead.png",
+        "mouth": "head/mouth-dead.png"
+      }
+    },
+    "antennae": {
+      "color": "#231f20",
+      "strokeWidth": 14,
+      "curves": [
+        {
+          "root": [127, 264],
+          "controls": [
+            [111, 184],
+            [65, 143]
+          ],
+          "tip": [24, 146]
+        },
+        {
+          "root": [144, 249],
+          "controls": [
+            [137, 116]
+          ],
+          "tip": [69, 69]
+        }
+      ]
+    }
+  }
+}

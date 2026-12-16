@@ -41,6 +41,21 @@
 !/roachopia-*/src/*/java/**/
 !/roachopia-*/src/*/java/**/*.java
 
+# Standalone artwork generator.
+!/tools/
+!/tools/asset-generator/
+!/tools/asset-generator/pom.xml
+!/tools/asset-generator/src/
+!/tools/asset-generator/src/**/
+!/tools/asset-generator/src/**/*.java
+
+# Editable artwork and rig documentation.
+!/assets-source/
+!/assets-source/README.md
+!/assets-source/roaches/
+!/assets-source/roaches/**/
+!/assets-source/roaches/**/*.svg
+
 # Runtime assets, configuration and test fixtures.
 !/roachopia-*/src/*/resources/
 !/roachopia-*/src/*/resources/**/

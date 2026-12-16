@@ -14,6 +14,8 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 
+import java.io.IOException;
+
 /**
  * Owns the JavaFX lifecycle and the primary Roachopia window.
  *
@@ -44,6 +46,10 @@ public final class RoachopiaApplication extends Application {
             content.getChildren().add(createControls(overlay));
             // Closing the primary stage must also dismiss the independent overlay.
             stage.setOnHidden(event -> overlay.close());
+        } catch (IOException error) {
+            System.getLogger(RoachopiaApplication.class.getName())
+                    .log(System.Logger.Level.ERROR, "Failed to load roach artwork", error);
+            content.getChildren().add(new Label("无法加载小强素材，请检查游戏资源是否完整。"));
         } catch (UnsupportedOperationException unavailable) {
             content.getChildren().add(new Label("当前环境不支持透明窗口，无法显示覆盖层。"));
         }
@@ -63,8 +69,8 @@ public final class RoachopiaApplication extends Application {
 
         Label status = new Label();
         status.textProperty().bind(Bindings.when(overlay.showingProperty())
-                .then("点击橙色圆点，或在覆盖层获得焦点时按 Esc 隐藏")
-                .otherwise("覆盖层已隐藏 · 显示后可在主屏中央看到橙色圆点"));
+                .then("点击右上角 × 隐藏覆盖层，或在覆盖层获得焦点时按 Esc")
+                .otherwise("覆盖层已隐藏 · 显示后可在主屏中央看到小强"));
         status.setTextFill(Color.web("#61594f"));
 
         HBox actions = new HBox(12, show, hide);

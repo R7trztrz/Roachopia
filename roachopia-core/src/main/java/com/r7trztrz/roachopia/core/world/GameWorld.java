@@ -78,6 +78,19 @@ public final class GameWorld {
         return residents.removeIf(roach -> roach.id().equals(id));
     }
 
+    /** Advance all residents once in insertion order on the game thread. */
+    public void update(double deltaSeconds) {
+        if (!Double.isFinite(deltaSeconds) || deltaSeconds < 0) {
+            throw new IllegalArgumentException("Time step must be finite and non-negative");
+        }
+        if (deltaSeconds == 0) {
+            return;
+        }
+        for (Roach roach : residents) {
+            roach.update(deltaSeconds, width, height, radius(roach.attributes()), random);
+        }
+    }
+
     /** Preserve the entry edge on resize and keep settled centers within the new bounds. */
     public void resize(double newWidth, double newHeight) {
         if (!Double.isFinite(newWidth) || !Double.isFinite(newHeight)
@@ -87,15 +100,16 @@ public final class GameWorld {
         if (width == newWidth && height == newHeight) {
             return;
         }
-        residents.replaceAll(roach -> {
+        for (Roach roach : residents) {
             double radius = radius(roach.attributes());
             if (roach.state() == RoachState.ENTERING) {
-                return EntryEdge.resizeEntry(roach, radius, width, height, newWidth, newHeight);
+                EntryEdge.resizeEntry(roach, radius, width, height, newWidth, newHeight);
+                continue;
             }
             double x = Math.max(radius, Math.min(roach.x(), newWidth - radius));
             double y = Math.max(radius, Math.min(roach.y(), newHeight - radius));
-            return new Roach(roach.id(), roach.attributes(), roach.appearance(), x, y, roach.heading(), roach.state());
-        });
+            roach.reposition(x, y, roach.heading());
+        }
         width = newWidth;
         height = newHeight;
     }

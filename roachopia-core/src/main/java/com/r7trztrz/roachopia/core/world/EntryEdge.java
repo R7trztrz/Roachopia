@@ -39,21 +39,20 @@ enum EntryEdge {
         return Roach.entering(x, y, inward + tangentSign * tilt);
     }
 
-    static Roach resizeEntry(Roach roach, double radius, double width, double height,
+    static void resizeEntry(Roach roach, double radius, double width, double height,
                              double newWidth, double newHeight) {
         if (roach.x() < radius) {
-            return LEFT.reposition(roach, radius, height, newHeight, roach.x());
+            LEFT.reposition(roach, radius, height, newHeight, roach.x());
+        } else if (roach.x() > width - radius) {
+            RIGHT.reposition(roach, radius, height, newHeight, newWidth - (width - roach.x()));
+        } else if (roach.y() < radius) {
+            TOP.reposition(roach, radius, width, newWidth, roach.y());
+        } else {
+            BOTTOM.reposition(roach, radius, width, newWidth, newHeight - (height - roach.y()));
         }
-        if (roach.x() > width - radius) {
-            return RIGHT.reposition(roach, radius, height, newHeight, newWidth - (width - roach.x()));
-        }
-        if (roach.y() < radius) {
-            return TOP.reposition(roach, radius, width, newWidth, roach.y());
-        }
-        return BOTTOM.reposition(roach, radius, width, newWidth, newHeight - (height - roach.y()));
     }
 
-    private Roach reposition(Roach roach, double radius, double oldLength, double newLength, double across) {
+    private void reposition(Roach roach, double radius, double oldLength, double newLength, double across) {
         double oldAlong = horizontal() ? roach.x() : roach.y();
         double fraction = oldLength == 2 * radius ? 0.5 : (oldAlong - radius) / (oldLength - 2 * radius);
         double along = radius + fraction * (newLength - 2 * radius);
@@ -61,9 +60,8 @@ enum EntryEdge {
         double min = -maxTilt(along - radius, radius);
         double max = maxTilt(newLength - radius - along, radius);
         double tilt = Math.max(min, Math.min(max, angle * tangentSign));
-        return new Roach(roach.id(), roach.attributes(), roach.appearance(),
-                horizontal() ? along : across, horizontal() ? across : along,
-                inward + tangentSign * tilt, roach.state());
+        roach.reposition(horizontal() ? along : across, horizontal() ? across : along,
+                inward + tangentSign * tilt);
     }
 
     private boolean horizontal() {

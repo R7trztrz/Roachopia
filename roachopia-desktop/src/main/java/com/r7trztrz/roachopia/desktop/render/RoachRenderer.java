@@ -12,8 +12,8 @@ import java.io.IOException;
 import java.util.Map;
 
 /**
- * Paints a resting roach in the rig's design coordinates. The caller owns
- * placement and canvas clearing. Reuse one renderer for each loaded pack.
+ * Paints a resting roach on a shared canvas without clearing other entities.
+ * Reuse one renderer for each loaded pack.
  *
  * @author Simon Tian
  */
@@ -32,10 +32,32 @@ public final class RoachRenderer {
         antennae = Color.web(rig.head().antennae().color());
     }
 
-    /** Draw the whole rim first so adjacent parts do not acquire internal seams. */
+    /** Draw the untransformed artwork in its original design coordinates. */
     public void render(GraphicsContext graphics) {
+        renderAt(graphics, rig.origin().x(), rig.origin().y(), rig.designSize(), rig.forwardAngle());
+    }
+
+    /**
+     * Place the rig origin at (x, y) in the caller's coordinate system.
+     * Size is the unrotated design square's side in logical pixels.
+     * Headings are clockwise degrees from the right, with positive Y down.
+     */
+    public void renderAt(GraphicsContext graphics, double x, double y, double size, double headingDegrees) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(headingDegrees)
+                || !Double.isFinite(size) || size <= 0) {
+            throw new IllegalArgumentException("Expected finite coordinates and heading and a positive finite size");
+        }
+
         graphics.save();
         try {
+            // Move the design origin to zero before scaling and rotating the entire pose.
+            double scale = size / rig.designSize();
+            graphics.translate(x, y);
+            graphics.rotate((headingDegrees % 360) - rig.forwardAngle());
+            graphics.scale(scale, scale);
+            graphics.translate(-rig.origin().x(), -rig.origin().y());
+
+            // Both passes share the same transform, including the procedural strokes.
             graphics.setLineCap(StrokeLineCap.ROUND);
             graphics.setLineJoin(StrokeLineJoin.ROUND);
             drawPass(graphics, true);

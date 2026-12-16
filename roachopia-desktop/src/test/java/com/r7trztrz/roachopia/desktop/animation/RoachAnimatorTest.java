@@ -25,6 +25,13 @@ class RoachAnimatorTest {
             new AnimationProfile.Walk(56, 28, 12, 2.6, 1.2, 6), 0.12));
 
     @Test
+    void entryAndWalkingSelectOneVisualClip() {
+        assertEquals(AnimationClip.IDLE, RoachAnimator.clipFor(IDLE));
+        assertEquals(AnimationClip.WALK, RoachAnimator.clipFor(ENTERING));
+        assertEquals(AnimationClip.WALK, RoachAnimator.clipFor(WALKING));
+    }
+
+    @Test
     void idleUsesElapsedSecondsAndLeavesLegsStill() {
         var roach = create(ZERO, IDLE, 80, 1);
         advance(roach, 0.65);
@@ -45,7 +52,7 @@ class RoachAnimatorTest {
         advance(ordinary, 0.175);
         advance(fast, 0.0875);
         advance(giant, 0.35);
-        var expected = animator.sampleCycle(WALKING, 0.25);
+        var expected = animator.sampleCycle(AnimationClip.WALK, 0.25);
         assertEquals(expected, animator.sample(ordinary));
         assertEquals(expected, animator.sample(fast));
         assertEquals(expected, animator.sample(giant));
@@ -57,20 +64,20 @@ class RoachAnimatorTest {
                 -32, 100, 0, ENTERING);
         advance(roach, 0.7);
         assertEquals(ENTERING, roach.state());
-        assertEquals(animator.sampleCycle(WALKING, 0), animator.sample(roach));
+        assertEquals(animator.sampleCycle(AnimationClip.WALK, 0), animator.sample(roach));
         advance(roach, 0.1);
         assertEquals(WALKING, roach.state());
         assertEquals(0, roach.stateTime(), EPSILON);
-        assertEquals(animator.sampleCycle(WALKING, 8.0 / 56), animator.sample(roach));
+        assertEquals(animator.sampleCycle(AnimationClip.WALK, 8.0 / 56), animator.sample(roach));
     }
 
     @Test
     void alternatingTripodsAreHalfACycleApart() {
-        var start = animator.sampleCycle(WALKING, 0);
+        var start = animator.sampleCycle(AnimationClip.WALK, 0);
         assertEquals(28, start.legReach(0));
         assertEquals(-28, start.legReach(1));
-        var first = animator.sampleCycle(WALKING, 0.25);
-        var second = animator.sampleCycle(WALKING, 0.75);
+        var first = animator.sampleCycle(AnimationClip.WALK, 0.25);
+        var second = animator.sampleCycle(AnimationClip.WALK, 0.75);
         assertEquals(12, first.legLift(0), EPSILON);
         assertEquals(0, first.legLift(1));
         assertEquals(0, second.legLift(0));
@@ -92,9 +99,11 @@ class RoachAnimatorTest {
 
     @Test
     void previewWrapsCyclesInBothDirections() {
-        assertEquals(animator.sampleCycle(IDLE, 0), animator.sampleCycle(IDLE, 1));
-        assertEquals(animator.sampleCycle(WALKING, -0.25), animator.sampleCycle(WALKING, 2.75));
-        assertThrows(IllegalArgumentException.class, () -> animator.sampleCycle(IDLE, Double.NaN));
+        assertEquals(animator.sampleCycle(AnimationClip.IDLE, 0),
+                animator.sampleCycle(AnimationClip.IDLE, 1));
+        assertEquals(animator.sampleCycle(AnimationClip.WALK, -0.25),
+                animator.sampleCycle(AnimationClip.WALK, 2.75));
+        assertThrows(IllegalArgumentException.class, () -> animator.sampleCycle(AnimationClip.IDLE, Double.NaN));
     }
 
     private Roach create(UUID id, RoachState state, double speed, double scale) {

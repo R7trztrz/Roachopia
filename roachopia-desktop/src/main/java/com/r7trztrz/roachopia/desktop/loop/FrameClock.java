@@ -10,13 +10,20 @@ import java.util.OptionalDouble;
  */
 final class FrameClock {
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
-    private static final int MAX_FPS = 60;
     private static final long MAX_DELTA_NANOS = 100_000_000L;
 
+    private int fps = 60;
     private boolean initialized;
     private long lastPulse;
     private long lastFrame;
     private long phase;
+
+    void setFrameRate(int fps) {
+        if (fps != 30 && fps != 60) {
+            throw new IllegalArgumentException("Expected 30 or 60 FPS");
+        }
+        this.fps = fps;
+    }
 
     void reset() {
         initialized = false;
@@ -28,7 +35,7 @@ final class FrameClock {
             initialized = true;
             lastPulse = lastFrame = now;
             // Accept timestamps rounded down by less than one nanosecond.
-            phase = MAX_FPS - 1;
+            phase = fps - 1;
             return OptionalDouble.of(0);
         }
 
@@ -38,9 +45,9 @@ final class FrameClock {
         }
         lastPulse = now;
 
-        // Scale time by FPS to avoid rounding the fractional 60 Hz frame period.
+        // Scale time by FPS to avoid rounding the fractional frame period.
         // Retain fractional progress on fast displays, but discard missed frames.
-        phase += Math.min(elapsed, MAX_DELTA_NANOS) * MAX_FPS;
+        phase += Math.min(elapsed, MAX_DELTA_NANOS) * fps;
         if (phase < NANOS_PER_SECOND) {
             return OptionalDouble.empty();
         }

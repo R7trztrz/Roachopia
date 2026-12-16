@@ -20,6 +20,11 @@ public final class GameLoop extends AnimationTimer {
         this.onFrame = Objects.requireNonNull(onFrame, "onFrame");
     }
 
+    /** Change the pacing limit without discarding time since the last delivered frame. */
+    public void setFrameRate(int fps) {
+        clock.setFrameRate(fps);
+    }
+
     @Override
     public void start() {
         if (!running) {

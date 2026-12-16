@@ -6,6 +6,7 @@ import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -92,7 +93,16 @@ public final class RoachopiaApplication extends Application {
 
         HBox actions = new HBox(12, show, hide);
         actions.setAlignment(Pos.CENTER);
-        VBox controls = new VBox(16, actions, arrivals, status);
+        ChoiceBox<Integer> fps = new ChoiceBox<>();
+        fps.setId("frame-rate");
+        fps.getItems().addAll(30, 60);
+        fps.setValue(60);
+        fps.setOnAction(event -> overlay.setFrameRate(fps.getValue()));
+        Label limit = new Label("帧率上限 (FPS)");
+        limit.setLabelFor(fps);
+        HBox pacing = new HBox(12, limit, fps);
+        pacing.setAlignment(Pos.CENTER);
+        VBox controls = new VBox(16, actions, arrivals, pacing, status);
         controls.setAlignment(Pos.CENTER);
         controls.setStyle("-fx-padding: 24 0 0 0; -fx-font-size: 14px;");
         return controls;

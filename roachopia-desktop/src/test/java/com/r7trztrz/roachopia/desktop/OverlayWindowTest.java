@@ -7,6 +7,7 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -97,7 +98,13 @@ class OverlayWindowTest {
                 assertEquals(centerY, canvas.getHeight());
                 root.resize(centerX * 2, centerY * 2);
 
+                var fps = assertInstanceOf(ChoiceBox.class, controller.getScene().lookup("#frame-rate"));
+                assertEquals(60, fps.getValue());
+                fps.getSelectionModel().selectFirst();
+                assertEquals(30, fps.getValue());
                 assertLoopActivity(canvas, true);
+                fps.getSelectionModel().selectLast();
+                assertEquals(60, fps.getValue());
                 spawn.fire();
                 assertEquals("当前数量  2 / " + limit, population.getText());
                 hide.fire();

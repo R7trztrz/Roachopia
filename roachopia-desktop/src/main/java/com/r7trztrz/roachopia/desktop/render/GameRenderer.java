@@ -1,11 +1,15 @@
 package com.r7trztrz.roachopia.desktop.render;
 
 import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.animation.RoachPose;
 import com.r7trztrz.roachopia.desktop.animation.WorldAnimator;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import javafx.scene.canvas.Canvas;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Paints one frame on the shared canvas without advancing simulation time.
@@ -16,6 +20,7 @@ public final class GameRenderer {
     private final Canvas canvas;
     private final RoachRenderer common;
     private final WorldAnimator animator;
+    private final List<RoachPose> poses = new ArrayList<>();
 
     public GameRenderer(Canvas canvas, RoachAssets assets) throws IOException {
         this.canvas = canvas;
@@ -24,13 +29,26 @@ public final class GameRenderer {
     }
 
     public void render(GameWorld world) {
+        render(world, null);
+    }
+
+    /** Collect poses in draw order to time the whole animation pass with one clock read. */
+    public void render(GameWorld world, FrameMetrics metrics) {
+        var residents = world.roaches();
+        poses.clear();
+        animator.forEachPose(residents, (roach, pose) -> poses.add(pose));
+        if (metrics != null) {
+            metrics.animationComplete();
+        }
+
         var graphics = canvas.getGraphicsContext2D();
         graphics.clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
         double baseSize = world.config().baseSize();
         // All current spawns share the common pack. Later arrivals paint over earlier ones.
-        animator.forEachPose(world.roaches(), (roach, pose) -> {
+        for (int i = 0; i < residents.size(); i++) {
+            var roach = residents.get(i);
             double size = baseSize * roach.attributes().sizeScale();
-            common.renderAt(graphics, roach.x(), roach.y(), size, roach.heading(), pose);
-        });
+            common.renderAt(graphics, roach.x(), roach.y(), size, roach.heading(), poses.get(i));
+        }
     }
 }

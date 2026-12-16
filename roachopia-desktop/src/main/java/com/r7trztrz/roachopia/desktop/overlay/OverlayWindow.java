@@ -4,6 +4,8 @@ import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
+import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
+import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
@@ -41,6 +43,7 @@ public final class OverlayWindow {
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
+    private final FrameMetrics metrics = Boolean.getBoolean("roachopia.dev") ? new FrameMetrics() : null;
     private boolean firstShow = true;
 
     public OverlayWindow() throws IOException {
@@ -56,8 +59,17 @@ public final class OverlayWindow {
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         renderer = new GameRenderer(canvas, assets);
         loop = new GameLoop(deltaSeconds -> {
+            if (metrics != null) {
+                metrics.beginFrame();
+            }
             world.update(deltaSeconds);
-            renderer.render(world);
+            if (metrics != null) {
+                metrics.logicComplete();
+            }
+            renderer.render(world, metrics);
+            if (metrics != null) {
+                metrics.endFrame();
+            }
         });
 
         stage = new Stage(StageStyle.TRANSPARENT);
@@ -84,7 +96,25 @@ public final class OverlayWindow {
             }
             loop.start();
         });
-        stage.setOnHidden(event -> loop.stop());
+        stage.setOnHidden(event -> {
+            loop.stop();
+            if (metrics != null) {
+                var snapshot = metrics.snapshot();
+                if (snapshot.samples() > 0) {
+                    System.getLogger(OverlayWindow.class.getName()).log(System.Logger.Level.INFO,
+                            snapshot + " " + RuntimeMetrics.sample());
+                }
+                metrics.reset();
+            }
+        });
+    }
+
+    /** Change the overlay limit independently of the animation preview. */
+    public void setFrameRate(int fps) {
+        loop.setFrameRate(fps);
+        if (metrics != null) {
+            metrics.reset();
+        }
     }
 
     private Button createCloseButton() {

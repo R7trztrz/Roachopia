@@ -25,4 +25,30 @@
         </dependency>
     </dependencies>
 
+    <!-- Launch only after the reactor has packaged the sibling modules. -->
+    <profiles>
+        <profile>
+            <id>run</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.openjfx</groupId>
+                        <artifactId>javafx-maven-plugin</artifactId>
+                        <configuration>
+                            <mainClass>com.r7trztrz.roachopia.app.Main</mainClass>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>launch-desktop</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

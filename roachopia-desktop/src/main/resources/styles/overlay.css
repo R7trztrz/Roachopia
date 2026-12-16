@@ -1,0 +1,34 @@
+.root {
+    -fx-background-color: transparent;
+}
+
+#overlay-close {
+    -fx-min-width: 32px;
+    -fx-pref-width: 32px;
+    -fx-max-width: 32px;
+    -fx-min-height: 32px;
+    -fx-pref-height: 32px;
+    -fx-max-height: 32px;
+    -fx-padding: 0;
+    -fx-background-insets: 0;
+    -fx-background-radius: 16px;
+    -fx-background-color: #302721;
+    -fx-border-radius: 16px;
+    -fx-border-color: #fff7e6;
+    -fx-border-width: 2px;
+    -fx-text-fill: #fff7e6;
+    -fx-font-size: 20px;
+    -fx-cursor: hand;
+}
+
+#overlay-close:focused {
+    -fx-border-color: #ffcb80;
+}
+
+#overlay-close:hover {
+    -fx-background-color: #ac412f;
+}
+
+#overlay-close:pressed {
+    -fx-background-color: #802f24;
+}

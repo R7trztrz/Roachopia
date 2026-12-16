@@ -62,7 +62,12 @@ class OverlayWindowTest {
                 assertEquals(bounds.getHeight(), overlay.getHeight(), 1);
 
                 var root = overlay.getScene().getRoot();
-                assertEquals(1, root.getChildrenUnmodifiable().size());
+                assertEquals(2, root.getChildrenUnmodifiable().size());
+                Button close = assertInstanceOf(Button.class, root.lookup("#overlay-close"));
+                assertEquals(32, close.getWidth(), 0.01);
+                assertEquals(32, close.getHeight(), 0.01);
+                assertEquals(16, close.getLayoutY(), 1);
+                assertEquals(16, overlay.getScene().getWidth() - close.getLayoutX() - close.getWidth(), 1);
                 Canvas canvas = assertInstanceOf(Canvas.class, root.getChildrenUnmodifiable().get(0));
                 assertEquals(bounds.getWidth(), canvas.getWidth(), 1);
                 assertEquals(bounds.getHeight(), canvas.getHeight(), 1);
@@ -70,10 +75,13 @@ class OverlayWindowTest {
                 double centerY = canvas.getHeight() / 2;
                 var pixels = overlay.getScene().snapshot(null).getPixelReader();
                 assertEquals(Color.TRANSPARENT, pixels.getColor(0, 0));
-                assertEquals(Color.CORAL, pixels.getColor((int) centerX, (int) centerY));
+                // Probe the wing and the transparent space just beyond the default sprite.
+                assertEquals(Color.web("#c69770"), pixels.getColor((int) centerX + 8, (int) centerY - 5));
+                assertEquals(Color.TRANSPARENT, pixels.getColor((int) centerX + 34, (int) centerY));
+                assertTrue(pixels.getColor((int) close.getLayoutX() + 16, 32).isOpaque());
+                assertEquals(Color.TRANSPARENT, pixels.getColor((int) close.getLayoutX(), 16));
 
-                // This point lies inside the bounding square but outside the circle.
-                click(canvas, centerX + 35, centerY + 35);
+                click(canvas, centerX, centerY);
                 assertTrue(overlay.isShowing());
 
                 root.resize(centerX, centerY);
@@ -93,7 +101,7 @@ class OverlayWindowTest {
                 show.fire();
                 assertSame(canvas, root.getChildrenUnmodifiable().get(0));
                 assertLoopActivity(canvas, true);
-                click(canvas, centerX, centerY);
+                close.fire();
                 assertFalse(overlay.isShowing());
                 show.fire();
                 controller.close();

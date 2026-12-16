@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.tools.preview;
 
+import com.r7trztrz.roachopia.desktop.animation.RoachPose;
 import com.r7trztrz.roachopia.desktop.render.RoachRenderer;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.layout.Region;
@@ -12,6 +13,7 @@ import javafx.scene.layout.Region;
 final class PreviewCanvas extends Region {
     private final Canvas canvas = new Canvas();
     private final RoachRenderer renderer;
+    private RoachPose pose = RoachPose.REST;
     private double diameter;
     private double heading;
 
@@ -28,12 +30,17 @@ final class PreviewCanvas extends Region {
         requestLayout();
     }
 
+    void setPose(RoachPose pose) {
+        this.pose = pose;
+        requestLayout();
+    }
+
     @Override
     protected void layoutChildren() {
         canvas.setWidth(getWidth());
         canvas.setHeight(getHeight());
         var graphics = canvas.getGraphicsContext2D();
         graphics.clearRect(0, 0, getWidth(), getHeight());
-        renderer.renderAt(graphics, getWidth() / 2, getHeight() / 2, diameter, heading);
+        renderer.renderAt(graphics, getWidth() / 2, getHeight() / 2, diameter, heading, pose);
     }
 }

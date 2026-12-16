@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.tools.preview;
 
 import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
@@ -10,6 +11,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.Slider;
 import javafx.scene.image.PixelFormat;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -19,10 +22,12 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.Arrays;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -52,7 +57,10 @@ class PreviewApplicationTest {
                 var scene = stage.getScene();
                 var duration = (Label) scene.lookup("#duration");
                 assertTrue(duration.getText().contains("2.60"));
+                checkMotion(scene, canvas);
                 ((RadioButton) scene.lookup("#WALK")).fire();
+                checkMotion(scene, canvas);
+                checkShortcuts(scene);
                 assertTrue(duration.getText().contains("0.70"));
                 var zoom = (Slider) scene.lookup("#zoom");
                 var size = (Slider) scene.lookup("#size");
@@ -96,6 +104,58 @@ class PreviewApplicationTest {
         } finally {
             Platform.exit();
         }
+    }
+
+    private static void checkMotion(Scene scene, Canvas canvas) {
+        Slider seek = (Slider) scene.lookup("#seek");
+        assertEquals(0, seek.getValue());
+        int[] start = pixels(canvas);
+        var play = (Button) scene.lookup("#play");
+        play.fire();
+        assertEquals("暂停", play.getText());
+        seek.setValue(0.25);
+        assertEquals("播放", play.getText());
+        assertFalse(Arrays.equals(start, pixels(canvas)), "Expected a distinct quarter-cycle pose");
+        seek.setValue(1);
+        assertTrue(Arrays.equals(start, pixels(canvas)), "Loop endpoints must match");
+    }
+
+    private static int[] pixels(Canvas canvas) {
+        canvas.getScene().getRoot().layout();
+        var frame = canvas.snapshot(null, null);
+        int width = (int) frame.getWidth();
+        int height = (int) frame.getHeight();
+        int[] data = new int[width * height];
+        frame.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), data, 0, width);
+        return data;
+    }
+
+    private static void checkShortcuts(Scene scene) {
+        Slider seek = (Slider) scene.lookup("#seek");
+        var zoom = (Slider) scene.lookup("#zoom");
+        zoom.setValue(200);
+        key(scene, KeyCode.DIGIT0);
+        assertEquals(400, zoom.getValue());
+        key(scene, KeyCode.HOME);
+        assertEquals(0, seek.getValue());
+        key(scene, KeyCode.RIGHT);
+        assertEquals(1.0 / 42, seek.getValue(), 1e-10);
+        key(scene, KeyCode.LEFT);
+        assertEquals(0, seek.getValue());
+        key(scene, KeyCode.L);
+        key(scene, KeyCode.LEFT);
+        assertEquals(0, seek.getValue());
+        key(scene, KeyCode.L);
+        key(scene, KeyCode.F5);
+        var play = (Button) scene.lookup("#play");
+        assertEquals("暂停", play.getText());
+        key(scene, KeyCode.SPACE);
+        assertEquals("播放", play.getText());
+    }
+
+    private static void key(Scene scene, KeyCode code) {
+        scene.getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code,
+                false, false, false, false));
     }
 
     private static void assertStableLabelPositions(Button reset, Slider... sliders) {

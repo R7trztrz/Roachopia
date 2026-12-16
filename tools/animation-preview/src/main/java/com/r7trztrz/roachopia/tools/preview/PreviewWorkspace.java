@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.tools.preview;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.animation.AnimationClip;
 import com.r7trztrz.roachopia.desktop.animation.AnimationProfile;
+import com.r7trztrz.roachopia.desktop.animation.RoachAnimator;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.render.RoachRenderer;
 import javafx.geometry.Pos;
@@ -13,7 +14,10 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.Separator;
 import javafx.scene.control.Slider;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.BackgroundImage;
@@ -25,10 +29,9 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
 import java.io.IOException;
-import java.util.Locale;
 
 /**
- * Connects the clip list, static viewport, view settings and reference timeline.
+ * Connects the clip list, animated viewport, view settings and reference timeline.
  * All changes stay in this workspace and leave production resources untouched.
  *
  * @author Simon Tian
@@ -42,21 +45,33 @@ final class PreviewWorkspace extends BorderPane {
     private final Slider heading = slider("heading", 0, 360);
     private final ChoiceBox<String> backdrop = new ChoiceBox<>();
     private final Label summary = new Label();
-    private final Label duration = new Label();
-    private final HBox ticks = new HBox();
+    private final PreviewTimeline timeline;
     private AnimationClip clip = AnimationClip.IDLE;
 
     PreviewWorkspace(RoachAssets assets) throws IOException {
         profile = assets.animation();
         forward = assets.rig().forwardAngle();
         viewport = new PreviewCanvas(new RoachRenderer(assets, RoachAssets.COMMON));
+        var animator = new RoachAnimator(profile);
+        timeline = new PreviewTimeline(progress -> viewport.setPose(animator.sampleCycle(clip, progress)));
+        addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (backdrop.isShowing() || event.isShortcutDown() || event.isAltDown() || event.isShiftDown()) {
+                return;
+            }
+            if (event.getCode() == KeyCode.DIGIT0 || event.getCode() == KeyCode.NUMPAD0) {
+                resetView();
+                event.consume();
+            } else {
+                timeline.shortcut(event);
+            }
+        });
         setTop(row(label("Roachopia", "brand"), label("动画预览", "title"),
-                spacer(), label("静态预览", "badge")));
+                spacer(), label("逐帧参考  ·  60 Hz", "badge")));
         getTop().getStyleClass().add("header");
         setLeft(actions());
         setCenter(viewport);
         setRight(properties());
-        setBottom(timeline());
+        setBottom(timeline);
         resetView();
     }
 
@@ -76,7 +91,7 @@ final class PreviewWorkspace extends BorderPane {
                     return;
                 }
                 clip = action;
-                updateCycle();
+                updateCycle(true);
             });
             list.getChildren().add(button);
         }
@@ -87,6 +102,7 @@ final class PreviewWorkspace extends BorderPane {
     private VBox properties() {
         Button reset = new Button("复位视图");
         reset.setId("reset");
+        reset.setTooltip(new Tooltip("0"));
         reset.setOnAction(event -> resetView());
         backdrop.setId("backdrop");
         backdrop.getItems().addAll("米白", "深棕", "透明棋盘格");
@@ -117,7 +133,7 @@ final class PreviewWorkspace extends BorderPane {
             viewport.setView(Math.round(size.getValue()) * Math.round(zoom.getValue()) / 100.0,
                     Math.round(heading.getValue()));
             if (slider == size) {
-                updateCycle();
+                updateCycle(false);
             }
         });
         return new VBox(7, row(new Label(title), spacer(), value), slider);
@@ -130,29 +146,17 @@ final class PreviewWorkspace extends BorderPane {
         backdrop.getSelectionModel().selectFirst();
     }
 
-    private VBox timeline() {
-        duration.setId("duration");
-        duration.getStyleClass().add("value");
-        VBox strip = new VBox(10, row(label("时间轴", "title"), spacer(), duration),
-                new Separator(), ticks);
-        strip.getStyleClass().add("timeline");
-        return strip;
+    void pause() {
+        timeline.pause();
     }
 
-    private void updateCycle() {
+    private void updateCycle(boolean restart) {
         double seconds = PreviewCycle.seconds(profile, clip, Math.round(size.getValue()));
-        duration.setText(String.format(Locale.ROOT, "%s   ·   %.2f s / 周期", name(clip), seconds));
+        timeline.setCycle(name(clip), seconds, restart);
         summary.setText(switch (clip) {
             case IDLE -> "按时间驱动";
             case WALK -> "按移动距离驱动";
         });
-        ticks.getChildren().clear();
-        for (int i = 0; i <= 4; i++) {
-            if (i > 0) {
-                ticks.getChildren().add(spacer());
-            }
-            ticks.getChildren().add(label(String.format(Locale.ROOT, "%.3f s", seconds * i / 4), "muted"));
-        }
     }
 
     private static String name(AnimationClip action) {

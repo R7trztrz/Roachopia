@@ -42,3 +42,9 @@
 .slider:focused .thumb { -fx-effect: dropshadow(gaussian, #25735e88, 7, 0.3, 0, 0); }
 .slider .track { -fx-background-color: #dbded4; -fx-pref-height: 5; }
 .choice-box { -fx-padding: 4; }
+#play { -fx-background-color: #25735e; -fx-text-fill: white; -fx-font-weight: bold; }
+#play:hover { -fx-background-color: #195e4b; }
+#play:focused { -fx-border-color: #143f34; }
+#position { -fx-font-family: "Consolas"; -fx-font-size: 15px; }
+#seek { -fx-cursor: hand; }
+#speed { -fx-pref-width: 82; }

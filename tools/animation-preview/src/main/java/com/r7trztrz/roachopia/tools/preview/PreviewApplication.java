@@ -16,7 +16,9 @@ import java.util.Objects;
 public final class PreviewApplication extends Application {
     @Override
     public void start(Stage stage) throws IOException {
-        Scene scene = new Scene(new PreviewWorkspace(new RoachAssets()), 1200, 800);
+        var workspace = new PreviewWorkspace(new RoachAssets());
+        stage.setOnHidden(event -> workspace.pause());
+        Scene scene = new Scene(workspace, 1200, 800);
         var css = Objects.requireNonNull(getClass().getResource("preview.css"), "Missing preview.css");
         scene.getStylesheets().add(css.toExternalForm());
         stage.setTitle("Roachopia · 动画预览");

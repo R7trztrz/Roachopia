@@ -41,6 +41,13 @@
 !/roachopia-*/src/*/java/**/
 !/roachopia-*/src/*/java/**/*.java
 
+# Editable artwork and rig documentation.
+!/assets-source/
+!/assets-source/README.md
+!/assets-source/roaches/
+!/assets-source/roaches/**/
+!/assets-source/roaches/**/*.svg
+
 # Runtime assets, configuration and test fixtures.
 !/roachopia-*/src/*/resources/
 !/roachopia-*/src/*/resources/**/

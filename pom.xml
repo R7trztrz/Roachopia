@@ -18,6 +18,16 @@
         <module>roachopia-app</module>
     </modules>
 
+    <!-- Developer tools are opt-in and never required by the game. -->
+    <profiles>
+        <profile>
+            <id>animation-preview</id>
+            <modules>
+                <module>tools/animation-preview</module>
+            </modules>
+        </profile>
+    </profiles>
+
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

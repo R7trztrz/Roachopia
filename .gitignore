@@ -49,6 +49,14 @@
 !/tools/asset-generator/src/**/
 !/tools/asset-generator/src/**/*.java
 
+# Optional JavaFX animation preview.
+!/tools/animation-preview/
+!/tools/animation-preview/pom.xml
+!/tools/animation-preview/src/
+!/tools/animation-preview/src/**/
+!/tools/animation-preview/src/**/*.java
+!/tools/animation-preview/src/main/resources/**/*.css
+
 # Editable artwork and rig documentation.
 !/assets-source/
 !/assets-source/README.md

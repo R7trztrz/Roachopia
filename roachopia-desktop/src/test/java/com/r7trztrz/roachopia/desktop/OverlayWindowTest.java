@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop;
 
+import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
@@ -43,13 +44,14 @@ class OverlayWindowTest {
                 new RoachopiaApplication().start(controller);
                 Button show = button(controller, "显示覆盖层");
                 Button hide = button(controller, "隐藏覆盖层");
+                int limit = GameWorldConfig.DEFAULT.maxRoaches();
                 Button spawn = button(controller, "投放蟑螂");
                 Label population = assertInstanceOf(Label.class, controller.getScene().lookup("#population"));
                 assertTrue(hide.isDisabled());
                 assertTrue(spawn.isDisabled());
-                assertEquals("当前数量  0 / 500", population.getText());
+                assertEquals("当前数量  0 / " + limit, population.getText());
                 show.fire();
-                assertEquals("当前数量  1 / 500", population.getText());
+                assertEquals("当前数量  1 / " + limit, population.getText());
                 assertFalse(spawn.isDisabled());
 
                 Stage overlay = Window.getWindows().stream()
@@ -97,16 +99,16 @@ class OverlayWindowTest {
 
                 assertLoopActivity(canvas, true);
                 spawn.fire();
-                assertEquals("当前数量  2 / 500", population.getText());
+                assertEquals("当前数量  2 / " + limit, population.getText());
                 hide.fire();
                 assertTrue(spawn.isDisabled());
                 spawn.fire();
-                assertEquals("当前数量  2 / 500", population.getText());
+                assertEquals("当前数量  2 / " + limit, population.getText());
                 assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
                 show.fire();
                 assertFalse(spawn.isDisabled());
-                assertEquals("当前数量  2 / 500", population.getText());
+                assertEquals("当前数量  2 / " + limit, population.getText());
                 overlay.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
                         "", "", KeyCode.ESCAPE, false, false, false, false));
                 assertFalse(overlay.isShowing());
@@ -117,14 +119,14 @@ class OverlayWindowTest {
                 close.fire();
                 assertFalse(overlay.isShowing());
                 show.fire();
-                assertEquals("当前数量  2 / 500", population.getText());
+                assertEquals("当前数量  2 / " + limit, population.getText());
                 // Exercise the actual controller binding before the next animation pulse.
-                for (int i = 2; i < 500; i++) {
+                for (int i = 2; i < limit; i++) {
                     spawn.fire();
                 }
                 assertTrue(spawn.isDisabled());
                 spawn.fire();
-                assertEquals("当前数量  500 / 500", population.getText());
+                assertEquals("当前数量  " + limit + " / " + limit, population.getText());
                 controller.close();
                 assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());

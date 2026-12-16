@@ -20,16 +20,18 @@ class GameWorldTest {
     @Test
     void defaultLimitCanBeLoweredWithoutEviction() {
         var world = new GameWorld(1920, 1080);
+        int limit = world.config().maxRoaches();
+        assertEquals(100, limit);
         var view = world.roaches();
         assertTrue(view.isEmpty());
-        for (int i = 0; i < 500; i++) {
+        for (int i = 0; i < limit; i++) {
             assertTrue(world.spawnRoach().isPresent());
         }
-        assertEquals(500, view.size());
+        assertEquals(limit, view.size());
         assertThrows(UnsupportedOperationException.class, view::clear);
         assertTrue(world.spawnRoach().isEmpty());
-        world.setMaxRoaches(499);
-        assertEquals(500, view.size());
+        world.setMaxRoaches(limit - 1);
+        assertEquals(limit, view.size());
         UUID first = view.get(0).id();
         assertTrue(world.removeRoach(first));
         assertFalse(world.removeRoach(first));
@@ -37,7 +39,7 @@ class GameWorldTest {
         world.removeRoach(view.get(0).id());
         assertTrue(world.canSpawn());
         assertTrue(world.spawnRoach().isPresent());
-        assertEquals(499, view.size());
+        assertEquals(limit - 1, view.size());
     }
 
     @Test

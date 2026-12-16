@@ -42,9 +42,11 @@ public final class RoachopiaApplication extends Application {
         VBox content = new VBox(8, title, subtitle);
         content.setAlignment(Pos.CENTER);
 
+        Scene scene = new Scene(content, 640, 400, Color.web("#f8f6ef"));
         try {
             OverlayWindow overlay = new OverlayWindow();
             content.getChildren().add(createControls(overlay));
+            overlay.installPerformanceShortcut(scene);
             // Closing the primary stage must also dismiss the independent overlay.
             stage.setOnHidden(event -> overlay.close());
         } catch (IOException error) {
@@ -56,7 +58,7 @@ public final class RoachopiaApplication extends Application {
         }
 
         stage.setTitle("Roachopia");
-        stage.setScene(new Scene(content, 640, 400, Color.web("#f8f6ef")));
+        stage.setScene(scene);
         stage.show();
     }
 

@@ -10,6 +10,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -100,6 +101,7 @@ class OverlayWindowTest {
 
                 var fps = assertInstanceOf(ChoiceBox.class, controller.getScene().lookup("#frame-rate"));
                 assertEquals(60, fps.getValue());
+                checkPerformancePanel(controller, overlay, canvas);
                 fps.getSelectionModel().selectFirst();
                 assertEquals(30, fps.getValue());
                 assertLoopActivity(canvas, true);
@@ -146,23 +148,72 @@ class OverlayWindowTest {
         scenario.get(15, TimeUnit.SECONDS);
     }
 
+    private void checkPerformancePanel(Stage controller, Stage overlay, Canvas canvas) {
+        var shortcut = new KeyCodeCombination(KeyCode.F3);
+        var root = overlay.getScene().getRoot();
+        boolean developer = Boolean.getBoolean("roachopia.dev");
+        assertEquals(developer, controller.getScene().getAccelerators().containsKey(shortcut));
+        assertEquals(developer, overlay.getScene().getAccelerators().containsKey(shortcut));
+        assertNull(root.lookup("#performance-panel"));
+        pressF3(controller);
+        if (!developer) {
+            assertNull(root.lookup("#performance-panel"));
+            return;
+        }
+
+        var panel = assertInstanceOf(javafx.scene.layout.VBox.class, root.lookup("#performance-panel"));
+        assertTrue(panel.isMouseTransparent());
+        assertEquals("1 / " + GameWorldConfig.DEFAULT.maxRoaches(), ((Label) panel.lookup("#performance-population")).getText());
+        var fps = (Label) panel.lookup("#performance-fps");
+        assertTrue(fps.getText().endsWith(" / 60"));
+        var limit = (ChoiceBox<?>) controller.getScene().lookup("#frame-rate");
+        limit.getSelectionModel().selectFirst();
+        assertEquals("— / 30", fps.getText());
+        waitForPulses(1100);
+        assertTrue(fps.getText().matches("[0-9]+[.][0-9] / 30"), fps.getText());
+        assertEquals(16, panel.getLayoutX(), 1);
+        assertEquals(16, panel.getLayoutY(), 1);
+        assertTrue(((Label) panel.lookup("#performance-p99")).getText().endsWith(" ms"));
+        assertSame(canvas, root.getChildrenUnmodifiable().get(0));
+        limit.getSelectionModel().selectLast();
+        assertEquals("— / 60", fps.getText());
+        button(controller, "隐藏覆盖层").fire();
+        pressF3(controller);
+        button(controller, "显示覆盖层").fire();
+        assertSame(panel, root.lookup("#performance-panel"));
+        assertEquals("—", ((Label) panel.lookup("#performance-heap")).getText());
+        assertEquals("— / 60", fps.getText());
+        pressF3(overlay);
+        assertNull(root.lookup("#performance-panel"));
+        assertEquals(2, root.getChildrenUnmodifiable().size());
+    }
+
+    private void pressF3(Stage window) {
+        window.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
+                "", "", KeyCode.F3, false, false, false, false));
+    }
+
     private void assertLoopActivity(Canvas canvas, boolean active) {
         // A live frame must erase this probe. A stopped loop must leave it untouched.
         var graphics = canvas.getGraphicsContext2D();
         graphics.setFill(Color.BLUE);
         graphics.fillRect(0, 0, 4, 4);
 
-        // Yield to actual JavaFX pulses without blocking the application thread.
-        PauseTransition delay = new PauseTransition(Duration.millis(250));
-        delay.setOnFinished(event -> Platform.exitNestedEventLoop(delay, null));
-        delay.play();
-        Platform.enterNestedEventLoop(delay);
+        waitForPulses(250);
 
         SnapshotParameters parameters = new SnapshotParameters();
         parameters.setFill(Color.TRANSPARENT);
         parameters.setViewport(new Rectangle2D(0, 0, 4, 4));
         var pixels = canvas.snapshot(parameters, null).getPixelReader();
         assertEquals(!active, Color.BLUE.equals(pixels.getColor(1, 1)));
+    }
+
+    private void waitForPulses(int millis) {
+        // Yield to actual JavaFX pulses without blocking the application thread.
+        PauseTransition delay = new PauseTransition(Duration.millis(millis));
+        delay.setOnFinished(event -> Platform.exitNestedEventLoop(delay, null));
+        delay.play();
+        Platform.enterNestedEventLoop(delay);
     }
 
     private void click(Canvas canvas, double x, double y) {

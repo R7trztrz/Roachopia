@@ -1,5 +1,7 @@
 package com.r7trztrz.roachopia.desktop.render;
 
+import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.JavaFxExtension;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import javafx.application.Platform;
@@ -18,6 +20,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Random;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -154,6 +157,46 @@ class RoachRendererTest {
             }
             assertThrows(IllegalArgumentException.class, () -> renderer.renderAt(graphics, 0, 0, 0, 0));
             assertThrows(IllegalArgumentException.class, () -> renderer.renderAt(graphics, 0, 0, 64, Double.NaN));
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void rendersTheWholePopulationAndClearsOldPositions() throws Exception {
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            var canvas = new Canvas(720, 400);
+            var renderer = new GameRenderer(canvas, new RoachAssets());
+            var world = new GameWorld(720, 400, GameWorldConfig.DEFAULT, new Random(42));
+            for (int i = 0; i < 8; i++) {
+                world.spawnRoach().orElseThrow();
+            }
+            for (int i = 0; i < 120; i++) {
+                world.update(1.0 / 60);
+            }
+            renderer.render(world);
+            var image = snapshot(canvas);
+            writePreview(image, "world");
+            for (var roach : world.roaches()) {
+                int x = (int) roach.x();
+                int y = (int) roach.y();
+                assertTrue(image.getPixelReader().getColor(x, y).isOpaque());
+                assertEquals(160, roach.distanceTraveled(), 1e-8);
+            }
+
+            // Move all residents away from their original positions in a controlled layout.
+            for (int i = 0; i < world.roaches().size(); i++) {
+                world.roaches().get(i).reposition(80 + 80 * i, 50, 90);
+            }
+            renderer.render(world);
+            world.update(1);
+            renderer.render(world);
+            var pixels = snapshot(canvas).getPixelReader();
+            for (int x = 80; x <= 640; x += 80) {
+                assertEquals(Color.TRANSPARENT, pixels.getColor(x, 50));
+                assertTrue(pixels.getColor(x, 130).isOpaque());
+            }
             return null;
         });
         Platform.runLater(scenario);

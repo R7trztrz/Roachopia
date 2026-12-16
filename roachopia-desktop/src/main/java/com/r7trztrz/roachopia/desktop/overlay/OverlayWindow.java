@@ -1,12 +1,15 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
-import com.r7trztrz.roachopia.desktop.asset.RoachRig;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
-import com.r7trztrz.roachopia.desktop.render.RoachRenderer;
+import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
@@ -22,6 +25,7 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import java.io.IOException;
+import java.util.random.RandomGenerator;
 
 /**
  * Manages a reusable, transparent overlay on the primary display.
@@ -33,9 +37,11 @@ public final class OverlayWindow {
     private final Stage stage;
     private final StackPane root = new StackPane();
     private final Canvas canvas = new Canvas();
-    private final RoachRig rig;
-    private final RoachRenderer renderer;
+    private final GameWorld world;
+    private final GameRenderer renderer;
+    private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
+    private boolean firstShow = true;
 
     public OverlayWindow() throws IOException {
         // Prevent an opaque, always-on-top fallback on unsupported platforms.
@@ -45,9 +51,14 @@ public final class OverlayWindow {
 
         // Resolve the complete pack once, before showing the always-on-top window.
         RoachAssets assets = new RoachAssets();
-        rig = assets.rig();
-        renderer = new RoachRenderer(assets, RoachAssets.COMMON);
-        loop = new GameLoop(deltaSeconds -> render());
+        var initialBounds = Screen.getPrimary().getVisualBounds();
+        var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize());
+        world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
+        renderer = new GameRenderer(canvas, assets);
+        loop = new GameLoop(deltaSeconds -> {
+            world.update(deltaSeconds);
+            renderer.render(world);
+        });
 
         stage = new Stage(StageStyle.TRANSPARENT);
         stage.setTitle("Roachopia Overlay");
@@ -66,7 +77,13 @@ public final class OverlayWindow {
         stage.setScene(scene);
 
         // All exit paths, including controller shutdown, hide the same stage.
-        stage.setOnShown(event -> loop.start());
+        stage.setOnShown(event -> {
+            if (firstShow) {
+                firstShow = false;
+                spawnRoach();
+            }
+            loop.start();
+        });
         stage.setOnHidden(event -> loop.stop());
     }
 
@@ -84,16 +101,26 @@ public final class OverlayWindow {
         canvas.setWidth(width);
         canvas.setHeight(height);
 
-        // Resize immediately, even before the first animation pulse.
-        render();
+        // Ignore transient layout sizes that cannot contain a full collision circle.
+        if (width >= world.config().baseSize() && height >= world.config().baseSize()) {
+            world.resize(width, height);
+            renderer.render(world);
+        }
     }
 
-    private void render() {
-        double width = canvas.getWidth();
-        double height = canvas.getHeight();
-        var graphics = canvas.getGraphicsContext2D();
-        graphics.clearRect(0, 0, width, height);
-        renderer.renderAt(graphics, width / 2, height / 2, rig.defaultSize(), rig.forwardAngle());
+    public ReadOnlyIntegerProperty populationProperty() {
+        return population.getReadOnlyProperty();
+    }
+
+    public int maxRoaches() {
+        return world.config().maxRoaches();
+    }
+
+    /** Both automatic and manual arrivals use the world's population limit. */
+    public void spawnRoach() {
+        if (stage.isShowing() && world.spawnRoach().isPresent()) {
+            population.set(world.roaches().size());
+        }
     }
 
     public ReadOnlyBooleanProperty showingProperty() {

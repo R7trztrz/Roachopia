@@ -6,6 +6,7 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -42,8 +43,14 @@ class OverlayWindowTest {
                 new RoachopiaApplication().start(controller);
                 Button show = button(controller, "显示覆盖层");
                 Button hide = button(controller, "隐藏覆盖层");
+                Button spawn = button(controller, "投放蟑螂");
+                Label population = assertInstanceOf(Label.class, controller.getScene().lookup("#population"));
                 assertTrue(hide.isDisabled());
+                assertTrue(spawn.isDisabled());
+                assertEquals("当前数量  0 / 500", population.getText());
                 show.fire();
+                assertEquals("当前数量  1 / 500", population.getText());
+                assertFalse(spawn.isDisabled());
 
                 Stage overlay = Window.getWindows().stream()
                         .filter(window -> window != controller && window instanceof Stage)
@@ -75,9 +82,8 @@ class OverlayWindowTest {
                 double centerY = canvas.getHeight() / 2;
                 var pixels = overlay.getScene().snapshot(null).getPixelReader();
                 assertEquals(Color.TRANSPARENT, pixels.getColor(0, 0));
-                // Probe the wing and the transparent space just beyond the default sprite.
-                assertEquals(Color.web("#c69770"), pixels.getColor((int) centerX + 8, (int) centerY - 5));
-                assertEquals(Color.TRANSPARENT, pixels.getColor((int) centerX + 34, (int) centerY));
+                // The first arrival starts offscreen instead of occupying the center.
+                assertEquals(Color.TRANSPARENT, pixels.getColor((int) centerX, (int) centerY));
                 assertTrue(pixels.getColor((int) close.getLayoutX() + 16, 32).isOpaque());
                 assertEquals(Color.TRANSPARENT, pixels.getColor((int) close.getLayoutX(), 16));
 
@@ -90,10 +96,17 @@ class OverlayWindowTest {
                 root.resize(centerX * 2, centerY * 2);
 
                 assertLoopActivity(canvas, true);
+                spawn.fire();
+                assertEquals("当前数量  2 / 500", population.getText());
                 hide.fire();
+                assertTrue(spawn.isDisabled());
+                spawn.fire();
+                assertEquals("当前数量  2 / 500", population.getText());
                 assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
                 show.fire();
+                assertFalse(spawn.isDisabled());
+                assertEquals("当前数量  2 / 500", population.getText());
                 overlay.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
                         "", "", KeyCode.ESCAPE, false, false, false, false));
                 assertFalse(overlay.isShowing());
@@ -104,6 +117,14 @@ class OverlayWindowTest {
                 close.fire();
                 assertFalse(overlay.isShowing());
                 show.fire();
+                assertEquals("当前数量  2 / 500", population.getText());
+                // Exercise the actual controller binding before the next animation pulse.
+                for (int i = 2; i < 500; i++) {
+                    spawn.fire();
+                }
+                assertTrue(spawn.isDisabled());
+                spawn.fire();
+                assertEquals("当前数量  500 / 500", population.getText());
                 controller.close();
                 assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
@@ -132,7 +153,7 @@ class OverlayWindowTest {
         parameters.setFill(Color.TRANSPARENT);
         parameters.setViewport(new Rectangle2D(0, 0, 4, 4));
         var pixels = canvas.snapshot(parameters, null).getPixelReader();
-        assertEquals(active ? Color.TRANSPARENT : Color.BLUE, pixels.getColor(1, 1));
+        assertEquals(!active, Color.BLUE.equals(pixels.getColor(1, 1)));
     }
 
     private void click(Canvas canvas, double x, double y) {

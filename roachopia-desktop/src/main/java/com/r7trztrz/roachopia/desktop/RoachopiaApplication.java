@@ -67,15 +67,32 @@ public final class RoachopiaApplication extends Application {
         show.disableProperty().bind(overlay.showingProperty());
         hide.disableProperty().bind(overlay.showingProperty().not());
 
+        Button spawn = new Button("投放蟑螂");
+        spawn.setOnAction(event -> overlay.spawnRoach());
+        var count = overlay.populationProperty();
+        var full = count.greaterThanOrEqualTo(overlay.maxRoaches());
+        spawn.disableProperty().bind(overlay.showingProperty().not().or(full));
+
+        Label population = new Label();
+        population.setId("population");
+        population.textProperty().bind(count.asString("当前数量  %d / " + overlay.maxRoaches()));
+        population.setTextFill(Color.web("#25735e"));
+        HBox arrivals = new HBox(16, spawn, population);
+        arrivals.setAlignment(Pos.CENTER);
+
         Label status = new Label();
         status.textProperty().bind(Bindings.when(overlay.showingProperty())
-                .then("点击右上角 × 隐藏覆盖层，或在覆盖层获得焦点时按 Esc")
-                .otherwise("覆盖层已隐藏 · 显示后可在主屏中央看到小强"));
+                .then(Bindings.when(full)
+                        .then("已达到投放上限")
+                        .otherwise("点击右上角 × 隐藏覆盖层，或在覆盖层获得焦点时按 Esc"))
+                .otherwise(Bindings.when(count.isEqualTo(0))
+                        .then("显示覆盖层后，第一只小强会从屏幕边缘爬入")
+                        .otherwise("已暂停 · 再次显示覆盖层后继续爬行")));
         status.setTextFill(Color.web("#61594f"));
 
         HBox actions = new HBox(12, show, hide);
         actions.setAlignment(Pos.CENTER);
-        VBox controls = new VBox(16, actions, status);
+        VBox controls = new VBox(16, actions, arrivals, status);
         controls.setAlignment(Pos.CENTER);
         controls.setStyle("-fx-padding: 24 0 0 0; -fx-font-size: 14px;");
         return controls;

@@ -1,7 +1,9 @@
 package com.r7trztrz.roachopia.desktop;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
@@ -13,6 +15,7 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.stage.Window;
+import javafx.util.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -76,7 +79,9 @@ class OverlayWindowTest {
                 assertEquals(centerY, canvas.getHeight());
                 root.resize(centerX * 2, centerY * 2);
 
+                assertLoopActivity(canvas, true);
                 hide.fire();
+                assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
                 show.fire();
                 overlay.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
@@ -85,22 +90,47 @@ class OverlayWindowTest {
                 assertFalse(show.isDisabled());
                 show.fire();
                 assertSame(canvas, root.getChildrenUnmodifiable().get(0));
+                assertLoopActivity(canvas, true);
                 click(canvas, centerX, centerY);
                 assertFalse(overlay.isShowing());
                 show.fire();
                 controller.close();
+                assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
             } finally {
                 controller.close();
             }
             return null;
         });
-        Platform.startup(scenario);
+        Platform.startup(() -> {
+            // Keep pulses available for the check after the last window closes.
+            Platform.setImplicitExit(false);
+            Platform.runLater(scenario);
+        });
         try {
             scenario.get(15, TimeUnit.SECONDS);
         } finally {
             Platform.exit();
         }
+    }
+
+    private void assertLoopActivity(Canvas canvas, boolean active) {
+        // A live frame must erase this probe. A stopped loop must leave it untouched.
+        var graphics = canvas.getGraphicsContext2D();
+        graphics.setFill(Color.BLUE);
+        graphics.fillRect(0, 0, 4, 4);
+
+        // Yield to actual JavaFX pulses without blocking the application thread.
+        PauseTransition delay = new PauseTransition(Duration.millis(250));
+        delay.setOnFinished(event -> Platform.exitNestedEventLoop(delay, null));
+        delay.play();
+        Platform.enterNestedEventLoop(delay);
+
+        SnapshotParameters parameters = new SnapshotParameters();
+        parameters.setFill(Color.TRANSPARENT);
+        parameters.setViewport(new Rectangle2D(0, 0, 4, 4));
+        var pixels = canvas.snapshot(parameters, null).getPixelReader();
+        assertEquals(active ? Color.TRANSPARENT : Color.BLUE, pixels.getColor(1, 1));
     }
 
     private void click(Canvas canvas, double x, double y) {

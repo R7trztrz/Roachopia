@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -21,11 +22,11 @@ import javafx.stage.StageStyle;
  * @author Simon Tian
  */
 public final class OverlayWindow {
-    private static final double MARKER_RADIUS = 40;
-
     private final Stage stage;
     private final StackPane root = new StackPane();
     private final Canvas canvas = new Canvas();
+    private final OverlayMarker marker = new OverlayMarker();
+    private final GameLoop loop = new GameLoop(this::onFrame);
 
     public OverlayWindow() {
         // Prevent an opaque, always-on-top fallback on unsupported platforms.
@@ -44,7 +45,7 @@ public final class OverlayWindow {
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         canvas.setOnMouseClicked(event -> {
-            if (hitsMarker(event.getX(), event.getY())) {
+            if (marker.contains(event.getX() - canvas.getWidth() / 2, event.getY() - canvas.getHeight() / 2)) {
                 hide();
             }
         });
@@ -53,24 +54,35 @@ public final class OverlayWindow {
         scene.getAccelerators().put(
                 new KeyCodeCombination(KeyCode.ESCAPE), this::hide);
         stage.setScene(scene);
+
+        // All exit paths, including controller shutdown, hide the same stage.
+        stage.setOnShown(event -> loop.start());
+        stage.setOnHidden(event -> loop.stop());
+    }
+
+    private void onFrame(double deltaSeconds) {
+        if (deltaSeconds > 0) {
+            marker.update(deltaSeconds);
+        }
+        render();
     }
 
     private void resizeCanvas(double width, double height) {
         canvas.setWidth(width);
         canvas.setHeight(height);
 
-        // Clear the previous marker when the center moves after a resize.
+        // Resize immediately, even before the first animation pulse.
+        render();
+    }
+
+    private void render() {
+        double width = canvas.getWidth();
+        double height = canvas.getHeight();
+        double radius = marker.radius();
         var graphics = canvas.getGraphicsContext2D();
         graphics.clearRect(0, 0, width, height);
         graphics.setFill(Color.CORAL);
-        graphics.fillOval(width / 2 - MARKER_RADIUS, height / 2 - MARKER_RADIUS,
-                MARKER_RADIUS * 2, MARKER_RADIUS * 2);
-    }
-
-    private boolean hitsMarker(double x, double y) {
-        double dx = x - canvas.getWidth() / 2;
-        double dy = y - canvas.getHeight() / 2;
-        return dx * dx + dy * dy <= MARKER_RADIUS * MARKER_RADIUS;
+        graphics.fillOval(width / 2 - radius, height / 2 - radius, radius * 2, radius * 2);
     }
 
     public ReadOnlyBooleanProperty showingProperty() {

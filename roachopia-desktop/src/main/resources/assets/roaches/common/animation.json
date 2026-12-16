@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "idle": {
+    "period": 2.6,
+    "breathing": 0.016,
+    "headRotation": 1.8,
+    "antennaAmplitude": 9
+  },
+  "walk": {
+    "cycleDistance": 56,
+    "stride": 28,
+    "lift": 12,
+    "bodySway": 2.6,
+    "headRotation": 1.2,
+    "antennaAmplitude": 6
+  },
+  "transitionDuration": 0.12
+}

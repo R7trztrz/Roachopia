@@ -17,6 +17,7 @@ import javafx.stage.StageStyle;
 import javafx.stage.Window;
 import javafx.util.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.concurrent.FutureTask;
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Simon Tian
  */
 @EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
+@ExtendWith(JavaFxExtension.class)
 class OverlayWindowTest {
     @Test
     void overlayTracksThePrimaryDisplayAndClosesWithTheController() throws Exception {
@@ -102,16 +104,8 @@ class OverlayWindowTest {
             }
             return null;
         });
-        Platform.startup(() -> {
-            // Keep pulses available for the check after the last window closes.
-            Platform.setImplicitExit(false);
-            Platform.runLater(scenario);
-        });
-        try {
-            scenario.get(15, TimeUnit.SECONDS);
-        } finally {
-            Platform.exit();
-        }
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
     }
 
     private void assertLoopActivity(Canvas canvas, boolean active) {

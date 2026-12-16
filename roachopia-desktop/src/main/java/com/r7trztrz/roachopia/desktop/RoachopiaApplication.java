@@ -1,9 +1,13 @@
 package com.r7trztrz.roachopia.desktop;
 
+import com.r7trztrz.roachopia.desktop.overlay.OverlayWindow;
 import javafx.application.Application;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
@@ -34,8 +38,40 @@ public final class RoachopiaApplication extends Application {
 
         VBox content = new VBox(8, title, subtitle);
         content.setAlignment(Pos.CENTER);
+
+        try {
+            OverlayWindow overlay = new OverlayWindow();
+            content.getChildren().add(createControls(overlay));
+            // Closing the primary stage must also dismiss the independent overlay.
+            stage.setOnHidden(event -> overlay.close());
+        } catch (UnsupportedOperationException unavailable) {
+            content.getChildren().add(new Label("当前环境不支持透明窗口，无法显示覆盖层。"));
+        }
+
         stage.setTitle("Roachopia");
         stage.setScene(new Scene(content, 640, 400, Color.web("#f8f6ef")));
         stage.show();
+    }
+
+    private VBox createControls(OverlayWindow overlay) {
+        Button show = new Button("显示覆盖层");
+        Button hide = new Button("隐藏覆盖层");
+        show.setOnAction(event -> overlay.show());
+        hide.setOnAction(event -> overlay.hide());
+        show.disableProperty().bind(overlay.showingProperty());
+        hide.disableProperty().bind(overlay.showingProperty().not());
+
+        Label status = new Label();
+        status.textProperty().bind(Bindings.when(overlay.showingProperty())
+                .then("点击橙色圆点，或在覆盖层获得焦点时按 Esc 隐藏")
+                .otherwise("覆盖层已隐藏 · 显示后可在主屏中央看到橙色圆点"));
+        status.setTextFill(Color.web("#61594f"));
+
+        HBox actions = new HBox(12, show, hide);
+        actions.setAlignment(Pos.CENTER);
+        VBox controls = new VBox(16, actions, status);
+        controls.setAlignment(Pos.CENTER);
+        controls.setStyle("-fx-padding: 24 0 0 0; -fx-font-size: 14px;");
+        return controls;
     }
 }

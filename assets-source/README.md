@@ -26,8 +26,31 @@ defaultSize / designSize around origin. The default size is in logical pixels.
 ## Texture mapping
 
 PNG paths are relative to the manifest. Each color texture maps to the
-same relative SVG under `roaches/common/`. The planned 256 × 256 exports
+same relative SVG under `roaches/common/`. The 256 × 256 exports
 include separate `-outline.png` variants only where requested by the rig.
 The two SVGs under `paths/` are editable references for procedural strokes.
 Keep their coordinates in sync with the rig. They do not produce PNGs.
 
+## Generate textures
+
+Run from the repository root with JDK 17. The generator is a standalone
+Maven project. The regular game build uses the committed PNG files.
+
+```powershell
+.\mvnw.cmd -f tools/asset-generator/pom.xml clean verify exec:exec
+```
+
+The generator replaces matching PNGs under the desktop resources directory.
+Review the diff and remove obsolete outputs when renaming or deleting parts.
+Commit the artwork and generated textures together. Only use trusted project
+SVGs. Outlined components use paths with explicit numeric stroke-width values.
+
+## Compatible part overrides
+
+Place a variant beside `common`, keeping the same relative SVG names.
+For example, use `roaches/red-wings/wings/cover-far.svg` and
+`roaches/red-wings/wings/cover-near.svg`. These produce four files under
+`assets/roaches/red-wings/wings/` including both outlines. No extra rig or
+copies of unchanged parts are needed. Variants use the common pivots and
+stroke settings. Only paths declared by the common rig are exported.
+Selection and fallback to common parts belong to the future runtime loader.

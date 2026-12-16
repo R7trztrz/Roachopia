@@ -1,0 +1,24 @@
+package com.r7trztrz.roachopia.tools.preview;
+
+import com.r7trztrz.roachopia.core.roach.RoachAttributes;
+import com.r7trztrz.roachopia.core.world.GameWorldConfig;
+import com.r7trztrz.roachopia.desktop.animation.AnimationClip;
+import com.r7trztrz.roachopia.desktop.animation.AnimationProfile;
+
+/**
+ * Computes reference timing at the default walk speed, independently of camera zoom.
+ *
+ * @author Simon Tian
+ */
+final class PreviewCycle {
+    private PreviewCycle() {
+    }
+
+    static double seconds(AnimationProfile profile, AnimationClip clip, double size) {
+        return switch (clip) {
+            case IDLE -> profile.idle().period();
+            case WALK -> profile.walk().cycleDistance() * (size / GameWorldConfig.DEFAULT.baseSize())
+                    / RoachAttributes.DEFAULT.walkSpeed();
+        };
+    }
+}

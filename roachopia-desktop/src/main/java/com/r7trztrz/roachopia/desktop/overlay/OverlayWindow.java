@@ -4,6 +4,8 @@ import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
+import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
+import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
@@ -25,6 +27,7 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 import java.util.random.RandomGenerator;
 
 /**
@@ -41,6 +44,9 @@ public final class OverlayWindow {
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
+    private final FrameMetrics metrics = Boolean.getBoolean("roachopia.dev") ? new FrameMetrics() : null;
+    private PerformancePanel panel;
+    private int frameLimit = 60;
     private boolean firstShow = true;
 
     public OverlayWindow() throws IOException {
@@ -56,8 +62,20 @@ public final class OverlayWindow {
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         renderer = new GameRenderer(canvas, assets);
         loop = new GameLoop(deltaSeconds -> {
+            if (metrics != null) {
+                metrics.beginFrame();
+            }
             world.update(deltaSeconds);
-            renderer.render(world);
+            if (metrics != null) {
+                metrics.logicComplete();
+            }
+            renderer.render(world, metrics);
+            if (metrics != null) {
+                metrics.endFrame();
+                if (panel != null) {
+                    panel.refreshIfDue(metrics, world, frameLimit);
+                }
+            }
         });
 
         stage = new Stage(StageStyle.TRANSPARENT);
@@ -74,6 +92,7 @@ public final class OverlayWindow {
         scene.getStylesheets().add(OverlayWindow.class.getResource("/styles/overlay.css").toExternalForm());
         scene.getAccelerators().put(
                 new KeyCodeCombination(KeyCode.ESCAPE), this::hide);
+        installPerformanceShortcut(scene);
         stage.setScene(scene);
 
         // All exit paths, including controller shutdown, hide the same stage.
@@ -82,9 +101,71 @@ public final class OverlayWindow {
                 firstShow = false;
                 spawnRoach();
             }
+            if (panel != null) {
+                panel.start(metrics, world, frameLimit);
+            }
             loop.start();
         });
-        stage.setOnHidden(event -> loop.stop());
+        stage.setOnHidden(event -> {
+            loop.stop();
+            if (panel != null) {
+                panel.stop();
+            }
+            if (metrics != null) {
+                var snapshot = metrics.snapshot();
+                if (snapshot.samples() > 0) {
+                    var runtime = panel == null ? null : panel.latestRuntime();
+                    if (runtime != null) {
+                        logMetrics(snapshot, runtime);
+                    } else {
+                        CompletableFuture.supplyAsync(RuntimeMetrics::sample)
+                                .thenAccept(reading -> logMetrics(snapshot, reading));
+                    }
+                }
+                metrics.reset();
+            }
+        });
+    }
+
+    private static void logMetrics(FrameMetrics.Snapshot snapshot, RuntimeMetrics runtime) {
+        System.getLogger(OverlayWindow.class.getName()).log(System.Logger.Level.INFO,
+                snapshot + " " + runtime);
+    }
+
+    /** Change the overlay limit independently of the animation preview. */
+    public void setFrameRate(int fps) {
+        loop.setFrameRate(fps);
+        frameLimit = fps;
+        if (metrics != null) {
+            metrics.reset();
+            if (panel != null && stage.isShowing()) {
+                panel.refresh(metrics, world, frameLimit);
+            }
+        }
+    }
+
+    /** Register a local accelerator only in developer mode. */
+    public void installPerformanceShortcut(Scene scene) {
+        if (metrics != null) {
+            scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F3), this::togglePanel);
+        }
+    }
+
+    private void togglePanel() {
+        if (!stage.isShowing()) {
+            return;
+        }
+        if (panel != null) {
+            panel.stop();
+            root.getChildren().remove(panel);
+            panel = null;
+            return;
+        }
+        panel = new PerformancePanel();
+        panel.start(metrics, world, frameLimit);
+        StackPane.setAlignment(panel, Pos.TOP_LEFT);
+        StackPane.setMargin(panel, new Insets(16));
+        root.getChildren().add(panel);
     }
 
     private Button createCloseButton() {

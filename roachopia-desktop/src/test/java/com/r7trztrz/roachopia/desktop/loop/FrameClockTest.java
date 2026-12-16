@@ -44,6 +44,35 @@ class FrameClockTest {
         assertEquals(1.0, total, 1e-9);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {30, 60, 90, 120, 144, 240})
+    void lowPowerModeKeepsSimulationTime(int pulseRate) {
+        clock.setFrameRate(30);
+        clock.tick(0);
+        int frames = 0;
+        double elapsed = 0;
+        for (int i = 1; i <= pulseRate; i++) {
+            var step = clock.tick(i * 1_000_000_000L / pulseRate);
+            if (step.isPresent()) {
+                frames++;
+                elapsed += step.getAsDouble();
+            }
+        }
+        assertEquals(30, frames);
+        assertEquals(1, elapsed, 1e-9);
+    }
+
+    @Test
+    void switchingLimitsPreservesElapsedTime() {
+        clock.tick(0);
+        clock.setFrameRate(30);
+        assertTrue(clock.tick(17_000_000).isEmpty());
+        assertEquals(0.034, clock.tick(34_000_000).orElseThrow());
+        clock.setFrameRate(60);
+        assertEquals(0.017, clock.tick(51_000_000).orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> clock.setFrameRate(45));
+    }
+
     @Test
     void longStallIsClampedWithoutCatchUpFrames() {
         clock.tick(0);

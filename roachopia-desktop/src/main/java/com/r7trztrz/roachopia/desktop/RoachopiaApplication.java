@@ -6,6 +6,7 @@ import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -41,9 +42,11 @@ public final class RoachopiaApplication extends Application {
         VBox content = new VBox(8, title, subtitle);
         content.setAlignment(Pos.CENTER);
 
+        Scene scene = new Scene(content, 640, 400, Color.web("#f8f6ef"));
         try {
             OverlayWindow overlay = new OverlayWindow();
             content.getChildren().add(createControls(overlay));
+            overlay.installPerformanceShortcut(scene);
             // Closing the primary stage must also dismiss the independent overlay.
             stage.setOnHidden(event -> overlay.close());
         } catch (IOException error) {
@@ -55,7 +58,7 @@ public final class RoachopiaApplication extends Application {
         }
 
         stage.setTitle("Roachopia");
-        stage.setScene(new Scene(content, 640, 400, Color.web("#f8f6ef")));
+        stage.setScene(scene);
         stage.show();
     }
 
@@ -92,7 +95,16 @@ public final class RoachopiaApplication extends Application {
 
         HBox actions = new HBox(12, show, hide);
         actions.setAlignment(Pos.CENTER);
-        VBox controls = new VBox(16, actions, arrivals, status);
+        ChoiceBox<Integer> fps = new ChoiceBox<>();
+        fps.setId("frame-rate");
+        fps.getItems().addAll(30, 60);
+        fps.setValue(60);
+        fps.setOnAction(event -> overlay.setFrameRate(fps.getValue()));
+        Label limit = new Label("帧率上限 (FPS)");
+        limit.setLabelFor(fps);
+        HBox pacing = new HBox(12, limit, fps);
+        pacing.setAlignment(Pos.CENTER);
+        VBox controls = new VBox(16, actions, arrivals, pacing, status);
         controls.setAlignment(Pos.CENTER);
         controls.setStyle("-fx-padding: 24 0 0 0; -fx-font-size: 14px;");
         return controls;

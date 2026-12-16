@@ -1,7 +1,9 @@
 package com.r7trztrz.roachopia.desktop.asset;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.r7trztrz.roachopia.desktop.animation.AnimationProfile;
 import javafx.scene.image.Image;
 
 import java.io.IOException;
@@ -20,9 +22,19 @@ public final class RoachAssets {
     public static final String COMMON = "roachopia:common";
     private static final String ROOT = "/assets/roaches/";
     private static final String RIG = ROOT + "common/rig.json";
+    private static final String ANIMATION = ROOT + "common/animation.json";
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
+                    DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES,
+                    DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES,
+                    DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+            .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+            .build();
 
     private final Function<String, InputStream> resources;
     private final RoachRig rig;
+    private final AnimationProfile animation;
     private final Map<String, Map<String, Image>> packs = new HashMap<>();
 
     public RoachAssets() throws IOException {
@@ -31,24 +43,28 @@ public final class RoachAssets {
 
     RoachAssets(Function<String, InputStream> resources) throws IOException {
         this.resources = resources;
-        try (InputStream input = resources.apply(RIG)) {
-            if (input == null) {
-                throw new IOException("Missing rig");
-            }
-            rig = JsonMapper.builder()
-                    .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
-                            DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES,
-                            DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES,
-                            DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
-                    .build().readValue(input, RoachRig.class);
-            if (rig == null) {
-                throw new IOException("Empty rig");
-            }
-        } catch (IOException error) {
-            throw new IOException("Cannot load " + RIG + ": " + error.getMessage(), error);
-        }
+        rig = loadConfig(RIG, RoachRig.class);
+        animation = loadConfig(ANIMATION, AnimationProfile.class);
         textures(COMMON);
+    }
+
+    private <T> T loadConfig(String path, Class<T> type) throws IOException {
+        try (InputStream input = resources.apply(path)) {
+            if (input == null) {
+                throw new IOException("Missing configuration");
+            }
+            T config = JSON.readValue(input, type);
+            if (config == null) {
+                throw new IOException("Empty configuration");
+            }
+            return config;
+        } catch (IOException error) {
+            throw new IOException("Cannot load " + path + ": " + error.getMessage(), error);
+        }
+    }
+
+    public AnimationProfile animation() {
+        return animation;
     }
 
     public RoachRig rig() {

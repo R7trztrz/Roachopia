@@ -6,7 +6,7 @@ package com.r7trztrz.roachopia.core.world;
  * @author Simon Tian
  */
 public record GameWorldConfig(int maxRoaches, double baseSize) {
-    public static final GameWorldConfig DEFAULT = new GameWorldConfig(500, 64);
+    public static final GameWorldConfig DEFAULT = new GameWorldConfig(100, 64);
 
     public GameWorldConfig {
         if (maxRoaches < 0) {

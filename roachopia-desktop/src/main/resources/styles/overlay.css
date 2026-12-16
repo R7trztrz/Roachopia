@@ -32,3 +32,46 @@
 #overlay-close:pressed {
     -fx-background-color: #802f24;
 }
+
+#performance-panel {
+    -fx-pref-width: 246px;
+    -fx-padding: 13 16;
+    -fx-background-color: rgba(39, 33, 29, 0.95);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(255, 247, 230, 0.35);
+    -fx-border-radius: 12;
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 13px;
+}
+
+#performance-panel .label {
+    -fx-text-fill: #e5dacb;
+}
+
+#performance-panel .reading {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 14px;
+    -fx-text-fill: #fff7e6;
+}
+
+#performance-panel .panel-header .label {
+    -fx-font-weight: bold;
+    -fx-text-fill: #fff7e6;
+}
+
+#performance-panel .panel-header .shortcut {
+    -fx-padding: 1 7;
+    -fx-background-color: #37594c;
+    -fx-background-radius: 5;
+    -fx-text-fill: #bdf1d9;
+}
+
+#performance-fps.reading {
+    -fx-text-fill: #93e5c2;
+    -fx-font-weight: bold;
+}
+
+#performance-panel .separator .line {
+    -fx-border-color: rgba(255, 247, 230, 0.22);
+    -fx-border-width: 1 0 0 0;
+}

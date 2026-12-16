@@ -1,0 +1,50 @@
+.root {
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 14px;
+    -fx-base: #fffdf8;
+    -fx-text-base-color: #302721;
+    -fx-text-background-color: #302721;
+    -fx-accent: #25735e;
+    -fx-focus-color: #25735e;
+    -fx-faint-focus-color: #25735e22;
+    -fx-background-color: #f8f6ef;
+}
+.header, .panel, .timeline {
+    -fx-background-color: #fffdf8;
+    -fx-padding: 22;
+    -fx-border-color: #e5dfd4;
+}
+.header { -fx-padding: 14 22; -fx-border-width: 0 0 1 0; }
+.panel { -fx-border-width: 0 1; }
+.timeline { -fx-padding: 16 22; -fx-border-width: 1 0 0 0; }
+.brand { -fx-font: bold 25px "Segoe UI"; }
+.title { -fx-font-weight: bold; -fx-font-size: 16px; }
+.muted { -fx-text-fill: #70675e; -fx-font-size: 13px; }
+.value, .badge { -fx-text-fill: #20644f; -fx-font-weight: bold; }
+.badge, .button, .radio-button:selected {
+    -fx-background-color: #e4f1e9;
+    -fx-background-radius: 7;
+    -fx-text-fill: #20644f;
+    -fx-padding: 6 12;
+}
+.button:hover, .radio-button:hover { -fx-background-color: #d7eade; }
+.button, .radio-button {
+    /* Reserve the focus border so nearby controls stay in place. */
+    -fx-border-color: transparent;
+    -fx-border-radius: 7;
+    -fx-border-width: 1;
+    -fx-cursor: hand;
+}
+.button:focused, .radio-button:focused { -fx-border-color: #25735e; }
+.radio-button, .radio-button:selected { -fx-padding: 11 12; -fx-graphic-text-gap: 10; }
+.radio-button:selected .dot { -fx-background-color: #25735e; }
+.slider .thumb { -fx-background-color: #25735e; -fx-padding: 8; }
+.slider:focused .thumb { -fx-effect: dropshadow(gaussian, #25735e88, 7, 0.3, 0, 0); }
+.slider .track { -fx-background-color: #dbded4; -fx-pref-height: 5; }
+.choice-box { -fx-padding: 4; }
+#play { -fx-background-color: #25735e; -fx-text-fill: white; -fx-font-weight: bold; }
+#play:hover { -fx-background-color: #195e4b; }
+#play:focused { -fx-border-color: #143f34; }
+#position { -fx-font-family: "Consolas"; -fx-font-size: 15px; }
+#seek { -fx-cursor: hand; }
+#speed { -fx-pref-width: 82; }

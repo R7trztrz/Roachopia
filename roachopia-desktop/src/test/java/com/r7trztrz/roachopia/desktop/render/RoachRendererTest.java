@@ -20,6 +20,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Random;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -201,6 +202,52 @@ class RoachRendererTest {
         });
         Platform.runLater(scenario);
         scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void worldAnimatesAtFixedScreenCoordinatesAndBlendsBothDirections() throws Exception {
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            Canvas canvas = new Canvas(256, 256);
+            var renderer = new GameRenderer(canvas, new RoachAssets());
+            var world = new GameWorld(512, 512, new GameWorldConfig(1, 128), new Random(42));
+            var roach = world.spawnRoach().orElseThrow();
+            roach.reposition(128, 128, 0);
+            world.update(0.01);
+            roach.reposition(128, 128, 0);
+            int[] start = renderPixels(renderer, world, canvas);
+
+            // Cancel world translation to isolate movement of the rig itself.
+            world.update(0.175);
+            roach.reposition(128, 128, 0);
+            int[] walking = renderPixels(renderer, world, canvas);
+            assertFalse(Arrays.equals(start, walking));
+            roach.stopWalking();
+            assertArrayEquals(walking, renderPixels(renderer, world, canvas));
+            world.update(0.12);
+            int[] idle = renderPixels(renderer, world, canvas);
+            assertFalse(Arrays.equals(walking, idle));
+            world.update(0.65);
+            int[] breathing = renderPixels(renderer, world, canvas);
+            assertFalse(Arrays.equals(idle, breathing));
+            roach.startWalking();
+            assertArrayEquals(breathing, renderPixels(renderer, world, canvas));
+            world.update(0.12);
+            roach.reposition(128, 128, 0);
+            assertFalse(Arrays.equals(breathing, renderPixels(renderer, world, canvas)));
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    private int[] renderPixels(GameRenderer renderer, GameWorld world, Canvas canvas) {
+        renderer.render(world);
+        var image = snapshot(canvas);
+        int width = (int) image.getWidth();
+        int height = (int) image.getHeight();
+        int[] pixels = new int[width * height];
+        image.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
+        return pixels;
     }
 
     private WritableImage snapshot(Canvas canvas) {

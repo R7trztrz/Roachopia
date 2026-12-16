@@ -88,6 +88,43 @@ class RoachAssetsTest {
         }
     }
 
+    @Test
+    void loadsBundledAnimationProfile() throws IOException {
+        var profile = new RoachAssets().animation();
+        assertEquals(2.6, profile.idle().period());
+        assertEquals(56, profile.walk().cycleDistance());
+        assertEquals(0.12, profile.transitionDuration());
+    }
+
+    @Test
+    void missingAnimationReportsTheResourcePath() {
+        var error = assertThrows(IOException.class, () -> new RoachAssets(
+                path -> path.endsWith("animation.json") ? null : resource(path)));
+        assertTrue(error.getMessage().contains("common/animation.json"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"schemaVersion", "idle", "walk", "period", "breathing", "cycleDistance",
+            "lift", "transitionDuration"})
+    void rejectsInvalidAnimationSettings(String field) throws IOException {
+        String path = ROOT + "common/animation.json";
+        try (var stream = resource(path)) {
+            ObjectNode tree = new ObjectMapper().readValue(stream, ObjectNode.class);
+            switch (field) {
+                case "schemaVersion" -> tree.put(field, 2);
+                case "period" -> ((ObjectNode) tree.get("idle")).put(field, 0);
+                case "breathing" -> ((ObjectNode) tree.get("idle")).put(field, 1);
+                case "cycleDistance" -> ((ObjectNode) tree.get("walk")).put(field, 0);
+                case "lift" -> ((ObjectNode) tree.get("walk")).put(field, -1);
+                case "transitionDuration" -> tree.put(field, -1);
+                default -> tree.remove(field);
+            }
+            var error = assertThrows(IOException.class, () -> new RoachAssets(name -> name.equals(path)
+                    ? new ByteArrayInputStream(tree.toString().getBytes(StandardCharsets.UTF_8)) : resource(name)));
+            assertTrue(error.getMessage().contains(path));
+        }
+    }
+
     private static InputStream resource(String path) {
         return RoachAssetsTest.class.getResourceAsStream(path);
     }

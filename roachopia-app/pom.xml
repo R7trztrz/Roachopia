@@ -29,12 +29,18 @@
     <profiles>
         <profile>
             <id>run</id>
+            <properties>
+                <roachopia.dev>false</roachopia.dev>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
                         <groupId>org.openjfx</groupId>
                         <artifactId>javafx-maven-plugin</artifactId>
                         <configuration>
+                            <options>
+                                <option>-Droachopia.dev=${roachopia.dev}</option>
+                            </options>
                             <mainClass>com.r7trztrz.roachopia.app.Main</mainClass>
                         </configuration>
                         <executions>

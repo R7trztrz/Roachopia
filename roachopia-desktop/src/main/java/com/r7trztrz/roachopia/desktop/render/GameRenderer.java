@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.render;
 
 import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.animation.WorldAnimator;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import javafx.scene.canvas.Canvas;
 
@@ -14,9 +15,11 @@ import java.io.IOException;
 public final class GameRenderer {
     private final Canvas canvas;
     private final RoachRenderer common;
+    private final WorldAnimator animator;
 
     public GameRenderer(Canvas canvas, RoachAssets assets) throws IOException {
         this.canvas = canvas;
+        animator = new WorldAnimator(assets.animation());
         common = new RoachRenderer(assets, RoachAssets.COMMON);
     }
 
@@ -25,9 +28,9 @@ public final class GameRenderer {
         graphics.clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
         double baseSize = world.config().baseSize();
         // All current spawns share the common pack. Later arrivals paint over earlier ones.
-        for (var roach : world.roaches()) {
+        animator.forEachPose(world.roaches(), (roach, pose) -> {
             double size = baseSize * roach.attributes().sizeScale();
-            common.renderAt(graphics, roach.x(), roach.y(), size, roach.heading());
-        }
+            common.renderAt(graphics, roach.x(), roach.y(), size, roach.heading(), pose);
+        });
     }
 }

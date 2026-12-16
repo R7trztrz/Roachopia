@@ -12,6 +12,25 @@ public record RoachPose(double bodyScale, double bodyRotation, double bodyOffset
                         double reach, double signedLift) {
     public static final RoachPose REST = new RoachPose(1, 0, 0, 0, 0, 0, 0, 0);
 
+    /** Blend local offsets and small rotations, leaving world heading to the simulation. */
+    RoachPose blendTo(RoachPose target, double weight) {
+        if (weight <= 0) {
+            return this;
+        }
+        if (weight >= 1) {
+            return target;
+        }
+        return new RoachPose(
+                bodyScale + (target.bodyScale - bodyScale) * weight,
+                bodyRotation + (target.bodyRotation - bodyRotation) * weight,
+                bodyOffsetY + (target.bodyOffsetY - bodyOffsetY) * weight,
+                headRotation + (target.headRotation - headRotation) * weight,
+                antennaU + (target.antennaU - antennaU) * weight,
+                antennaV + (target.antennaV - antennaV) * weight,
+                reach + (target.reach - reach) * weight,
+                signedLift + (target.signedLift - signedLift) * weight);
+    }
+
     public double legReach(int phaseGroup) {
         return phaseGroup == 0 ? reach : -reach;
     }

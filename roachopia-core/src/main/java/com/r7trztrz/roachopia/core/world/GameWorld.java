@@ -55,7 +55,7 @@ public final class GameWorld {
 
     /** A lower limit blocks new arrivals without evicting existing residents. */
     public void setMaxRoaches(int limit) {
-        config = new GameWorldConfig(limit, config.baseSize());
+        config = new GameWorldConfig(limit, config.baseSize(), config.behavior());
     }
 
     public boolean canSpawn() {

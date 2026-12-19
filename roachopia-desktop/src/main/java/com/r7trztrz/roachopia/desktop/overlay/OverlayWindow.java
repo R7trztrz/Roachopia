@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.desktop.overlay;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
@@ -28,6 +29,7 @@ import javafx.stage.StageStyle;
 
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
+import java.util.Optional;
 import java.util.random.RandomGenerator;
 
 /**
@@ -58,7 +60,8 @@ public final class OverlayWindow {
         // Resolve the complete pack once, before showing the always-on-top window.
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
-        var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize());
+        var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
+                Optional.of(BehaviorProfileLoader.loadCommon()));
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         renderer = new GameRenderer(canvas, assets);
         loop = new GameLoop(deltaSeconds -> {

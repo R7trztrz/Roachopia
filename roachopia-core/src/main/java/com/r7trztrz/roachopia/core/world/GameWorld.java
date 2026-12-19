@@ -69,6 +69,7 @@ public final class GameWorld {
         }
         var edge = EntryEdge.choose(width, height, random);
         Roach roach = edge.spawn(width, height, radius(RoachAttributes.DEFAULT), random);
+        config.behavior().ifPresent(profile -> roach.enableBehavior(profile, random.nextLong()));
         residents.add(roach);
         return Optional.of(roach);
     }

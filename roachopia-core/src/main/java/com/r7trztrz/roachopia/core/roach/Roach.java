@@ -1,6 +1,10 @@
 package com.r7trztrz.roachopia.core.roach;
 
+import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
+import com.r7trztrz.roachopia.core.behavior.RoachBehavior;
+
 import java.util.Objects;
+import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
@@ -12,6 +16,7 @@ import java.util.random.RandomGenerator;
  */
 public final class Roach {
     private static final int MAX_CONTACTS_PER_UPDATE = 64;
+    private static final int MAX_DECISIONS_PER_UPDATE = 1024;
 
     private final UUID id;
     private final RoachAttributes attributes;
@@ -24,6 +29,8 @@ public final class Roach {
     private double distanceTraveled;
     private double directionX;
     private double directionY;
+    private RoachBehavior behavior;
+    private RandomGenerator movementRandom;
 
     /** Creates an ordinary roach at the start of its entry into the world. */
     public static Roach entering(double x, double y, double heading) {
@@ -104,6 +111,16 @@ public final class Roach {
         return distanceTraveled;
     }
 
+    /** Separate movement and decision randomness so wall contacts never reschedule behavior. */
+    public void enableBehavior(BehaviorProfile profile, long seed) {
+        var source = new SplittableRandom(seed);
+        behavior = new RoachBehavior(profile, source.split());
+        movementRandom = source;
+        if (state != RoachState.ENTERING) {
+            behavior.schedule(state);
+        }
+    }
+
     public void startWalking() {
         if (state == RoachState.IDLE) {
             changeState(RoachState.WALKING);
@@ -119,6 +136,9 @@ public final class Roach {
     private void changeState(RoachState next) {
         state = next;
         stateTime = 0;
+        if (behavior != null) {
+            behavior.schedule(next);
+        }
     }
 
     /** Advance one simulation step, splitting it at the entry line and at wall contacts. */
@@ -131,8 +151,7 @@ public final class Roach {
                 || width < 2 * radius || height < 2 * radius) {
             throw new IllegalArgumentException("World must fit the movement circle");
         }
-        if (deltaSeconds == 0 || state == RoachState.IDLE) {
-            stateTime += deltaSeconds;
+        if (deltaSeconds == 0) {
             return;
         }
 
@@ -154,8 +173,28 @@ public final class Roach {
             remaining -= entry;
             deltaSeconds = remaining / speed;
         }
-        stateTime += deltaSeconds;
-        walkInside(remaining, radius, maxX, maxY, random);
+        if (behavior == null) {
+            stateTime += deltaSeconds;
+            if (state == RoachState.WALKING) {
+                walkInside(remaining, radius, maxX, maxY, random);
+            }
+            return;
+        }
+
+        // Split at decision boundaries so a partial frame belongs to the new state.
+        // Bound work for pathological sub-nanosecond durations or huge time steps.
+        for (int i = 0; deltaSeconds > 0 && i < MAX_DECISIONS_PER_UPDATE; i++) {
+            double slice = Math.min(deltaSeconds, behavior.remainingSeconds());
+            if (state == RoachState.WALKING) {
+                walkInside(speed * slice, radius, maxX, maxY, movementRandom);
+            }
+            stateTime += slice;
+            deltaSeconds -= slice;
+            RoachState next = behavior.advance(state, slice);
+            if (next != state) {
+                changeState(next);
+            }
+        }
     }
 
     private void walkInside(double remaining, double radius, double maxX, double maxY, RandomGenerator random) {

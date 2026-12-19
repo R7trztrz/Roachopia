@@ -1,0 +1,66 @@
+package com.r7trztrz.roachopia.core.behavior;
+
+import com.r7trztrz.roachopia.core.roach.RoachState;
+
+import java.util.Objects;
+import java.util.random.RandomGenerator;
+
+/**
+ * Schedules one resident's decisions independently of the rendering cadence.
+ * The owning roach retains its state and animation clocks across repeated choices.
+ *
+ * @author Simon Tian
+ */
+public final class RoachBehavior {
+    private final BehaviorProfile profile;
+    private final RandomGenerator random;
+    private double remaining;
+
+    public RoachBehavior(BehaviorProfile profile, RandomGenerator random) {
+        this.profile = Objects.requireNonNull(profile, "profile");
+        this.random = Objects.requireNonNull(random, "random");
+    }
+
+    /** Start a new interval after entry, an external state change or a decision. */
+    public void schedule(RoachState state) {
+        var range = switch (state) {
+            case WALKING -> profile.walk();
+            case IDLE -> profile.idle();
+            case ENTERING -> throw new IllegalArgumentException("Entry is governed by distance");
+        };
+        remaining = range.minDuration() == range.maxDuration() ? range.minDuration()
+                : random.nextDouble(range.minDuration(), range.maxDuration());
+    }
+
+    public double remainingSeconds() {
+        return remaining;
+    }
+
+    /** Consume at most one interval. The caller advances motion for the same slice. */
+    public RoachState advance(RoachState state, double seconds) {
+        if (!Double.isFinite(seconds) || seconds < 0 || seconds > remaining) {
+            throw new IllegalArgumentException("Invalid decision time slice");
+        }
+        if (seconds == 0) {
+            return state;
+        }
+        remaining -= seconds;
+        // Absorb floating point residue at exact 30/60 Hz boundaries.
+        if (remaining > 1e-12) {
+            return state;
+        }
+        var weights = switch (state) {
+            case WALKING -> profile.walkDecisions();
+            case IDLE -> profile.idleDecisions();
+            case ENTERING -> throw new IllegalArgumentException("Cannot decide during entry");
+        };
+        // Use a long total and preserve the configured idle probability while
+        // turn, run and flight decisions fall back to walking.
+        long total = (long) weights.idle() + weights.walk() + weights.turn() + weights.run() + weights.fly();
+        RoachState next = random.nextLong(total) < weights.idle() ? RoachState.IDLE : RoachState.WALKING;
+        if (next == state) {
+            schedule(state);
+        }
+        return next;
+    }
+}

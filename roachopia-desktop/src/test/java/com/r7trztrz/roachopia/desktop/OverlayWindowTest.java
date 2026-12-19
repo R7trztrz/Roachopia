@@ -164,6 +164,8 @@ class OverlayWindowTest {
         var panel = assertInstanceOf(javafx.scene.layout.VBox.class, root.lookup("#performance-panel"));
         assertTrue(panel.isMouseTransparent());
         assertEquals("1 / " + GameWorldConfig.DEFAULT.maxRoaches(), ((Label) panel.lookup("#performance-population")).getText());
+        var nearby = (Label) panel.lookup("#performance-nearby");
+        assertTrue(nearby.getText().matches("[01] 只"));
         var fps = (Label) panel.lookup("#performance-fps");
         assertTrue(fps.getText().endsWith(" / 60"));
         var limit = (ChoiceBox<?>) controller.getScene().lookup("#frame-rate");

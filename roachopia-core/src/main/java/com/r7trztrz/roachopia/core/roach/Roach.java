@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.core.roach;
 
 import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
 import com.r7trztrz.roachopia.core.behavior.DirectionSelector;
+import com.r7trztrz.roachopia.core.behavior.MouseProximity;
 import com.r7trztrz.roachopia.core.behavior.RoachBehavior;
 
 import java.util.Objects;
@@ -128,6 +129,23 @@ public final class Roach {
         movementRandom = source;
         if (usesDecisionTimer()) {
             behavior.schedule(state);
+        }
+    }
+
+    public MouseProximity mouseProximity() {
+        return behavior == null ? MouseProximity.OUTSIDE : behavior.mouseProximity();
+    }
+
+    /** Keep sensing independent of the current movement or animation state. */
+    public void observeMouse(double mouseX, double mouseY) {
+        if (behavior != null) {
+            behavior.observeMouse(mouseX - x, mouseY - y);
+        }
+    }
+
+    public void clearMouse() {
+        if (behavior != null) {
+            behavior.clearMouse();
         }
     }
 

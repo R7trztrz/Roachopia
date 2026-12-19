@@ -280,6 +280,89 @@ class RoachBehaviorTest {
         assertEquals(280, roach.distanceTraveled(), EPSILON);
     }
 
+    @Test
+    void mouseContactTriggersOnceUntilTheResetRadiusIsReached() {
+        var world = world(profile(SECOND, REST));
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(100, 100, 0);
+        world.observeMouse(221, 100);
+        assertEquals(MouseProximity.OUTSIDE, roach.mouseProximity());
+        // A 72-96-120 triangle exercises the circular detection boundary.
+        world.observeMouse(172, 196);
+        assertEquals(MouseProximity.ENTERED, roach.mouseProximity());
+        world.observeMouse(172, 196);
+        assertEquals(MouseProximity.NEAR, roach.mouseProximity());
+        world.observeMouse(249, 100);
+        assertEquals(MouseProximity.NEAR, roach.mouseProximity());
+        world.observeMouse(100, 100);
+        assertEquals(MouseProximity.NEAR, roach.mouseProximity());
+        world.observeMouse(250, 100);
+        assertEquals(MouseProximity.OUTSIDE, roach.mouseProximity());
+        world.observeMouse(100, 100);
+        assertEquals(MouseProximity.ENTERED, roach.mouseProximity());
+    }
+
+    @Test
+    void residentsApproachAStationaryMouseIndependentlyWithoutChangingMotion() {
+        var world = world(profile(SECOND, REST));
+        var first = world.spawnRoach().orElseThrow();
+        var second = world.spawnRoach().orElseThrow();
+        first.reposition(80, 160, 0);
+        second.reposition(380, 160, 180);
+        world.observeMouse(240, 160);
+        assertEquals(MouseProximity.OUTSIDE, first.mouseProximity());
+        assertEquals(MouseProximity.OUTSIDE, second.mouseProximity());
+        world.update(0.25);
+        world.observeMouse(240, 160);
+        assertEquals(MouseProximity.OUTSIDE, first.mouseProximity());
+        assertEquals(MouseProximity.ENTERED, second.mouseProximity());
+        world.update(0.25);
+        world.observeMouse(240, 160);
+        assertEquals(MouseProximity.ENTERED, first.mouseProximity());
+        assertEquals(MouseProximity.NEAR, second.mouseProximity());
+        assertEquals(40, second.distanceTraveled(), EPSILON);
+        assertEquals(WALKING, second.state());
+        world.clearMouse();
+        assertEquals(MouseProximity.OUTSIDE, first.mouseProximity());
+        assertEquals(MouseProximity.OUTSIDE, second.mouseProximity());
+    }
+
+    @Test
+    void offCanvasSamplesEndAnEncounterEvenWhenCloseToAnEdge() {
+        var world = world(profile(SECOND, REST));
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(448, 288, 0);
+        for (var point : new double[][]{{480, 288}, {448, 320}, {Double.NaN, 288}}) {
+            world.observeMouse(479, 319);
+            assertEquals(MouseProximity.ENTERED, roach.mouseProximity());
+            world.observeMouse(point[0], point[1]);
+            assertEquals(MouseProximity.OUTSIDE, roach.mouseProximity());
+        }
+        roach.reposition(32, 32, 0);
+        world.observeMouse(0, 0);
+        assertEquals(MouseProximity.ENTERED, roach.mouseProximity());
+        world.observeMouse(-1, 0);
+        assertEquals(MouseProximity.OUTSIDE, roach.mouseProximity());
+    }
+
+    @Test
+    void customRadiiApplyOnlyToResidentsWithBehavior() {
+        var world = new GameWorld(480, 320);
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(100, 100, 0);
+        world.observeMouse(100, 100);
+        assertEquals(MouseProximity.OUTSIDE, roach.mouseProximity());
+        var base = profile(SECOND, REST);
+        roach.enableBehavior(new BehaviorProfile(1, SECOND, SECOND, SECOND, 0.15, base.flight(),
+                new Perception(10, 20, 1, 0.25, 3, SECOND, 30, 0), base.turns(), WALK, WALK), 42);
+        world.observeMouse(111, 100);
+        assertEquals(MouseProximity.OUTSIDE, roach.mouseProximity());
+        world.observeMouse(110, 100);
+        assertEquals(MouseProximity.ENTERED, roach.mouseProximity());
+        world.observeMouse(120, 100);
+        assertEquals(MouseProximity.OUTSIDE, roach.mouseProximity());
+    }
+
     private GameWorld world(BehaviorProfile profile) {
         return new GameWorld(480, 320, new GameWorldConfig(100, 64, Optional.of(profile)), new Random(42));
     }

@@ -15,6 +15,31 @@ public final class RoachBehavior {
     private final BehaviorProfile profile;
     private final RandomGenerator random;
     private double remaining;
+    private MouseProximity mouseProximity = MouseProximity.OUTSIDE;
+
+    public MouseProximity mouseProximity() {
+        return mouseProximity;
+    }
+
+    public void clearMouse() {
+        mouseProximity = MouseProximity.OUTSIDE;
+    }
+
+    /** Separate entry and release thresholds prevent repeated rolls at the boundary. */
+    public void observeMouse(double dx, double dy) {
+        var perception = profile.perception();
+        double distanceSquared = dx * dx + dy * dy;
+        if (mouseProximity == MouseProximity.OUTSIDE) {
+            double radius = perception.detectionRadius();
+            if (distanceSquared <= radius * radius) {
+                mouseProximity = MouseProximity.ENTERED;
+            }
+        } else {
+            double radius = perception.resetRadius();
+            mouseProximity = distanceSquared >= radius * radius
+                    ? MouseProximity.OUTSIDE : MouseProximity.NEAR;
+        }
+    }
 
     public RoachBehavior(BehaviorProfile profile, RandomGenerator random) {
         this.profile = Objects.requireNonNull(profile, "profile");

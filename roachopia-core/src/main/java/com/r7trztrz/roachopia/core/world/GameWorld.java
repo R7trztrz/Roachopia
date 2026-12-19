@@ -92,6 +92,24 @@ public final class GameWorld {
         }
     }
 
+    /** Share one canvas-local sample across residents, including when the mouse is still. */
+    public void observeMouse(double x, double y) {
+        if (!(x >= 0 && x < width && y >= 0 && y < height)) {
+            clearMouse();
+            return;
+        }
+        for (Roach roach : residents) {
+            roach.observeMouse(x, y);
+        }
+    }
+
+    /** A hidden overlay or a pointer outside this display ends all encounters. */
+    public void clearMouse() {
+        for (Roach roach : residents) {
+            roach.clearMouse();
+        }
+    }
+
     /** Preserve the entry edge on resize and keep settled centers within the new bounds. */
     public void resize(double newWidth, double newHeight) {
         if (!Double.isFinite(newWidth) || !Double.isFinite(newHeight)

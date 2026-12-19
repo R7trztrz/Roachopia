@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.behavior.MouseProximity;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
@@ -34,6 +35,7 @@ final class PerformancePanel extends VBox {
     private final Label animation = value("animation");
     private final Label submission = value("submission");
     private final Label population = value("population");
+    private final Label nearby = value("nearby");
     private final Label cpu = value("cpu");
     private final Label heap = value("heap");
     private final Label gc = value("gc");
@@ -55,7 +57,8 @@ final class PerformancePanel extends VBox {
                 row("帧率 / 上限", fps), row("平均帧间隔", frame), row("P99 帧间隔", p99),
                 new Separator(), row("逻辑更新", logic), row("动画计算", animation),
                 row("绘制提交", submission), new Separator(),
-                row("蟑螂数量", population), row("进程 CPU", cpu), row("堆内存", heap),
+                row("蟑螂数量", population), row("感知到鼠标", nearby),
+                row("进程 CPU", cpu), row("堆内存", heap),
                 row("累计 GC", gc), row("画布尺寸", canvas));
     }
 
@@ -100,6 +103,9 @@ final class PerformancePanel extends VBox {
         animation.setText(ready ? decimal(stats.animationMs(), "%.3f ms") : UNAVAILABLE);
         submission.setText(ready ? decimal(stats.submissionMs(), "%.3f ms") : UNAVAILABLE);
         population.setText(world.roaches().size() + " / " + world.config().maxRoaches());
+        long nearbyCount = world.roaches().stream()
+                .filter(roach -> roach.mouseProximity() != MouseProximity.OUTSIDE).count();
+        nearby.setText(nearbyCount + " 只");
         canvas.setText(Math.round(world.width()) + " × " + Math.round(world.height()));
         if (runtime == null) {
             cpu.setText(UNAVAILABLE);

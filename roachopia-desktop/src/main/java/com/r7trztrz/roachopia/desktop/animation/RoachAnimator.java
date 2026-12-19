@@ -24,6 +24,7 @@ public final class RoachAnimator {
     public static AnimationClip clipFor(RoachState state) {
         return switch (state) {
             case IDLE -> AnimationClip.IDLE;
+            case BRAKING -> AnimationClip.BRAKE;
             case RUNNING -> AnimationClip.RUN;
             case TURNING -> AnimationClip.TURN;
             case ENTERING, WALKING -> AnimationClip.WALK;
@@ -34,6 +35,8 @@ public final class RoachAnimator {
         AnimationClip clip = clipFor(roach.state());
         double offset = phaseOffset(roach.id());
         return switch (clip) {
+            // A brake is a single impulse, independent of stride and UUID phase.
+            case BRAKE -> sampleBrake(roach.stateTime() / roach.brakeDuration());
             case TURN -> sampleTurn(roach.turnAngle(),
                     roach.stateTime() * roach.attributes().turnSpeed() / Math.abs(roach.turnAngle()));
             case IDLE -> sampleCycle(clip, fraction(roach.stateTime(), profile.idle().period()) + offset);
@@ -54,6 +57,7 @@ public final class RoachAnimator {
         double sine = Math.sin(phase);
         double second = Math.cos(2 * phase + 0.4);
         return switch (clip) {
+            case BRAKE -> sampleBrake(cycles - Math.floor(cycles));
             case TURN -> sampleTurn(90, cycles - Math.floor(cycles));
             case IDLE -> {
                 var idle = profile.idle();
@@ -69,6 +73,16 @@ public final class RoachAnimator {
                         gait.lift() * sine, gait.antennaSweep());
             }
         };
+    }
+
+    private static RoachPose sampleBrake(double progress) {
+        if (progress <= 0 || progress >= 1) {
+            return RoachPose.REST;
+        }
+        // The prototype's compression and rebound share a smooth envelope.
+        double impulse = Math.sin(9 * progress) * Math.sin(Math.PI * progress);
+        return new RoachPose(1 + 0.14 * impulse, 0, 0, 0, 0, 0, 0, 0, 0,
+                1 - 0.12 * impulse, 35 * impulse);
     }
 
     /** Sample local footwork and head lead. The caller rotates the entire rig. */

@@ -27,10 +27,14 @@ public final class RoachBehavior {
             case WALKING -> profile.walk();
             case RUNNING -> profile.run();
             case IDLE -> profile.idle();
-            case ENTERING, TURNING -> throw new IllegalArgumentException("Entry and turning have no decision interval");
+            case ENTERING, TURNING, BRAKING -> throw new IllegalArgumentException("No decision interval for " + state);
         };
         remaining = range.minDuration() == range.maxDuration() ? range.minDuration()
                 : random.nextDouble(range.minDuration(), range.maxDuration());
+    }
+
+    public double brakeDuration() {
+        return profile.brakeDuration();
     }
 
     public double chooseTurn() {

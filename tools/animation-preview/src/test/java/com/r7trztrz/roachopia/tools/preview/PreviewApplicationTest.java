@@ -91,7 +91,10 @@ class PreviewApplicationTest {
                 size.setValue(128);
                 assertTrue(duration.getText().contains("0.73"));
                 size.setValue(64);
-                ((Slider) scene.lookup("#seek")).setValue(0.25);
+                ((RadioButton) scene.lookup("#BRAKE")).fire();
+                assertTrue(duration.getText().contains("0.15"));
+                checkMotion(scene, canvas);
+                ((Slider) scene.lookup("#seek")).setValue(0.5);
 
                 // Save the workspace next to other build outputs for visual inspection.
                 var snapshot = scene.snapshot(null);

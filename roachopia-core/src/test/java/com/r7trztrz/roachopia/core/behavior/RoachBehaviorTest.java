@@ -204,7 +204,7 @@ class RoachBehaviorTest {
     }
 
     @Test
-    void switchesSpeedsAtBothEndsOfARunWithinOneUpdate() {
+    void resumesWalkingImmediatelyAfterRunWithinOneUpdate() {
         var world = world(profile(SECOND, new Decisions(0, 0, 0, 1, 0)));
         var roach = world.spawnRoach().orElseThrow();
         roach.reposition(60, 150, 0);
@@ -232,15 +232,52 @@ class RoachBehaviorTest {
     }
 
     @Test
-    void runStopsAtContactAndUsesOnlyLeftoverTimeForTurning() {
+    void runBrakesAtContactBeforeTurning() {
         var world = world(profile(SECOND, new Decisions(0, 0, 0, 1, 0)));
         var roach = world.spawnRoach().orElseThrow();
         roach.reposition(318, 150, 0);
         world.update(1.30);
+        assertEquals(BRAKING, roach.state());
+        assertEquals(0.15, roach.brakeDuration());
+        assertEquals(0.05, roach.stateTime(), EPSILON);
+        assertEquals(0, roach.heading());
+        assertEquals(448, roach.x(), EPSILON);
+        world.update(0.15);
         assertEquals(TURNING, roach.state());
         assertEquals(0.05, roach.stateTime(), EPSILON);
         assertEquals(448, roach.x(), EPSILON);
         assertEquals(130, roach.distanceTraveled(), EPSILON);
+    }
+
+    @Test
+    void explicitStopBrakesForConfiguredDurationThenIdles() {
+        var base = profile(SECOND, new Decisions(0, 0, 0, 1, 0));
+        var settings = new BehaviorProfile(1, SECOND, SECOND, SECOND, 0.4, base.flight(),
+                base.perception(), base.turns(), base.walkDecisions(), WALK);
+        var world = world(settings);
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(60, 150, 0);
+        world.update(1.25);
+        roach.stopWalking();
+        world.update(0.2);
+        assertEquals(BRAKING, roach.state());
+        assertEquals(0.4, roach.brakeDuration());
+        roach.stopWalking();
+        world.update(0.25);
+        assertEquals(IDLE, roach.state());
+        assertEquals(0.05, roach.stateTime(), EPSILON);
+        assertEquals(130, roach.distanceTraveled(), EPSILON);
+    }
+
+    @Test
+    void wallWinsWhenRunExpiresAtContact() {
+        var world = world(profile(SECOND, new Decisions(0, 0, 0, 1, 0)));
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(168, 150, 0);
+        world.update(2.15);
+        assertEquals(TURNING, roach.state());
+        assertEquals(0, roach.stateTime(), EPSILON);
+        assertEquals(280, roach.distanceTraveled(), EPSILON);
     }
 
     private GameWorld world(BehaviorProfile profile) {

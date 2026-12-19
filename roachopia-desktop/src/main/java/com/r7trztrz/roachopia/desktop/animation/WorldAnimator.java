@@ -57,10 +57,12 @@ public final class WorldAnimator {
                 clip = next;
             }
             RoachPose target = animator.sample(roach);
-            // Short turns need time to show their own footwork before ending.
-            double blend = next == AnimationClip.TURN
-                    ? Math.min(duration, Math.abs(roach.turnAngle()) / roach.attributes().turnSpeed() / 3)
-                    : duration;
+            // Keep the first compression visible even for very short clips.
+            double blend = switch (next) {
+                case TURN -> Math.min(duration, Math.abs(roach.turnAngle()) / roach.attributes().turnSpeed() / 3);
+                case BRAKE -> Math.min(duration, roach.brakeDuration() / 5);
+                default -> duration;
+            };
             if (source == null || roach.stateTime() >= blend) {
                 source = null;
                 visible = target;

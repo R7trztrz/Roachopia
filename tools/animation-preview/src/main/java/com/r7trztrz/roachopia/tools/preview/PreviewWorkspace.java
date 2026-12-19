@@ -6,6 +6,7 @@ import com.r7trztrz.roachopia.desktop.animation.AnimationClip;
 import com.r7trztrz.roachopia.desktop.animation.AnimationProfile;
 import com.r7trztrz.roachopia.desktop.animation.RoachAnimator;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
 import com.r7trztrz.roachopia.desktop.render.RoachRenderer;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -40,6 +41,7 @@ import java.io.IOException;
 final class PreviewWorkspace extends BorderPane {
     private final AnimationProfile profile;
     private final double forward;
+    private final double brakeDuration;
     private final PreviewCanvas viewport;
     private final Slider size = slider("size", 16, 128);
     private final Slider zoom = slider("zoom", 25, 800);
@@ -56,6 +58,7 @@ final class PreviewWorkspace extends BorderPane {
 
     PreviewWorkspace(RoachAssets assets) throws IOException {
         profile = assets.animation();
+        brakeDuration = BehaviorProfileLoader.loadCommon().brakeDuration();
         forward = assets.rig().forwardAngle();
         viewport = new PreviewCanvas(new RoachRenderer(assets, RoachAssets.COMMON));
         var animator = new RoachAnimator(profile);
@@ -187,12 +190,13 @@ final class PreviewWorkspace extends BorderPane {
 
     private void updateCycle(boolean restart) {
         double seconds = PreviewCycle.seconds(profile, clip, Math.round(size.getValue()),
-                signedAngle(), Math.round(speed.getValue()));
+                signedAngle(), Math.round(speed.getValue()), brakeDuration);
         timeline.setCycle(name(clip), seconds, restart);
         summary.setText(switch (clip) {
             case IDLE -> "按时间驱动";
             case WALK -> "按移动距离驱动";
             case RUN -> "奔跑速度  %.0f px/s".formatted(RoachAttributes.DEFAULT.runSpeed());
+            case BRAKE -> "原地急停 · 身体回弹";
             case TURN -> "以当前朝向为起点原地转向";
         });
     }
@@ -202,6 +206,7 @@ final class PreviewWorkspace extends BorderPane {
             case IDLE -> "待机";
             case WALK -> "爬行";
             case RUN -> "奔跑";
+            case BRAKE -> "急停";
             case TURN -> "转向";
         };
     }

@@ -14,13 +14,14 @@ final class PreviewCycle {
     private PreviewCycle() {
     }
 
-    static double seconds(AnimationProfile profile, AnimationClip clip, double size) {
-        return seconds(profile, clip, size, 90, RoachAttributes.DEFAULT.turnSpeed());
+    static double seconds(AnimationProfile profile, AnimationClip clip, double size, double brakeDuration) {
+        return seconds(profile, clip, size, 90, RoachAttributes.DEFAULT.turnSpeed(), brakeDuration);
     }
 
     static double seconds(AnimationProfile profile, AnimationClip clip, double size,
-                          double degrees, double degreesPerSecond) {
+                          double degrees, double degreesPerSecond, double brakeDuration) {
         return switch (clip) {
+            case BRAKE -> brakeDuration;
             case TURN -> Math.abs(degrees) / degreesPerSecond;
             case IDLE -> profile.idle().period();
             case RUN -> profile.run().cycleDistance() * (size / GameWorldConfig.DEFAULT.baseSize())

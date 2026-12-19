@@ -9,7 +9,16 @@ package com.r7trztrz.roachopia.desktop.animation;
  */
 public record RoachPose(double bodyScale, double bodyRotation, double bodyOffsetY,
                         double headRotation, double antennaU, double antennaV,
-                        double reach, double signedLift, double antennaSweep) {
+                        double reach, double signedLift, double antennaSweep,
+                        double bodyScaleY, double antennaDrop) {
+    /** Most poses use uniform scaling and no vertical antenna deflection. */
+    public RoachPose(double bodyScale, double bodyRotation, double bodyOffsetY,
+                     double headRotation, double antennaU, double antennaV,
+                     double reach, double signedLift, double antennaSweep) {
+        this(bodyScale, bodyRotation, bodyOffsetY, headRotation, antennaU, antennaV,
+                reach, signedLift, antennaSweep, bodyScale, 0);
+    }
+
     public static final RoachPose REST = new RoachPose(1, 0, 0, 0, 0, 0, 0, 0, 0);
 
     /** Blend local offsets and small rotations, leaving world heading to the simulation. */
@@ -29,7 +38,9 @@ public record RoachPose(double bodyScale, double bodyRotation, double bodyOffset
                 antennaV + (target.antennaV - antennaV) * weight,
                 reach + (target.reach - reach) * weight,
                 signedLift + (target.signedLift - signedLift) * weight,
-                antennaSweep + (target.antennaSweep - antennaSweep) * weight);
+                antennaSweep + (target.antennaSweep - antennaSweep) * weight,
+                bodyScaleY + (target.bodyScaleY - bodyScaleY) * weight,
+                antennaDrop + (target.antennaDrop - antennaDrop) * weight);
     }
 
     public double legReach(int phaseGroup) {

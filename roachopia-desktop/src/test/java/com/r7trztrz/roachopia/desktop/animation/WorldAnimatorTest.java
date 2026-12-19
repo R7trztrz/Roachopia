@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.animation;
 
+import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
 import com.r7trztrz.roachopia.core.roach.Roach;
 import com.r7trztrz.roachopia.core.roach.RoachAppearance;
 import com.r7trztrz.roachopia.core.roach.RoachAttributes;
@@ -91,6 +92,32 @@ class WorldAnimatorTest {
         world.forEachPose(List.of(), (resident, pose) -> fail("Empty worlds have no poses"));
         roach.startWalking();
         assertEquals(sampler.sample(roach), frame(roach));
+    }
+
+    @Test
+    void runningBlendsIntoOneBrakeWithNoIndividualPhaseOffset() {
+        var interval = new BehaviorProfile.DurationRange(1, 1);
+        var walk = new BehaviorProfile.Decisions(1, 0, 0, 0, 0);
+        var behavior = new BehaviorProfile(1, interval, interval, interval, 0.2,
+                new BehaviorProfile.Flight(true, 260, interval, 30),
+                new BehaviorProfile.Perception(120, 150, 0.65, 0.25, 3, interval, 30, 0.05),
+                List.of(new BehaviorProfile.TurnBand(15, 45, 1)), walk, walk);
+        var runner = new Roach(new UUID(1, 2), RoachAttributes.DEFAULT,
+                RoachAppearance.DEFAULT, 100, 100, 0, RoachState.RUNNING);
+        runner.enableBehavior(behavior, 42);
+        var running = frame(runner);
+        runner.stopWalking();
+        assertEquals(running, frame(runner));
+        advance(runner, 0.05);
+        var compressed = frame(runner);
+        assertEquals(sampler.sampleCycle(AnimationClip.BRAKE, 0.25), compressed);
+        assertTrue(compressed.bodyScaleY() < 1);
+        assertTrue(compressed.antennaDrop() > 0);
+        advance(runner, 0.05);
+        var rebound = frame(runner);
+        assertTrue(rebound.bodyScaleY() > 1);
+        assertTrue(rebound.antennaDrop() < 0);
+        assertEquals(RoachPose.REST, sampler.sampleCycle(AnimationClip.BRAKE, 1));
     }
 
     private RoachPose frame(Roach resident) {

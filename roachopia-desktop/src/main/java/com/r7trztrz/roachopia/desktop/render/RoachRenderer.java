@@ -64,7 +64,7 @@ public final class RoachRenderer {
             graphics.scale(scale, scale);
             graphics.translate(0, pose.bodyOffsetY());
             graphics.rotate(pose.bodyRotation());
-            graphics.scale(pose.bodyScale(), pose.bodyScale());
+            graphics.scale(pose.bodyScale(), pose.bodyScaleY());
             graphics.translate(-rig.origin().x(), -rig.origin().y());
 
             // Both passes share the same transform, including the procedural strokes.
@@ -120,6 +120,7 @@ public final class RoachRenderer {
         double u = pose.antennaU();
         double v = pose.antennaV();
         double sweep = pose.antennaSweep();
+        double drop = pose.antennaDrop();
         graphics.setStroke(outline ? rim : antennae);
         graphics.setLineWidth(head.antennae().strokeWidth() + extra);
         graphics.beginPath();
@@ -128,12 +129,12 @@ public final class RoachRenderer {
             var tip = curve.tip();
             graphics.moveTo(curve.root().x(), curve.root().y());
             if (curve.controls().size() == 1) {
-                graphics.quadraticCurveTo(first.x() + v, first.y(),
-                        tip.x() + 2 * v + sweep, tip.y() + u - sweep * 0.5);
+                graphics.quadraticCurveTo(first.x() + v, first.y() + drop,
+                        tip.x() + 2 * v + sweep, tip.y() + u - sweep * 0.5 + drop);
             } else {
                 var second = curve.controls().get(1);
-                graphics.bezierCurveTo(first.x(), first.y(), second.x() + sweep, second.y() + u,
-                        tip.x() + u + sweep, tip.y() + 2 * u - sweep);
+                graphics.bezierCurveTo(first.x(), first.y(), second.x() + sweep, second.y() + u + drop,
+                        tip.x() + u + sweep, tip.y() + 2 * u - sweep + drop);
             }
         }
         graphics.stroke();

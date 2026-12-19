@@ -32,6 +32,7 @@ public final class Roach {
     private double directionY;
     private double turnStart;
     private double turnAngle;
+    private RoachState afterBrake;
     private RoachBehavior behavior;
     private RandomGenerator movementRandom;
 
@@ -47,6 +48,9 @@ public final class Roach {
         this.id = Objects.requireNonNull(id, "id");
         this.attributes = Objects.requireNonNull(attributes, "attributes");
         this.appearance = Objects.requireNonNull(appearance, "appearance");
+        if (state == RoachState.BRAKING) {
+            throw new IllegalArgumentException("Braking requires a preceding run");
+        }
         if (state == RoachState.TURNING) {
             throw new IllegalArgumentException("A turn must begin with a target heading");
         }
@@ -122,9 +126,13 @@ public final class Roach {
         var source = new SplittableRandom(seed);
         behavior = new RoachBehavior(profile, source.split());
         movementRandom = source;
-        if (state != RoachState.ENTERING && state != RoachState.TURNING) {
+        if (usesDecisionTimer()) {
             behavior.schedule(state);
         }
+    }
+
+    private boolean usesDecisionTimer() {
+        return state == RoachState.IDLE || isMoving();
     }
 
     public void startWalking() {
@@ -142,7 +150,9 @@ public final class Roach {
     }
 
     public void stopWalking() {
-        if (isMoving()) {
+        if (state == RoachState.RUNNING && behavior != null) {
+            beginBrake(RoachState.IDLE);
+        } else if (isMoving()) {
             changeState(RoachState.IDLE);
         }
     }
@@ -150,8 +160,43 @@ public final class Roach {
     private void changeState(RoachState next) {
         state = next;
         stateTime = 0;
-        if (behavior != null && next != RoachState.TURNING) {
+        if (behavior != null && usesDecisionTimer()) {
             behavior.schedule(next);
+        }
+    }
+
+    /** Duration of the current brake in simulation seconds, or zero outside braking. */
+    public double brakeDuration() {
+        return state == RoachState.BRAKING ? behavior.brakeDuration() : 0;
+    }
+
+    private void beginBrake(RoachState destination) {
+        afterBrake = destination;
+        changeState(RoachState.BRAKING);
+    }
+
+    private double advanceBrake(double seconds, double radius, double maxX, double maxY) {
+        double duration = brakeDuration();
+        double slice = Math.min(seconds, duration - stateTime);
+        stateTime += slice;
+        if (duration - stateTime <= 1e-12) {
+            // Resolve the heading against the latest bounds in case the world resized.
+            if (afterBrake == RoachState.TURNING) {
+                turnInward(radius, maxX, maxY);
+            } else {
+                changeState(afterBrake);
+            }
+        }
+        return slice;
+    }
+
+    private void turnInward(double radius, double maxX, double maxY) {
+        double target = DirectionSelector.inwardHeading(x, y, radius, maxX, maxY, movementRandom);
+        double delta = DirectionSelector.shortestDelta(heading, target);
+        if (delta == 0) {
+            changeState(RoachState.WALKING);
+        } else {
+            beginTurn(delta);
         }
     }
 
@@ -222,6 +267,10 @@ public final class Roach {
         // Split at decision boundaries so a partial frame belongs to the new state.
         // Bound work for pathological sub-nanosecond durations or huge time steps.
         for (int i = 0; deltaSeconds > 0 && i < MAX_DECISIONS_PER_UPDATE; i++) {
+            if (state == RoachState.BRAKING) {
+                deltaSeconds -= advanceBrake(deltaSeconds, radius, maxX, maxY);
+                continue;
+            }
             if (state == RoachState.TURNING) {
                 deltaSeconds -= advanceTurn(deltaSeconds);
                 continue;
@@ -236,8 +285,11 @@ public final class Roach {
                     move(wall);
                     clampPosition(radius, maxX, maxY);
                     deltaSeconds = Math.max(0, deltaSeconds - wall / speed);
-                    double target = DirectionSelector.inwardHeading(x, y, radius, maxX, maxY, movementRandom);
-                    beginTurn(DirectionSelector.shortestDelta(heading, target));
+                    if (state == RoachState.RUNNING) {
+                        beginBrake(RoachState.TURNING);
+                    } else {
+                        turnInward(radius, maxX, maxY);
+                    }
                     continue;
                 }
                 move(speed * slice);

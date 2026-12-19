@@ -24,6 +24,7 @@ public final class RoachAnimator {
     public static AnimationClip clipFor(RoachState state) {
         return switch (state) {
             case IDLE -> AnimationClip.IDLE;
+            case RUNNING -> AnimationClip.RUN;
             case TURNING -> AnimationClip.TURN;
             case ENTERING, WALKING -> AnimationClip.WALK;
         };
@@ -37,6 +38,8 @@ public final class RoachAnimator {
                     roach.stateTime() * roach.attributes().turnSpeed() / Math.abs(roach.turnAngle()));
             case IDLE -> sampleCycle(clip, fraction(roach.stateTime(), profile.idle().period()) + offset);
             // Entry and walking share a continuous stride even when stateTime resets.
+            case RUN -> sampleCycle(clip, fraction(roach.distanceTraveled(),
+                    profile.run().cycleDistance() * roach.attributes().sizeScale()) + offset);
             case WALK -> sampleCycle(clip, fraction(roach.distanceTraveled(),
                     profile.walk().cycleDistance() * roach.attributes().sizeScale()) + offset);
         };
@@ -56,13 +59,14 @@ public final class RoachAnimator {
                 var idle = profile.idle();
                 yield new RoachPose(1 + idle.breathing() * sine, 0, 0,
                         idle.headRotation() * sine, idle.antennaAmplitude() * Math.sin(phase - 0.3),
-                        idle.antennaAmplitude() * second, 0, 0);
+                        idle.antennaAmplitude() * second, 0, 0, 0);
             }
-            case WALK -> {
-                var walk = profile.walk();
-                yield new RoachPose(1, walk.bodySway() * sine, walk.bodySway() * Math.sin(2 * phase),
-                        walk.headRotation() * sine, walk.antennaAmplitude() * Math.sin(phase - 0.8),
-                        walk.antennaAmplitude() * second, walk.stride() * Math.cos(phase), walk.lift() * sine);
+            case WALK, RUN -> {
+                var gait = clip == AnimationClip.RUN ? profile.run() : profile.walk();
+                yield new RoachPose(1, gait.bodySway() * sine, gait.bodySway() * Math.sin(2 * phase),
+                        gait.headRotation() * sine, gait.antennaAmplitude() * Math.sin(phase - 0.8),
+                        gait.antennaAmplitude() * second, gait.stride() * Math.cos(phase),
+                        gait.lift() * sine, gait.antennaSweep());
             }
         };
     }
@@ -83,7 +87,7 @@ public final class RoachAnimator {
         return new RoachPose(1, 0, 0, walk.headRotation() * 3 * lead,
                 walk.antennaAmplitude() * (lead + 0.4 * step),
                 walk.antennaAmplitude() * (lead - 0.4 * step),
-                walk.stride() * 0.35 * lead * Math.cos(phase), walk.lift() * 0.75 * step);
+                walk.stride() * 0.35 * lead * Math.cos(phase), walk.lift() * 0.75 * step, 0);
     }
 
     private static double fraction(double value, double period) {

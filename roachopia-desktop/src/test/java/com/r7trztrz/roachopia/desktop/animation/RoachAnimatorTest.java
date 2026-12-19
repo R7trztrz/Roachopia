@@ -22,7 +22,8 @@ class RoachAnimatorTest {
     private static final UUID ZERO = new UUID(0, 0);
     private final RoachAnimator animator = new RoachAnimator(new AnimationProfile(1,
             new AnimationProfile.Idle(2.6, 0.016, 1.8, 9),
-            new AnimationProfile.Walk(56, 28, 12, 2.6, 1.2, 6), 0.12));
+            new AnimationProfile.Gait(56, 28, 12, 2.6, 1.2, 6, 0),
+            new AnimationProfile.Gait(72, 43, 18, 4, 1.2, 4, 38), 0.12));
 
     @Test
     void entryAndWalkingSelectOneVisualClip() {
@@ -117,6 +118,23 @@ class RoachAnimatorTest {
         assertEquals(-right.headRotation(), left.headRotation(), EPSILON);
         assertEquals(RoachPose.REST, animator.sampleTurn(90, 0));
         assertEquals(RoachPose.REST, animator.sampleTurn(90, 1));
+    }
+
+    @Test
+    void runningUsesActualDistanceScaledByBodySize() {
+        var runner = create(ZERO, RUNNING, 80, 1);
+        var large = create(ZERO, RUNNING, 80, 2);
+        advance(runner, 0.09);
+        advance(large, 0.18);
+        assertEquals(AnimationClip.RUN, RoachAnimator.clipFor(RUNNING));
+        var pose = animator.sample(runner);
+        assertEquals(18, runner.distanceTraveled(), EPSILON);
+        assertEquals(pose, animator.sample(large));
+        assertEquals(18, pose.legLift(0), EPSILON);
+        assertEquals(4, pose.bodyRotation(), EPSILON);
+        assertEquals(38, pose.antennaSweep());
+        assertEquals(43, animator.sampleCycle(AnimationClip.RUN, 0).reach());
+        assertEquals(19, RoachPose.REST.blendTo(pose, 0.5).antennaSweep());
     }
 
     private Roach create(UUID id, RoachState state, double speed, double scale) {

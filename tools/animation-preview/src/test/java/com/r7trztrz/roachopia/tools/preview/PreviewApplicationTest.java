@@ -84,6 +84,14 @@ class PreviewApplicationTest {
                 assertTrue(duration.getText().contains("0.70"));
 
                 checkTurn(scene, canvas, duration);
+                ((RadioButton) scene.lookup("#RUN")).fire();
+                assertFalse(scene.lookup("#turn-direction").getParent().isVisible());
+                assertTrue(duration.getText().contains("0.37"));
+                checkMotion(scene, canvas);
+                size.setValue(128);
+                assertTrue(duration.getText().contains("0.73"));
+                size.setValue(64);
+                ((Slider) scene.lookup("#seek")).setValue(0.25);
 
                 // Save the workspace next to other build outputs for visual inspection.
                 var snapshot = scene.snapshot(null);

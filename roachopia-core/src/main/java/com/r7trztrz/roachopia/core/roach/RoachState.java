@@ -10,5 +10,6 @@ public enum RoachState {
     ENTERING,
     IDLE,
     WALKING,
+    RUNNING,
     TURNING
 }

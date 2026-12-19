@@ -14,7 +14,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class PreviewCycleTest {
     private final AnimationProfile profile = new AnimationProfile(1,
             new AnimationProfile.Idle(3, 0, 0, 0),
-            new AnimationProfile.Walk(40, 0, 0, 0, 0, 0), 0);
+            new AnimationProfile.Gait(40, 0, 0, 0, 0, 0, 0),
+            new AnimationProfile.Gait(80, 43, 18, 4, 1.2, 4, 38), 0);
+
+    @Test
+    void runUsesItsOwnSpeedAndCycleDistance() {
+        assertEquals(0.4, PreviewCycle.seconds(profile, AnimationClip.RUN, 64));
+        assertEquals(0.8, PreviewCycle.seconds(profile, AnimationClip.RUN, 128));
+    }
 
     @Test
     void idleUsesConfiguredPeriodAtAnySize() {

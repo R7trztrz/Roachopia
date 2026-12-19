@@ -6,7 +6,7 @@ import com.r7trztrz.roachopia.desktop.animation.AnimationClip;
 import com.r7trztrz.roachopia.desktop.animation.AnimationProfile;
 
 /**
- * Computes reference timing at the default walk speed, independently of camera zoom.
+ * Computes reference timing at default movement speeds, independently of camera zoom.
  *
  * @author Simon Tian
  */
@@ -23,6 +23,8 @@ final class PreviewCycle {
         return switch (clip) {
             case TURN -> Math.abs(degrees) / degreesPerSecond;
             case IDLE -> profile.idle().period();
+            case RUN -> profile.run().cycleDistance() * (size / GameWorldConfig.DEFAULT.baseSize())
+                    / RoachAttributes.DEFAULT.runSpeed();
             case WALK -> profile.walk().cycleDistance() * (size / GameWorldConfig.DEFAULT.baseSize())
                     / RoachAttributes.DEFAULT.walkSpeed();
         };

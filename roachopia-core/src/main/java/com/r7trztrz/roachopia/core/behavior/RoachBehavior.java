@@ -25,8 +25,9 @@ public final class RoachBehavior {
     public void schedule(RoachState state) {
         var range = switch (state) {
             case WALKING -> profile.walk();
+            case RUNNING -> profile.run();
             case IDLE -> profile.idle();
-            case ENTERING, TURNING -> throw new IllegalArgumentException("Only walking and idle use scheduled intervals");
+            case ENTERING, TURNING -> throw new IllegalArgumentException("Entry and turning have no decision interval");
         };
         remaining = range.minDuration() == range.maxDuration() ? range.minDuration()
                 : random.nextDouble(range.minDuration(), range.maxDuration());
@@ -53,19 +54,27 @@ public final class RoachBehavior {
         if (remaining > 1e-12) {
             return state;
         }
+        if (state == RoachState.RUNNING) {
+            return RoachState.WALKING;
+        }
         var weights = switch (state) {
             case WALKING -> profile.walkDecisions();
             case IDLE -> profile.idleDecisions();
-            case ENTERING, TURNING -> throw new IllegalArgumentException("Cannot decide during entry or turning");
+            default -> throw new IllegalArgumentException("Unexpected decision state: " + state);
         };
-        // Use a long total and preserve the configured idle probability while
-        // run and flight decisions fall back to walking.
+        // Reserve every weight, including flight until that action is available.
         long total = (long) weights.idle() + weights.walk() + weights.turn() + weights.run() + weights.fly();
         long ticket = random.nextLong(total);
-        if (ticket >= weights.idle() && ticket - weights.idle() < weights.turn()) {
-            return RoachState.TURNING;
+        RoachState next;
+        if (ticket < weights.idle()) {
+            next = RoachState.IDLE;
+        } else if (ticket < (long) weights.idle() + weights.turn()) {
+            next = RoachState.TURNING;
+        } else if (ticket < (long) weights.idle() + weights.turn() + weights.run()) {
+            next = RoachState.RUNNING;
+        } else {
+            next = RoachState.WALKING;
         }
-        RoachState next = ticket < weights.idle() ? RoachState.IDLE : RoachState.WALKING;
         if (next == state) {
             schedule(state);
         }

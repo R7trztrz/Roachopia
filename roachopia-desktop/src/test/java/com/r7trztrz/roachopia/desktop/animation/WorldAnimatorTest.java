@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class WorldAnimatorTest {
     private final AnimationProfile profile = new AnimationProfile(1,
             new AnimationProfile.Idle(2.6, 0.016, 1.8, 9),
-            new AnimationProfile.Walk(56, 28, 12, 2.6, 1.2, 6), 0.12);
+            new AnimationProfile.Gait(56, 28, 12, 2.6, 1.2, 6, 0),
+            new AnimationProfile.Gait(72, 43, 18, 4, 1.2, 4, 38), 0.12);
     private final WorldAnimator world = new WorldAnimator(profile);
     private final RoachAnimator sampler = new RoachAnimator(profile);
     private final Roach roach = new Roach(new UUID(0, 0), RoachAttributes.DEFAULT,
@@ -71,7 +72,7 @@ class WorldAnimatorTest {
 
     @Test
     void zeroDurationCutsImmediately() {
-        var cuts = new WorldAnimator(new AnimationProfile(1, profile.idle(), profile.walk(), 0));
+        var cuts = new WorldAnimator(new AnimationProfile(1, profile.idle(), profile.walk(), profile.run(), 0));
         cuts.forEachPose(List.of(roach), (resident, pose) -> assertEquals(sampler.sample(resident), pose));
         roach.stopWalking();
         cuts.forEachPose(List.of(roach), (resident, pose) -> assertEquals(sampler.sample(resident), pose));

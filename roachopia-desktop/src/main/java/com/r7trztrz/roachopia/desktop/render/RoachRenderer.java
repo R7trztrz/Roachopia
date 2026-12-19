@@ -119,6 +119,7 @@ public final class RoachRenderer {
         var head = rig.head();
         double u = pose.antennaU();
         double v = pose.antennaV();
+        double sweep = pose.antennaSweep();
         graphics.setStroke(outline ? rim : antennae);
         graphics.setLineWidth(head.antennae().strokeWidth() + extra);
         graphics.beginPath();
@@ -127,11 +128,12 @@ public final class RoachRenderer {
             var tip = curve.tip();
             graphics.moveTo(curve.root().x(), curve.root().y());
             if (curve.controls().size() == 1) {
-                graphics.quadraticCurveTo(first.x() + v, first.y(), tip.x() + 2 * v, tip.y() + u);
+                graphics.quadraticCurveTo(first.x() + v, first.y(),
+                        tip.x() + 2 * v + sweep, tip.y() + u - sweep * 0.5);
             } else {
                 var second = curve.controls().get(1);
-                graphics.bezierCurveTo(first.x(), first.y(), second.x(), second.y() + u,
-                        tip.x() + u, tip.y() + 2 * u);
+                graphics.bezierCurveTo(first.x(), first.y(), second.x() + sweep, second.y() + u,
+                        tip.x() + u + sweep, tip.y() + 2 * u - sweep);
             }
         }
         graphics.stroke();

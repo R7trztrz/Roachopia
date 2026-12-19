@@ -133,8 +133,16 @@ public final class Roach {
         }
     }
 
+    private boolean isMoving() {
+        return state == RoachState.WALKING || state == RoachState.RUNNING;
+    }
+
+    private double movementSpeed() {
+        return state == RoachState.RUNNING ? attributes.runSpeed() : attributes.walkSpeed();
+    }
+
     public void stopWalking() {
-        if (state == RoachState.WALKING) {
+        if (isMoving()) {
             changeState(RoachState.IDLE);
         }
     }
@@ -187,7 +195,7 @@ public final class Roach {
 
         double maxX = width - radius;
         double maxY = height - radius;
-        double speed = attributes.walkSpeed();
+        double speed = movementSpeed();
         double remaining = speed * deltaSeconds;
         if (state == RoachState.ENTERING) {
             double entry = Math.max(entryDistance(x, directionX, radius, maxX),
@@ -205,7 +213,7 @@ public final class Roach {
         }
         if (behavior == null) {
             stateTime += deltaSeconds;
-            if (state == RoachState.WALKING) {
+            if (isMoving()) {
                 walkInside(remaining, radius, maxX, maxY, random);
             }
             return;
@@ -219,7 +227,9 @@ public final class Roach {
                 continue;
             }
             double slice = Math.min(deltaSeconds, behavior.remainingSeconds());
-            if (state == RoachState.WALKING && (maxX > radius || maxY > radius)) {
+            if (isMoving() && (maxX > radius || maxY > radius)) {
+                // A decision can switch gait partway through a single update.
+                speed = movementSpeed();
                 // Contact takes priority over an autonomous decision at the same instant.
                 double wall = distanceToWall(radius, maxX, maxY);
                 if (wall <= speed * slice) {

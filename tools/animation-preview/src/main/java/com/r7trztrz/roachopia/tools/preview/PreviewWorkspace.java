@@ -89,7 +89,7 @@ final class PreviewWorkspace extends BorderPane {
     }
 
     private VBox actions() {
-        VBox list = new VBox(10, label("动作列表", "title"));
+        VBox list = new VBox(6, label("动作列表", "title"));
         list.getStyleClass().add("panel");
         list.setPrefWidth(190);
         ToggleGroup group = new ToggleGroup();
@@ -192,6 +192,7 @@ final class PreviewWorkspace extends BorderPane {
         summary.setText(switch (clip) {
             case IDLE -> "按时间驱动";
             case WALK -> "按移动距离驱动";
+            case RUN -> "奔跑速度  %.0f px/s".formatted(RoachAttributes.DEFAULT.runSpeed());
             case TURN -> "以当前朝向为起点原地转向";
         });
     }
@@ -200,6 +201,7 @@ final class PreviewWorkspace extends BorderPane {
         return switch (action) {
             case IDLE -> "待机";
             case WALK -> "爬行";
+            case RUN -> "奔跑";
             case TURN -> "转向";
         };
     }

@@ -25,7 +25,8 @@ public final class RoachAnimator {
         return switch (state) {
             case IDLE -> AnimationClip.IDLE;
             case BRAKING -> AnimationClip.BRAKE;
-            case RUNNING -> AnimationClip.RUN;
+            case STARTLED -> AnimationClip.STARTLE;
+            case RUNNING, ESCAPING -> AnimationClip.RUN;
             case TURNING -> AnimationClip.TURN;
             case ENTERING, WALKING -> AnimationClip.WALK;
         };
@@ -35,7 +36,8 @@ public final class RoachAnimator {
         AnimationClip clip = clipFor(roach.state());
         double offset = phaseOffset(roach.id());
         return switch (clip) {
-            // A brake is a single impulse, independent of stride and UUID phase.
+            // One-shot reactions are independent of stride and UUID phase.
+            case STARTLE -> sampleStartle(roach.stateTime() / roach.startleDuration());
             case BRAKE -> sampleBrake(roach.stateTime() / roach.brakeDuration());
             case TURN -> sampleTurn(roach.turnAngle(),
                     roach.stateTime() * roach.attributes().turnSpeed() / Math.abs(roach.turnAngle()));
@@ -57,6 +59,7 @@ public final class RoachAnimator {
         double sine = Math.sin(phase);
         double second = Math.cos(2 * phase + 0.4);
         return switch (clip) {
+            case STARTLE -> sampleStartle(cycles - Math.floor(cycles));
             case BRAKE -> sampleBrake(cycles - Math.floor(cycles));
             case TURN -> sampleTurn(90, cycles - Math.floor(cycles));
             case IDLE -> {
@@ -75,6 +78,16 @@ public final class RoachAnimator {
         };
     }
 
+    private static RoachPose sampleStartle(double progress) {
+        if (progress <= 0 || progress >= 1) {
+            return RoachPose.REST;
+        }
+        double wave = Math.sin(Math.PI * progress);
+        double intensity = wave * wave;
+        return new RoachPose(1 - 0.09 * intensity, 0, -39 * intensity, 0, 0, 0, 0, 0, 0,
+                1 + 0.15 * intensity, -51 * intensity, intensity);
+    }
+
     private static RoachPose sampleBrake(double progress) {
         if (progress <= 0 || progress >= 1) {
             return RoachPose.REST;
@@ -82,7 +95,7 @@ public final class RoachAnimator {
         // The prototype's compression and rebound share a smooth envelope.
         double impulse = Math.sin(9 * progress) * Math.sin(Math.PI * progress);
         return new RoachPose(1 + 0.14 * impulse, 0, 0, 0, 0, 0, 0, 0, 0,
-                1 - 0.12 * impulse, 35 * impulse);
+                1 - 0.12 * impulse, 35 * impulse, 0);
     }
 
     /** Sample local footwork and head lead. The caller rotates the entire rig. */

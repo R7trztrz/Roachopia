@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.tools.preview;
 
+import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
 import com.r7trztrz.roachopia.core.roach.RoachAttributes;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.animation.AnimationClip;
@@ -13,6 +14,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.Slider;
 import javafx.scene.control.ToggleGroup;
@@ -41,7 +43,7 @@ import java.io.IOException;
 final class PreviewWorkspace extends BorderPane {
     private final AnimationProfile profile;
     private final double forward;
-    private final double brakeDuration;
+    private final BehaviorProfile behavior;
     private final PreviewCanvas viewport;
     private final Slider size = slider("size", 16, 128);
     private final Slider zoom = slider("zoom", 25, 800);
@@ -58,7 +60,7 @@ final class PreviewWorkspace extends BorderPane {
 
     PreviewWorkspace(RoachAssets assets) throws IOException {
         profile = assets.animation();
-        brakeDuration = BehaviorProfileLoader.loadCommon().brakeDuration();
+        behavior = BehaviorProfileLoader.loadCommon();
         forward = assets.rig().forwardAngle();
         viewport = new PreviewCanvas(new RoachRenderer(assets, RoachAssets.COMMON));
         var animator = new RoachAnimator(profile);
@@ -84,7 +86,14 @@ final class PreviewWorkspace extends BorderPane {
         setTop(row(label("Roachopia", "brand"), label("动画预览", "title"),
                 spacer(), label("逐帧参考  ·  60 Hz", "badge")));
         getTop().getStyleClass().add("header");
-        setLeft(actions());
+        // Keep the turn controls reachable at the minimum window height.
+        ScrollPane actions = new ScrollPane(actions());
+        actions.setFitToHeight(true);
+        actions.setFitToWidth(true);
+        actions.setPrefWidth(190);
+        actions.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        actions.setStyle("-fx-padding: 0; -fx-background-color: transparent;");
+        setLeft(actions);
         setCenter(viewport);
         setRight(properties());
         setBottom(timeline);
@@ -190,12 +199,13 @@ final class PreviewWorkspace extends BorderPane {
 
     private void updateCycle(boolean restart) {
         double seconds = PreviewCycle.seconds(profile, clip, Math.round(size.getValue()),
-                signedAngle(), Math.round(speed.getValue()), brakeDuration);
+                signedAngle(), Math.round(speed.getValue()), behavior);
         timeline.setCycle(name(clip), seconds, restart);
         summary.setText(switch (clip) {
             case IDLE -> "按时间驱动";
             case WALK -> "按移动距离驱动";
             case RUN -> "奔跑速度  %.0f px/s".formatted(RoachAttributes.DEFAULT.runSpeed());
+            case STARTLE -> "受惊停顿 · 触须竖起";
             case BRAKE -> "原地急停 · 身体回弹";
             case TURN -> "以当前朝向为起点原地转向";
         });
@@ -206,6 +216,7 @@ final class PreviewWorkspace extends BorderPane {
             case IDLE -> "待机";
             case WALK -> "爬行";
             case RUN -> "奔跑";
+            case STARTLE -> "受惊";
             case BRAKE -> "急停";
             case TURN -> "转向";
         };

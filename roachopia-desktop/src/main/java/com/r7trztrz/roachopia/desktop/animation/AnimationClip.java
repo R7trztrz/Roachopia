@@ -9,6 +9,7 @@ public enum AnimationClip {
     IDLE,
     WALK,
     RUN,
+    STARTLE,
     BRAKE,
     TURN
 }

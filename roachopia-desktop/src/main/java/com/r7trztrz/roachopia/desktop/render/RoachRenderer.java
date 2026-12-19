@@ -60,7 +60,11 @@ public final class RoachRenderer {
             // Move the design origin to zero before scaling and rotating the entire pose.
             double scale = size / rig.designSize();
             graphics.translate(x, y);
-            graphics.rotate((headingDegrees % 360) - rig.forwardAngle());
+            double rotation = (headingDegrees % 360) - rig.forwardAngle();
+            graphics.rotate(rotation);
+            if (pose.startle() > 0.1) {
+                drawAlert(graphics, size, pose.startle(), rotation);
+            }
             graphics.scale(scale, scale);
             graphics.translate(0, pose.bodyOffsetY());
             graphics.rotate(pose.bodyRotation());
@@ -75,6 +79,31 @@ public final class RoachRenderer {
         } finally {
             // JavaFX does not include the current path in its saved graphics state.
             graphics.beginPath();
+            graphics.restore();
+        }
+    }
+
+    /** Keep the punctuation upright even when the roach faces down. */
+    private void drawAlert(GraphicsContext graphics, double size, double intensity, double rotation) {
+        graphics.save();
+        try {
+            graphics.translate(-0.53 * size, -0.23 * size);
+            graphics.rotate(-rotation);
+            double scale = size / rig.designSize() * (0.7 + 0.3 * intensity);
+            graphics.scale(scale, scale);
+            graphics.rotate(-12);
+            graphics.setLineCap(StrokeLineCap.ROUND);
+            graphics.setStroke(rim);
+            graphics.setLineWidth(39);
+            graphics.strokeLine(0, -47, 0, 6);
+            graphics.setFill(rim);
+            graphics.fillOval(-20, 28, 40, 40);
+            graphics.setStroke(legs);
+            graphics.setLineWidth(23);
+            graphics.strokeLine(0, -47, 0, 6);
+            graphics.setFill(legs);
+            graphics.fillOval(-12, 36, 24, 24);
+        } finally {
             graphics.restore();
         }
     }
@@ -140,8 +169,18 @@ public final class RoachRenderer {
         graphics.stroke();
         drawImage(graphics, outline ? head.outline() : head.texture());
         if (!outline) {
-            var face = head.faces().normal();
-            drawImage(graphics, face.eyes());
+            var face = pose.startle() > 0.25 ? head.faces().scared() : head.faces().normal();
+            if (pose.startle() > 0) {
+                var pivot = head.eyesPivot();
+                graphics.save();
+                graphics.translate(0, pivot.y());
+                graphics.scale(1, 1 + 0.8 * pose.startle());
+                graphics.translate(0, -pivot.y());
+                drawImage(graphics, face.eyes());
+                graphics.restore();
+            } else {
+                drawImage(graphics, face.eyes());
+            }
             drawImage(graphics, face.mouth());
         }
     }

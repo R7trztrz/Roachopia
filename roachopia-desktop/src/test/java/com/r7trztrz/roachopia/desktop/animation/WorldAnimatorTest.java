@@ -94,17 +94,37 @@ class WorldAnimatorTest {
         assertEquals(sampler.sample(roach), frame(roach));
     }
 
-    @Test
-    void runningBlendsIntoOneBrakeWithNoIndividualPhaseOffset() {
+    private BehaviorProfile reactionProfile() {
         var interval = new BehaviorProfile.DurationRange(1, 1);
         var walk = new BehaviorProfile.Decisions(1, 0, 0, 0, 0);
-        var behavior = new BehaviorProfile(1, interval, interval, interval, 0.2,
+        return new BehaviorProfile(1, interval, interval, interval, 0.2,
                 new BehaviorProfile.Flight(true, 260, interval, 30),
-                new BehaviorProfile.Perception(120, 150, 0.65, 0.25, 3, interval, 30, 0.05),
+                new BehaviorProfile.Perception(120, 150, 1, 0.25, 3, interval, 30, 0.05),
                 List.of(new BehaviorProfile.TurnBand(15, 45, 1)), walk, walk);
+    }
+
+    @Test
+    void startleMatchesThePreviewAndEscapeReusesTheRunGait() {
+        roach.enableBehavior(reactionProfile(), 42);
+        var walking = frame(roach);
+        roach.observeMouse(99, 100);
+        assertEquals(walking, frame(roach));
+        advance(roach, 0.125);
+        var peak = frame(roach);
+        assertEquals(1, peak.startle());
+        assertEquals(sampler.sampleCycle(AnimationClip.STARTLE, 0.5), peak);
+        assertEquals(RoachPose.REST, sampler.sampleCycle(AnimationClip.STARTLE, 1));
+        advance(roach, 0.65);
+        assertEquals(RoachState.ESCAPING, roach.state());
+        assertEquals(AnimationClip.RUN, RoachAnimator.clipFor(roach.state()));
+        assertEquals(0, frame(roach).startle());
+    }
+
+    @Test
+    void runningBlendsIntoOneBrakeWithNoIndividualPhaseOffset() {
         var runner = new Roach(new UUID(1, 2), RoachAttributes.DEFAULT,
                 RoachAppearance.DEFAULT, 100, 100, 0, RoachState.RUNNING);
-        runner.enableBehavior(behavior, 42);
+        runner.enableBehavior(reactionProfile(), 42);
         var running = frame(runner);
         runner.stopWalking();
         assertEquals(running, frame(runner));

@@ -34,6 +34,9 @@ public final class Roach {
     private double turnStart;
     private double turnAngle;
     private RoachState afterBrake;
+    private RoachState afterTurn;
+    private double escapeHeading;
+    private double startleCooldown;
     private RoachBehavior behavior;
     private RandomGenerator movementRandom;
 
@@ -49,6 +52,9 @@ public final class Roach {
         this.id = Objects.requireNonNull(id, "id");
         this.attributes = Objects.requireNonNull(attributes, "attributes");
         this.appearance = Objects.requireNonNull(appearance, "appearance");
+        if (state == RoachState.STARTLED || state == RoachState.ESCAPING) {
+            throw new IllegalArgumentException("A threat response requires a mouse encounter");
+        }
         if (state == RoachState.BRAKING) {
             throw new IllegalArgumentException("Braking requires a preceding run");
         }
@@ -140,7 +146,38 @@ public final class Roach {
     public void observeMouse(double mouseX, double mouseY) {
         if (behavior != null) {
             behavior.observeMouse(mouseX - x, mouseY - y);
+            if (canStartle() && behavior.shouldStartle()) {
+                escapeHeading = behavior.escapeHeading(x - mouseX, y - mouseY);
+                changeState(RoachState.STARTLED);
+            }
         }
+    }
+
+    private boolean canStartle() {
+        return startleCooldown <= 1e-12 && switch (state) {
+            case WALKING, RUNNING, IDLE -> true;
+            case TURNING -> afterTurn != RoachState.ESCAPING;
+            default -> false;
+        };
+    }
+
+    public double startleDuration() {
+        return state == RoachState.STARTLED ? behavior.perception().startleDuration() : 0;
+    }
+
+    private double advanceStartle(double seconds) {
+        double duration = startleDuration();
+        double slice = Math.min(seconds, duration - stateTime);
+        advanceTime(slice);
+        if (duration - stateTime <= 1e-12) {
+            double delta = DirectionSelector.shortestDelta(heading, escapeHeading);
+            if (Math.abs(delta) < 1e-9) {
+                changeState(RoachState.ESCAPING);
+            } else {
+                beginTurn(delta, RoachState.ESCAPING);
+            }
+        }
+        return slice;
     }
 
     public void clearMouse() {
@@ -160,22 +197,35 @@ public final class Roach {
     }
 
     private boolean isMoving() {
-        return state == RoachState.WALKING || state == RoachState.RUNNING;
+        return state == RoachState.WALKING || isRunning();
+    }
+
+    private boolean isRunning() {
+        return state == RoachState.RUNNING || state == RoachState.ESCAPING;
     }
 
     private double movementSpeed() {
-        return state == RoachState.RUNNING ? attributes.runSpeed() : attributes.walkSpeed();
+        return isRunning() ? attributes.runSpeed() : attributes.walkSpeed();
     }
 
     public void stopWalking() {
-        if (state == RoachState.RUNNING && behavior != null) {
+        if (isRunning() && behavior != null) {
             beginBrake(RoachState.IDLE);
         } else if (isMoving()) {
             changeState(RoachState.IDLE);
         }
     }
 
+    /** Consume only elapsed simulation time, including partial frames after escape. */
+    private void advanceTime(double seconds) {
+        stateTime += seconds;
+        startleCooldown = Math.max(0, startleCooldown - seconds);
+    }
+
     private void changeState(RoachState next) {
+        if (state == RoachState.ESCAPING) {
+            startleCooldown = behavior.perception().startleCooldown();
+        }
         state = next;
         stateTime = 0;
         if (behavior != null && usesDecisionTimer()) {
@@ -196,7 +246,7 @@ public final class Roach {
     private double advanceBrake(double seconds, double radius, double maxX, double maxY) {
         double duration = brakeDuration();
         double slice = Math.min(seconds, duration - stateTime);
-        stateTime += slice;
+        advanceTime(slice);
         if (duration - stateTime <= 1e-12) {
             // Resolve the heading against the latest bounds in case the world resized.
             if (afterBrake == RoachState.TURNING) {
@@ -214,7 +264,7 @@ public final class Roach {
         if (delta == 0) {
             changeState(RoachState.WALKING);
         } else {
-            beginTurn(delta);
+            beginTurn(delta, RoachState.WALKING);
         }
     }
 
@@ -223,7 +273,8 @@ public final class Roach {
         return state == RoachState.TURNING ? turnAngle : 0;
     }
 
-    private void beginTurn(double delta) {
+    private void beginTurn(double delta, RoachState destination) {
+        afterTurn = destination;
         turnStart = heading;
         turnAngle = delta;
         changeState(RoachState.TURNING);
@@ -232,10 +283,10 @@ public final class Roach {
     private double advanceTurn(double seconds) {
         double duration = Math.abs(turnAngle) / attributes.turnSpeed();
         double slice = Math.min(seconds, duration - stateTime);
-        stateTime += slice;
+        advanceTime(slice);
         if (duration - stateTime <= 1e-12) {
             turnTo(turnStart + turnAngle);
-            changeState(RoachState.WALKING);
+            changeState(afterTurn);
         } else {
             turnTo(turnStart + turnAngle * (stateTime / duration));
         }
@@ -285,6 +336,10 @@ public final class Roach {
         // Split at decision boundaries so a partial frame belongs to the new state.
         // Bound work for pathological sub-nanosecond durations or huge time steps.
         for (int i = 0; deltaSeconds > 0 && i < MAX_DECISIONS_PER_UPDATE; i++) {
+            if (state == RoachState.STARTLED) {
+                deltaSeconds -= advanceStartle(deltaSeconds);
+                continue;
+            }
             if (state == RoachState.BRAKING) {
                 deltaSeconds -= advanceBrake(deltaSeconds, radius, maxX, maxY);
                 continue;
@@ -302,8 +357,9 @@ public final class Roach {
                 if (wall <= speed * slice) {
                     move(wall);
                     clampPosition(radius, maxX, maxY);
+                    advanceTime(wall / speed);
                     deltaSeconds = Math.max(0, deltaSeconds - wall / speed);
-                    if (state == RoachState.RUNNING) {
+                    if (isRunning()) {
                         beginBrake(RoachState.TURNING);
                     } else {
                         turnInward(radius, maxX, maxY);
@@ -313,11 +369,11 @@ public final class Roach {
                 move(speed * slice);
                 clampPosition(radius, maxX, maxY);
             }
-            stateTime += slice;
+            advanceTime(slice);
             deltaSeconds -= slice;
             RoachState next = behavior.advance(state, slice);
             if (next == RoachState.TURNING) {
-                beginTurn(behavior.chooseTurn());
+                beginTurn(behavior.chooseTurn(), RoachState.WALKING);
             } else if (next != state) {
                 changeState(next);
             }

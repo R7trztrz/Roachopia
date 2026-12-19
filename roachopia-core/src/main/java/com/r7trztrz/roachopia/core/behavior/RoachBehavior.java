@@ -51,11 +51,32 @@ public final class RoachBehavior {
         var range = switch (state) {
             case WALKING -> profile.walk();
             case RUNNING -> profile.run();
+            case ESCAPING -> perception().escapeDuration();
             case IDLE -> profile.idle();
-            case ENTERING, TURNING, BRAKING -> throw new IllegalArgumentException("No decision interval for " + state);
+            case ENTERING, TURNING, BRAKING, STARTLED -> throw new IllegalArgumentException("No decision interval for " + state);
         };
         remaining = range.minDuration() == range.maxDuration() ? range.minDuration()
                 : random.nextDouble(range.minDuration(), range.maxDuration());
+    }
+
+    public BehaviorProfile.Perception perception() {
+        return profile.perception();
+    }
+
+    /** Sample once on entry, even when the encounter lasts many frames. */
+    public boolean shouldStartle() {
+        return mouseProximity == MouseProximity.ENTERED
+                && random.nextDouble() < perception().startleProbability();
+    }
+
+    /** Choose the direction at detection time, before the mouse can move away. */
+    public double escapeHeading(double awayX, double awayY) {
+        if (awayX == 0 && awayY == 0) {
+            return random.nextDouble(360);
+        }
+        double spread = perception().escapeDeviation();
+        double offset = spread == 0 ? 0 : random.nextDouble(-spread, spread);
+        return Math.toDegrees(Math.atan2(awayY, awayX)) + offset;
     }
 
     public double brakeDuration() {
@@ -83,7 +104,7 @@ public final class RoachBehavior {
         if (remaining > 1e-12) {
             return state;
         }
-        if (state == RoachState.RUNNING) {
+        if (state == RoachState.RUNNING || state == RoachState.ESCAPING) {
             return RoachState.WALKING;
         }
         var weights = switch (state) {

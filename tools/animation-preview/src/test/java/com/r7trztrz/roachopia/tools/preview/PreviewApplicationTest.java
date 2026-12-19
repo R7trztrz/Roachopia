@@ -94,6 +94,9 @@ class PreviewApplicationTest {
                 ((RadioButton) scene.lookup("#BRAKE")).fire();
                 assertTrue(duration.getText().contains("0.15"));
                 checkMotion(scene, canvas);
+                ((RadioButton) scene.lookup("#STARTLE")).fire();
+                assertTrue(duration.getText().contains("0.25"));
+                checkMotion(scene, canvas);
                 ((Slider) scene.lookup("#seek")).setValue(0.5);
 
                 // Save the workspace next to other build outputs for visual inspection.

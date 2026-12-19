@@ -60,6 +60,7 @@ public final class WorldAnimator {
             // Keep the first compression visible even for very short clips.
             double blend = switch (next) {
                 case TURN -> Math.min(duration, Math.abs(roach.turnAngle()) / roach.attributes().turnSpeed() / 3);
+                case STARTLE -> Math.min(duration, roach.startleDuration() / 5);
                 case BRAKE -> Math.min(duration, roach.brakeDuration() / 5);
                 default -> duration;
             };

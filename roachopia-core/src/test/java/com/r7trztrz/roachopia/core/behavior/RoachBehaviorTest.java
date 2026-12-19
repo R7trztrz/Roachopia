@@ -370,7 +370,7 @@ class RoachBehaviorTest {
     private BehaviorProfile profile(DurationRange walk, Decisions decisions) {
         return new BehaviorProfile(1, SECOND, walk, SECOND, 0.15,
                 new Flight(true, 260, SECOND, 30),
-                new Perception(120, 150, 0.65, 0.25, 3, SECOND, 30, 0.05),
+                new Perception(120, 150, 0, 0.25, 3, SECOND, 30, 0.05),
                 List.of(new TurnBand(15, 45, 1)), decisions, WALK);
     }
 

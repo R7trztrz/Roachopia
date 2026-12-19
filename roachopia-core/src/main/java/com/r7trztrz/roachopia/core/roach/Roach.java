@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.core.roach;
 
 import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
+import com.r7trztrz.roachopia.core.behavior.DirectionSelector;
 import com.r7trztrz.roachopia.core.behavior.RoachBehavior;
 
 import java.util.Objects;
@@ -29,6 +30,8 @@ public final class Roach {
     private double distanceTraveled;
     private double directionX;
     private double directionY;
+    private double turnStart;
+    private double turnAngle;
     private RoachBehavior behavior;
     private RandomGenerator movementRandom;
 
@@ -44,6 +47,9 @@ public final class Roach {
         this.id = Objects.requireNonNull(id, "id");
         this.attributes = Objects.requireNonNull(attributes, "attributes");
         this.appearance = Objects.requireNonNull(appearance, "appearance");
+        if (state == RoachState.TURNING) {
+            throw new IllegalArgumentException("A turn must begin with a target heading");
+        }
         this.state = Objects.requireNonNull(state, "state");
         reposition(x, y, heading);
     }
@@ -116,7 +122,7 @@ public final class Roach {
         var source = new SplittableRandom(seed);
         behavior = new RoachBehavior(profile, source.split());
         movementRandom = source;
-        if (state != RoachState.ENTERING) {
+        if (state != RoachState.ENTERING && state != RoachState.TURNING) {
             behavior.schedule(state);
         }
     }
@@ -136,9 +142,33 @@ public final class Roach {
     private void changeState(RoachState next) {
         state = next;
         stateTime = 0;
-        if (behavior != null) {
+        if (behavior != null && next != RoachState.TURNING) {
             behavior.schedule(next);
         }
+    }
+
+    /** Signed total turn in degrees, used to synchronize local stepping with rotation. */
+    public double turnAngle() {
+        return state == RoachState.TURNING ? turnAngle : 0;
+    }
+
+    private void beginTurn(double delta) {
+        turnStart = heading;
+        turnAngle = delta;
+        changeState(RoachState.TURNING);
+    }
+
+    private double advanceTurn(double seconds) {
+        double duration = Math.abs(turnAngle) / attributes.turnSpeed();
+        double slice = Math.min(seconds, duration - stateTime);
+        stateTime += slice;
+        if (duration - stateTime <= 1e-12) {
+            turnTo(turnStart + turnAngle);
+            changeState(RoachState.WALKING);
+        } else {
+            turnTo(turnStart + turnAngle * (stateTime / duration));
+        }
+        return slice;
     }
 
     /** Advance one simulation step, splitting it at the entry line and at wall contacts. */
@@ -184,14 +214,31 @@ public final class Roach {
         // Split at decision boundaries so a partial frame belongs to the new state.
         // Bound work for pathological sub-nanosecond durations or huge time steps.
         for (int i = 0; deltaSeconds > 0 && i < MAX_DECISIONS_PER_UPDATE; i++) {
+            if (state == RoachState.TURNING) {
+                deltaSeconds -= advanceTurn(deltaSeconds);
+                continue;
+            }
             double slice = Math.min(deltaSeconds, behavior.remainingSeconds());
-            if (state == RoachState.WALKING) {
-                walkInside(speed * slice, radius, maxX, maxY, movementRandom);
+            if (state == RoachState.WALKING && (maxX > radius || maxY > radius)) {
+                // Contact takes priority over an autonomous decision at the same instant.
+                double wall = distanceToWall(radius, maxX, maxY);
+                if (wall <= speed * slice) {
+                    move(wall);
+                    clampPosition(radius, maxX, maxY);
+                    deltaSeconds = Math.max(0, deltaSeconds - wall / speed);
+                    double target = DirectionSelector.inwardHeading(x, y, radius, maxX, maxY, movementRandom);
+                    beginTurn(DirectionSelector.shortestDelta(heading, target));
+                    continue;
+                }
+                move(speed * slice);
+                clampPosition(radius, maxX, maxY);
             }
             stateTime += slice;
             deltaSeconds -= slice;
             RoachState next = behavior.advance(state, slice);
-            if (next != state) {
+            if (next == RoachState.TURNING) {
+                beginTurn(behavior.chooseTurn());
+            } else if (next != state) {
                 changeState(next);
             }
         }
@@ -204,19 +251,20 @@ public final class Roach {
 
         // Bound work when the available area is only a fraction of a pixel wide.
         for (int contacts = 0; remaining > 0 && contacts < MAX_CONTACTS_PER_UPDATE; contacts++) {
-            double wall = Math.min(wallDistance(x, directionX, radius, maxX),
-                    wallDistance(y, directionY, radius, maxY));
+            double wall = distanceToWall(radius, maxX, maxY);
             double step = Math.min(remaining, wall);
             move(step);
             clampPosition(radius, maxX, maxY);
             remaining -= step;
             if (step == wall) {
-                // A target inside the middle half of the world works at corners too.
-                double targetX = radius + (maxX - radius) * (0.25 + random.nextDouble() * 0.5);
-                double targetY = radius + (maxY - radius) * (0.25 + random.nextDouble() * 0.5);
-                turnTo(Math.toDegrees(Math.atan2(targetY - y, targetX - x)));
+                turnTo(DirectionSelector.inwardHeading(x, y, radius, maxX, maxY, random));
             }
         }
+    }
+
+    private double distanceToWall(double radius, double maxX, double maxY) {
+        return Math.min(wallDistance(x, directionX, radius, maxX),
+                wallDistance(y, directionY, radius, maxY));
     }
 
     private void move(double distance) {

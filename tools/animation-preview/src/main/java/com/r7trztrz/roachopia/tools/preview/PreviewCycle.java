@@ -15,7 +15,13 @@ final class PreviewCycle {
     }
 
     static double seconds(AnimationProfile profile, AnimationClip clip, double size) {
+        return seconds(profile, clip, size, 90, RoachAttributes.DEFAULT.turnSpeed());
+    }
+
+    static double seconds(AnimationProfile profile, AnimationClip clip, double size,
+                          double degrees, double degreesPerSecond) {
         return switch (clip) {
+            case TURN -> Math.abs(degrees) / degreesPerSecond;
             case IDLE -> profile.idle().period();
             case WALK -> profile.walk().cycleDistance() * (size / GameWorldConfig.DEFAULT.baseSize())
                     / RoachAttributes.DEFAULT.walkSpeed();

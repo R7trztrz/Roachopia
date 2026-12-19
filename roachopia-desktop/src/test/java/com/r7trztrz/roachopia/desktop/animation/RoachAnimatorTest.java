@@ -26,6 +26,7 @@ class RoachAnimatorTest {
 
     @Test
     void entryAndWalkingSelectOneVisualClip() {
+        assertEquals(AnimationClip.TURN, RoachAnimator.clipFor(TURNING));
         assertEquals(AnimationClip.IDLE, RoachAnimator.clipFor(IDLE));
         assertEquals(AnimationClip.WALK, RoachAnimator.clipFor(ENTERING));
         assertEquals(AnimationClip.WALK, RoachAnimator.clipFor(WALKING));
@@ -104,6 +105,18 @@ class RoachAnimatorTest {
         assertEquals(animator.sampleCycle(AnimationClip.WALK, -0.25),
                 animator.sampleCycle(AnimationClip.WALK, 2.75));
         assertThrows(IllegalArgumentException.class, () -> animator.sampleCycle(AnimationClip.IDLE, Double.NaN));
+    }
+
+    @Test
+    void turnFootworkAlternatesAndHeadLeansIntoTheTurn() {
+        var right = animator.sampleTurn(90, 0.25);
+        var left = animator.sampleTurn(-90, 0.25);
+        assertTrue(right.legLift(0) > 0);
+        assertTrue(animator.sampleTurn(90, 0.75).legLift(1) > 0);
+        assertTrue(right.headRotation() > 0);
+        assertEquals(-right.headRotation(), left.headRotation(), EPSILON);
+        assertEquals(RoachPose.REST, animator.sampleTurn(90, 0));
+        assertEquals(RoachPose.REST, animator.sampleTurn(90, 1));
     }
 
     private Roach create(UUID id, RoachState state, double speed, double scale) {

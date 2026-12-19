@@ -24,19 +24,22 @@ public final class RoachAnimator {
     public static AnimationClip clipFor(RoachState state) {
         return switch (state) {
             case IDLE -> AnimationClip.IDLE;
+            case TURNING -> AnimationClip.TURN;
             case ENTERING, WALKING -> AnimationClip.WALK;
         };
     }
 
     public RoachPose sample(Roach roach) {
         AnimationClip clip = clipFor(roach.state());
-        double progress = switch (clip) {
-            case IDLE -> fraction(roach.stateTime(), profile.idle().period());
+        double offset = phaseOffset(roach.id());
+        return switch (clip) {
+            case TURN -> sampleTurn(roach.turnAngle(),
+                    roach.stateTime() * roach.attributes().turnSpeed() / Math.abs(roach.turnAngle()));
+            case IDLE -> sampleCycle(clip, fraction(roach.stateTime(), profile.idle().period()) + offset);
             // Entry and walking share a continuous stride even when stateTime resets.
-            case WALK -> fraction(roach.distanceTraveled(),
-                    profile.walk().cycleDistance() * roach.attributes().sizeScale());
+            case WALK -> sampleCycle(clip, fraction(roach.distanceTraveled(),
+                    profile.walk().cycleDistance() * roach.attributes().sizeScale()) + offset);
         };
-        return sampleCycle(clip, progress + phaseOffset(roach.id()));
     }
 
     /** Sample a cycle directly for scrubbing. One full turn is 1.0, without a UUID offset. */
@@ -48,6 +51,7 @@ public final class RoachAnimator {
         double sine = Math.sin(phase);
         double second = Math.cos(2 * phase + 0.4);
         return switch (clip) {
+            case TURN -> sampleTurn(90, cycles - Math.floor(cycles));
             case IDLE -> {
                 var idle = profile.idle();
                 yield new RoachPose(1 + idle.breathing() * sine, 0, 0,
@@ -61,6 +65,25 @@ public final class RoachAnimator {
                         walk.antennaAmplitude() * second, walk.stride() * Math.cos(phase), walk.lift() * sine);
             }
         };
+    }
+
+    /** Sample local footwork and head lead. The caller rotates the entire rig. */
+    public RoachPose sampleTurn(double degrees, double progress) {
+        if (!Double.isFinite(degrees) || !Double.isFinite(progress)) {
+            throw new IllegalArgumentException("Expected a finite turn angle and progress");
+        }
+        if (progress <= 0 || progress >= 1) {
+            return RoachPose.REST;
+        }
+        var walk = profile.walk();
+        double envelope = Math.sin(Math.PI * progress);
+        double lead = Math.signum(degrees) * envelope;
+        double phase = TAU * progress * Math.max(1, Math.round(Math.abs(degrees) / 90));
+        double step = Math.sin(phase) * envelope;
+        return new RoachPose(1, 0, 0, walk.headRotation() * 3 * lead,
+                walk.antennaAmplitude() * (lead + 0.4 * step),
+                walk.antennaAmplitude() * (lead - 0.4 * step),
+                walk.stride() * 0.35 * lead * Math.cos(phase), walk.lift() * 0.75 * step);
     }
 
     private static double fraction(double value, double period) {

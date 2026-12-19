@@ -26,10 +26,14 @@ public final class RoachBehavior {
         var range = switch (state) {
             case WALKING -> profile.walk();
             case IDLE -> profile.idle();
-            case ENTERING -> throw new IllegalArgumentException("Entry is governed by distance");
+            case ENTERING, TURNING -> throw new IllegalArgumentException("Only walking and idle use scheduled intervals");
         };
         remaining = range.minDuration() == range.maxDuration() ? range.minDuration()
                 : random.nextDouble(range.minDuration(), range.maxDuration());
+    }
+
+    public double chooseTurn() {
+        return DirectionSelector.randomTurn(profile.turns(), random);
     }
 
     public double remainingSeconds() {
@@ -52,12 +56,16 @@ public final class RoachBehavior {
         var weights = switch (state) {
             case WALKING -> profile.walkDecisions();
             case IDLE -> profile.idleDecisions();
-            case ENTERING -> throw new IllegalArgumentException("Cannot decide during entry");
+            case ENTERING, TURNING -> throw new IllegalArgumentException("Cannot decide during entry or turning");
         };
         // Use a long total and preserve the configured idle probability while
-        // turn, run and flight decisions fall back to walking.
+        // run and flight decisions fall back to walking.
         long total = (long) weights.idle() + weights.walk() + weights.turn() + weights.run() + weights.fly();
-        RoachState next = random.nextLong(total) < weights.idle() ? RoachState.IDLE : RoachState.WALKING;
+        long ticket = random.nextLong(total);
+        if (ticket >= weights.idle() && ticket - weights.idle() < weights.turn()) {
+            return RoachState.TURNING;
+        }
+        RoachState next = ticket < weights.idle() ? RoachState.IDLE : RoachState.WALKING;
         if (next == state) {
             schedule(state);
         }

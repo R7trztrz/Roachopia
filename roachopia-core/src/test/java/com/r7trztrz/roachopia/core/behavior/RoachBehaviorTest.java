@@ -85,19 +85,26 @@ class RoachBehaviorTest {
         assertEquals(WALKING, behavior.advance(WALKING, 0.5));
         assertEquals(0, random.ticket);
         int rests = 0;
+        int turns = 0;
         for (int i = 0; i < 100; i++) {
-            if (behavior.advance(WALKING, behavior.remainingSeconds()) == IDLE) {
+            var next = behavior.advance(WALKING, behavior.remainingSeconds());
+            if (next == IDLE) {
                 rests++;
+            } else if (next == TURNING) {
+                turns++;
+            }
+            if (next != WALKING) {
                 behavior.schedule(WALKING);
             }
         }
         assertEquals(22, rests);
+        assertEquals(40, turns);
         assertEquals(100, random.ticket);
     }
 
     @Test
     void seededPopulationFollowsTheSamePathsAtThirtyAndSixtyFps() {
-        var profile = profile(new DurationRange(0.25, 1.5), new Decisions(3, 0, 2, 0, 0));
+        var profile = profile(new DurationRange(0.25, 1.5), new Decisions(3, 4, 2, 0, 0));
         var slow = world(profile);
         var fast = world(profile);
         for (int i = 0; i < 12; i++) {
@@ -126,6 +133,70 @@ class RoachBehaviorTest {
             mixed |= idle > 0 && idle < slow.roaches().size();
         }
         assertTrue(mixed);
+    }
+
+    @Test
+    void shortestTurnCrossesZeroInEitherDirection() {
+        assertEquals(20, DirectionSelector.shortestDelta(350, 10));
+        assertEquals(-20, DirectionSelector.shortestDelta(10, 350));
+        assertEquals(90, DirectionSelector.shortestDelta(225, -45));
+        assertEquals(-180, DirectionSelector.shortestDelta(180, 0));
+    }
+
+    @Test
+    void voluntaryTurnPivotsThenUsesRemainingFrameTimeForWalking() {
+        var base = profile(SECOND, new Decisions(0, 1, 0, 0, 0));
+        var settings = new BehaviorProfile(1, SECOND, SECOND, SECOND, 0.15, base.flight(),
+                base.perception(), List.of(new TurnBand(90, 90, 1)), base.walkDecisions(), WALK);
+        var world = world(settings);
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(80, 150, 0);
+        world.update(1);
+        assertEquals(TURNING, roach.state());
+        double angle = roach.turnAngle();
+        assertEquals(90, Math.abs(angle));
+        world.update(0.125);
+        assertEquals(160, roach.x(), EPSILON);
+        assertEquals(150, roach.y(), EPSILON);
+        assertEquals(80, roach.distanceTraveled(), EPSILON);
+        assertEquals(angle / 2, DirectionSelector.shortestDelta(0, roach.heading()), EPSILON);
+        world.update(0.225);
+        assertEquals(WALKING, roach.state());
+        assertEquals(0.1, roach.stateTime(), EPSILON);
+        assertEquals(88, roach.distanceTraveled(), EPSILON);
+        assertEquals(150 + Math.signum(angle) * 8, roach.y(), EPSILON);
+    }
+
+    @Test
+    void contactPreemptsDecisionAndFacesInwardAtCorners() {
+        var world = world(profile(SECOND, REST));
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(368, 288, 0);
+        world.update(1);
+        assertEquals(TURNING, roach.state());
+        assertEquals(0, roach.heading());
+        double seconds = Math.abs(roach.turnAngle()) / roach.attributes().turnSpeed();
+        world.update(seconds);
+        assertEquals(448, roach.x(), EPSILON);
+        assertEquals(288, roach.y(), EPSILON);
+        assertEquals(80, roach.distanceTraveled(), EPSILON);
+        world.update(0.1);
+        assertTrue(roach.x() < 448 && roach.y() < 288);
+    }
+
+    @Test
+    void idleCanChooseATurnBeforeWalking() {
+        var base = profile(SECOND, REST);
+        var settings = new BehaviorProfile(1, SECOND, SECOND, SECOND, 0.15, base.flight(),
+                base.perception(), List.of(new TurnBand(90, 90, 1)), REST, new Decisions(0, 1, 0, 0, 0));
+        var world = world(settings);
+        var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(80, 150, 0);
+        world.update(2.125);
+        assertEquals(TURNING, roach.state());
+        assertEquals(80, roach.distanceTraveled(), EPSILON);
+        world.update(0.125);
+        assertEquals(WALKING, roach.state());
     }
 
     private GameWorld world(BehaviorProfile profile) {

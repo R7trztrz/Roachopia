@@ -57,12 +57,16 @@ public final class WorldAnimator {
                 clip = next;
             }
             RoachPose target = animator.sample(roach);
-            if (source == null || roach.stateTime() >= duration) {
+            // Short turns need time to show their own footwork before ending.
+            double blend = next == AnimationClip.TURN
+                    ? Math.min(duration, Math.abs(roach.turnAngle()) / roach.attributes().turnSpeed() / 3)
+                    : duration;
+            if (source == null || roach.stateTime() >= blend) {
                 source = null;
                 visible = target;
             } else {
                 // Smoothstep eases in and out while the target clip keeps advancing.
-                double t = roach.stateTime() / duration;
+                double t = roach.stateTime() / blend;
                 visible = source.blendTo(target, t * t * (3 - 2 * t));
             }
             return visible;

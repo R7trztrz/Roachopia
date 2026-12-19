@@ -83,6 +83,8 @@ class PreviewApplicationTest {
                 assertEquals(0, background.getSelectionModel().getSelectedIndex());
                 assertTrue(duration.getText().contains("0.70"));
 
+                checkTurn(scene, canvas, duration);
+
                 // Save the workspace next to other build outputs for visual inspection.
                 var snapshot = scene.snapshot(null);
                 int width = (int) snapshot.getWidth();
@@ -104,6 +106,34 @@ class PreviewApplicationTest {
         } finally {
             Platform.exit();
         }
+    }
+
+    private static void checkTurn(Scene scene, Canvas canvas, Label duration) {
+        var turn = (RadioButton) scene.lookup("#TURN");
+        var seek = (Slider) scene.lookup("#seek");
+        var direction = (ChoiceBox<?>) scene.lookup("#turn-direction");
+        var angle = (Slider) scene.lookup("#turn-angle");
+        var speed = (Slider) scene.lookup("#turn-speed");
+        assertFalse(direction.getParent().isVisible());
+        turn.fire();
+        assertTrue(direction.getParent().isVisible());
+        assertTrue(duration.getText().contains("0.25"));
+        int[] start = pixels(canvas);
+        seek.setValue(0.5);
+        int[] right = pixels(canvas);
+        assertFalse(Arrays.equals(start, right));
+        direction.getSelectionModel().selectLast();
+        assertFalse(Arrays.equals(right, pixels(canvas)));
+        angle.setValue(180);
+        assertTrue(duration.getText().contains("0.50"));
+        speed.setValue(180);
+        assertTrue(duration.getText().contains("1.00"));
+        assertEquals(0.5, seek.getValue());
+        ((Button) scene.lookup("#reset")).fire();
+        assertEquals(90, angle.getValue());
+        assertEquals(360, speed.getValue());
+        assertEquals(0, direction.getSelectionModel().getSelectedIndex());
+        assertTrue(Arrays.equals(right, pixels(canvas)));
     }
 
     private static void checkMotion(Scene scene, Canvas canvas) {

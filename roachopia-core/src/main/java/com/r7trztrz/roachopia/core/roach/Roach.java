@@ -1,6 +1,12 @@
 package com.r7trztrz.roachopia.core.roach;
 
+import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
+import com.r7trztrz.roachopia.core.behavior.DirectionSelector;
+import com.r7trztrz.roachopia.core.behavior.MouseProximity;
+import com.r7trztrz.roachopia.core.behavior.RoachBehavior;
+
 import java.util.Objects;
+import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
@@ -12,6 +18,7 @@ import java.util.random.RandomGenerator;
  */
 public final class Roach {
     private static final int MAX_CONTACTS_PER_UPDATE = 64;
+    private static final int MAX_DECISIONS_PER_UPDATE = 1024;
 
     private final UUID id;
     private final RoachAttributes attributes;
@@ -24,6 +31,16 @@ public final class Roach {
     private double distanceTraveled;
     private double directionX;
     private double directionY;
+    private double turnStart;
+    private double turnAngle;
+    private RoachState afterBrake;
+    private RoachState afterTurn;
+    private double escapeHeading;
+    private double startleCooldown;
+    private double flightDuration;
+    private boolean escapeFlight;
+    private RoachBehavior behavior;
+    private RandomGenerator movementRandom;
 
     /** Creates an ordinary roach at the start of its entry into the world. */
     public static Roach entering(double x, double y, double heading) {
@@ -37,6 +54,18 @@ public final class Roach {
         this.id = Objects.requireNonNull(id, "id");
         this.attributes = Objects.requireNonNull(attributes, "attributes");
         this.appearance = Objects.requireNonNull(appearance, "appearance");
+        if (state == RoachState.FLYING) {
+            throw new IllegalArgumentException("Flight requires a takeoff decision");
+        }
+        if (state == RoachState.STARTLED || state == RoachState.ESCAPING) {
+            throw new IllegalArgumentException("A threat response requires a mouse encounter");
+        }
+        if (state == RoachState.BRAKING) {
+            throw new IllegalArgumentException("Braking requires a preceding run");
+        }
+        if (state == RoachState.TURNING) {
+            throw new IllegalArgumentException("A turn must begin with a target heading");
+        }
         this.state = Objects.requireNonNull(state, "state");
         reposition(x, y, heading);
     }
@@ -104,21 +133,223 @@ public final class Roach {
         return distanceTraveled;
     }
 
+    /** Separate movement and decision randomness so wall contacts never reschedule behavior. */
+    public void enableBehavior(BehaviorProfile profile, long seed) {
+        var source = new SplittableRandom(seed);
+        behavior = new RoachBehavior(profile, source.split());
+        movementRandom = source;
+        if (usesDecisionTimer()) {
+            behavior.schedule(state);
+        }
+    }
+
+    public MouseProximity mouseProximity() {
+        return behavior == null ? MouseProximity.OUTSIDE : behavior.mouseProximity();
+    }
+
+    /** Keep sensing independent of the current movement or animation state. */
+    public void observeMouse(double mouseX, double mouseY) {
+        if (behavior != null) {
+            behavior.observeMouse(mouseX - x, mouseY - y);
+            if (canStartle() && behavior.shouldStartle()) {
+                escapeHeading = behavior.escapeHeading(x - mouseX, y - mouseY);
+                changeState(RoachState.STARTLED);
+            }
+        }
+    }
+
+    private boolean canStartle() {
+        return startleCooldown <= 1e-12 && switch (state) {
+            case WALKING, RUNNING, IDLE -> true;
+            case TURNING -> afterTurn != RoachState.ESCAPING;
+            default -> false;
+        };
+    }
+
+    public double startleDuration() {
+        return state == RoachState.STARTLED ? behavior.perception().startleDuration() : 0;
+    }
+
+    private double advanceStartle(double seconds) {
+        double duration = startleDuration();
+        double slice = Math.min(seconds, duration - stateTime);
+        advanceTime(slice);
+        if (duration - stateTime <= 1e-12) {
+            double delta = DirectionSelector.shortestDelta(heading, escapeHeading);
+            if (Math.abs(delta) < 1e-9) {
+                beginEscape();
+            } else {
+                beginTurn(delta, RoachState.ESCAPING);
+            }
+        }
+        return slice;
+    }
+
+    /** Decide after the turn so a cooldown can expire during the reaction. */
+    private void beginEscape() {
+        if (behavior.chooseEscapeFlight()) {
+            beginFlight(true);
+        } else {
+            changeState(RoachState.ESCAPING);
+        }
+    }
+
+    private void beginFlight(boolean escaping) {
+        escapeFlight = escaping;
+        flightDuration = behavior.chooseFlightDuration();
+        changeState(RoachState.FLYING);
+    }
+
+    /** Planned airborne time, shortened when an edge is closer than the destination. */
+    public double flightDuration() {
+        return state == RoachState.FLYING ? flightDuration : 0;
+    }
+
+    private double advanceFlight(double seconds, double radius, double maxX, double maxY) {
+        double speed = behavior.flightSpeed();
+        double wall = distanceToWall(radius, maxX, maxY);
+        // Recheck on resize. Fold the wings before contact, without a ground brake.
+        double untilWall = wall / speed;
+        boolean edge = untilWall <= flightDuration - stateTime + 1e-12;
+        if (edge) {
+            flightDuration = stateTime + untilWall;
+        }
+        double slice = Math.min(seconds, flightDuration - stateTime);
+        boolean landing = flightDuration - stateTime - slice <= 1e-12;
+        move(edge && landing ? wall : speed * slice);
+        clampPosition(radius, maxX, maxY);
+        advanceTime(slice);
+        if (landing) {
+            if (edge) {
+                turnInward(radius, maxX, maxY);
+            } else {
+                changeState(RoachState.WALKING);
+            }
+        }
+        return slice;
+    }
+
+    public void clearMouse() {
+        if (behavior != null) {
+            behavior.clearMouse();
+        }
+    }
+
+    private boolean usesDecisionTimer() {
+        return state == RoachState.IDLE || isMoving();
+    }
+
     public void startWalking() {
         if (state == RoachState.IDLE) {
             changeState(RoachState.WALKING);
         }
     }
 
+    private boolean isMoving() {
+        return state == RoachState.WALKING || isRunning();
+    }
+
+    private boolean isRunning() {
+        return state == RoachState.RUNNING || state == RoachState.ESCAPING;
+    }
+
+    private double movementSpeed() {
+        return isRunning() ? attributes.runSpeed() : attributes.walkSpeed();
+    }
+
     public void stopWalking() {
-        if (state == RoachState.WALKING) {
+        if (state == RoachState.FLYING) {
+            changeState(RoachState.IDLE);
+        } else if (isRunning() && behavior != null) {
+            beginBrake(RoachState.IDLE);
+        } else if (isMoving()) {
             changeState(RoachState.IDLE);
         }
     }
 
+    /** Consume only elapsed simulation time, including partial frames after escape. */
+    private void advanceTime(double seconds) {
+        stateTime += seconds;
+        behavior.advanceCooldown(seconds);
+        startleCooldown = Math.max(0, startleCooldown - seconds);
+    }
+
     private void changeState(RoachState next) {
+        if (state == RoachState.FLYING) {
+            behavior.landed();
+        }
+        if (state == RoachState.ESCAPING || (state == RoachState.FLYING && escapeFlight)) {
+            startleCooldown = behavior.perception().startleCooldown();
+        }
         state = next;
         stateTime = 0;
+        if (behavior != null && usesDecisionTimer()) {
+            behavior.schedule(next);
+        }
+    }
+
+    /** Duration of the current brake in simulation seconds, or zero outside braking. */
+    public double brakeDuration() {
+        return state == RoachState.BRAKING ? behavior.brakeDuration() : 0;
+    }
+
+    private void beginBrake(RoachState destination) {
+        afterBrake = destination;
+        changeState(RoachState.BRAKING);
+    }
+
+    private double advanceBrake(double seconds, double radius, double maxX, double maxY) {
+        double duration = brakeDuration();
+        double slice = Math.min(seconds, duration - stateTime);
+        advanceTime(slice);
+        if (duration - stateTime <= 1e-12) {
+            // Resolve the heading against the latest bounds in case the world resized.
+            if (afterBrake == RoachState.TURNING) {
+                turnInward(radius, maxX, maxY);
+            } else {
+                changeState(afterBrake);
+            }
+        }
+        return slice;
+    }
+
+    private void turnInward(double radius, double maxX, double maxY) {
+        double target = DirectionSelector.inwardHeading(x, y, radius, maxX, maxY, movementRandom);
+        double delta = DirectionSelector.shortestDelta(heading, target);
+        if (delta == 0) {
+            changeState(RoachState.WALKING);
+        } else {
+            beginTurn(delta, RoachState.WALKING);
+        }
+    }
+
+    /** Signed total turn in degrees, used to synchronize local stepping with rotation. */
+    public double turnAngle() {
+        return state == RoachState.TURNING ? turnAngle : 0;
+    }
+
+    private void beginTurn(double delta, RoachState destination) {
+        afterTurn = destination;
+        turnStart = heading;
+        turnAngle = delta;
+        changeState(RoachState.TURNING);
+    }
+
+    private double advanceTurn(double seconds) {
+        double duration = Math.abs(turnAngle) / attributes.turnSpeed();
+        double slice = Math.min(seconds, duration - stateTime);
+        advanceTime(slice);
+        if (duration - stateTime <= 1e-12) {
+            turnTo(turnStart + turnAngle);
+            if (afterTurn == RoachState.ESCAPING) {
+                beginEscape();
+            } else {
+                changeState(afterTurn);
+            }
+        } else {
+            turnTo(turnStart + turnAngle * (stateTime / duration));
+        }
+        return slice;
     }
 
     /** Advance one simulation step, splitting it at the entry line and at wall contacts. */
@@ -131,14 +362,13 @@ public final class Roach {
                 || width < 2 * radius || height < 2 * radius) {
             throw new IllegalArgumentException("World must fit the movement circle");
         }
-        if (deltaSeconds == 0 || state == RoachState.IDLE) {
-            stateTime += deltaSeconds;
+        if (deltaSeconds == 0) {
             return;
         }
 
         double maxX = width - radius;
         double maxY = height - radius;
-        double speed = attributes.walkSpeed();
+        double speed = movementSpeed();
         double remaining = speed * deltaSeconds;
         if (state == RoachState.ENTERING) {
             double entry = Math.max(entryDistance(x, directionX, radius, maxX),
@@ -154,8 +384,65 @@ public final class Roach {
             remaining -= entry;
             deltaSeconds = remaining / speed;
         }
-        stateTime += deltaSeconds;
-        walkInside(remaining, radius, maxX, maxY, random);
+        if (behavior == null) {
+            stateTime += deltaSeconds;
+            if (isMoving()) {
+                walkInside(remaining, radius, maxX, maxY, random);
+            }
+            return;
+        }
+
+        // Split at decision boundaries so a partial frame belongs to the new state.
+        // Bound work for pathological sub-nanosecond durations or huge time steps.
+        for (int i = 0; deltaSeconds > 0 && i < MAX_DECISIONS_PER_UPDATE; i++) {
+            if (state == RoachState.FLYING) {
+                deltaSeconds -= advanceFlight(deltaSeconds, radius, maxX, maxY);
+                continue;
+            }
+            if (state == RoachState.STARTLED) {
+                deltaSeconds -= advanceStartle(deltaSeconds);
+                continue;
+            }
+            if (state == RoachState.BRAKING) {
+                deltaSeconds -= advanceBrake(deltaSeconds, radius, maxX, maxY);
+                continue;
+            }
+            if (state == RoachState.TURNING) {
+                deltaSeconds -= advanceTurn(deltaSeconds);
+                continue;
+            }
+            double slice = Math.min(deltaSeconds, behavior.remainingSeconds());
+            if (isMoving() && (maxX > radius || maxY > radius)) {
+                // A decision can switch gait partway through a single update.
+                speed = movementSpeed();
+                // Contact takes priority over an autonomous decision at the same instant.
+                double wall = distanceToWall(radius, maxX, maxY);
+                if (wall <= speed * slice) {
+                    move(wall);
+                    clampPosition(radius, maxX, maxY);
+                    advanceTime(wall / speed);
+                    deltaSeconds = Math.max(0, deltaSeconds - wall / speed);
+                    if (isRunning()) {
+                        beginBrake(RoachState.TURNING);
+                    } else {
+                        turnInward(radius, maxX, maxY);
+                    }
+                    continue;
+                }
+                move(speed * slice);
+                clampPosition(radius, maxX, maxY);
+            }
+            advanceTime(slice);
+            deltaSeconds -= slice;
+            RoachState next = behavior.advance(state, slice);
+            if (next == RoachState.FLYING) {
+                beginFlight(false);
+            } else if (next == RoachState.TURNING) {
+                beginTurn(behavior.chooseTurn(), RoachState.WALKING);
+            } else if (next != state) {
+                changeState(next);
+            }
+        }
     }
 
     private void walkInside(double remaining, double radius, double maxX, double maxY, RandomGenerator random) {
@@ -165,19 +452,20 @@ public final class Roach {
 
         // Bound work when the available area is only a fraction of a pixel wide.
         for (int contacts = 0; remaining > 0 && contacts < MAX_CONTACTS_PER_UPDATE; contacts++) {
-            double wall = Math.min(wallDistance(x, directionX, radius, maxX),
-                    wallDistance(y, directionY, radius, maxY));
+            double wall = distanceToWall(radius, maxX, maxY);
             double step = Math.min(remaining, wall);
             move(step);
             clampPosition(radius, maxX, maxY);
             remaining -= step;
             if (step == wall) {
-                // A target inside the middle half of the world works at corners too.
-                double targetX = radius + (maxX - radius) * (0.25 + random.nextDouble() * 0.5);
-                double targetY = radius + (maxY - radius) * (0.25 + random.nextDouble() * 0.5);
-                turnTo(Math.toDegrees(Math.atan2(targetY - y, targetX - x)));
+                turnTo(DirectionSelector.inwardHeading(x, y, radius, maxX, maxY, random));
             }
         }
+    }
+
+    private double distanceToWall(double radius, double maxX, double maxY) {
+        return Math.min(wallDistance(x, directionX, radius, maxX),
+                wallDistance(y, directionY, radius, maxY));
     }
 
     private void move(double distance) {

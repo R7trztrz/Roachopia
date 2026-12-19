@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.render;
 
+import com.r7trztrz.roachopia.desktop.animation.FlightPose;
 import com.r7trztrz.roachopia.desktop.animation.RoachPose;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.RoachRig;
@@ -19,6 +20,7 @@ import java.util.Map;
  * @author Simon Tian
  */
 public final class RoachRenderer {
+    private static final Color SHADOW = Color.rgb(50, 33, 22, 0.23);
     private final RoachRig rig;
     private final Map<String, Image> textures;
     private final Color rim;
@@ -60,11 +62,26 @@ public final class RoachRenderer {
             // Move the design origin to zero before scaling and rotating the entire pose.
             double scale = size / rig.designSize();
             graphics.translate(x, y);
-            graphics.rotate((headingDegrees % 360) - rig.forwardAngle());
+            // Height and the ground shadow stay vertical in screen space.
+            var flight = pose.flight();
+            if (flight.lift() > 0) {
+                double width = size * (0.65 - 0.17 * flight.lift());
+                double alpha = graphics.getGlobalAlpha();
+                graphics.setGlobalAlpha(alpha * flight.lift());
+                graphics.setFill(SHADOW);
+                graphics.fillOval(-width / 2, size * 0.08, width, size * 0.22);
+                graphics.setGlobalAlpha(alpha);
+                graphics.translate(0, -size * 0.13 * flight.altitude());
+            }
+            double rotation = (headingDegrees % 360) - rig.forwardAngle();
+            graphics.rotate(rotation);
+            if (pose.startle() > 0.1) {
+                drawAlert(graphics, size, pose.startle(), rotation);
+            }
             graphics.scale(scale, scale);
             graphics.translate(0, pose.bodyOffsetY());
             graphics.rotate(pose.bodyRotation());
-            graphics.scale(pose.bodyScale(), pose.bodyScale());
+            graphics.scale(pose.bodyScale(), pose.bodyScaleY());
             graphics.translate(-rig.origin().x(), -rig.origin().y());
 
             // Both passes share the same transform, including the procedural strokes.
@@ -75,6 +92,31 @@ public final class RoachRenderer {
         } finally {
             // JavaFX does not include the current path in its saved graphics state.
             graphics.beginPath();
+            graphics.restore();
+        }
+    }
+
+    /** Keep the punctuation upright even when the roach faces down. */
+    private void drawAlert(GraphicsContext graphics, double size, double intensity, double rotation) {
+        graphics.save();
+        try {
+            graphics.translate(-0.53 * size, -0.23 * size);
+            graphics.rotate(-rotation);
+            double scale = size / rig.designSize() * (0.7 + 0.3 * intensity);
+            graphics.scale(scale, scale);
+            graphics.rotate(-12);
+            graphics.setLineCap(StrokeLineCap.ROUND);
+            graphics.setStroke(rim);
+            graphics.setLineWidth(39);
+            graphics.strokeLine(0, -47, 0, 6);
+            graphics.setFill(rim);
+            graphics.fillOval(-20, 28, 40, 40);
+            graphics.setStroke(legs);
+            graphics.setLineWidth(23);
+            graphics.strokeLine(0, -47, 0, 6);
+            graphics.setFill(legs);
+            graphics.fillOval(-12, 36, 24, 24);
+        } finally {
             graphics.restore();
         }
     }
@@ -91,17 +133,25 @@ public final class RoachRenderer {
             double lift = side * pose.legLift(leg.phaseGroup());
             double dx = reach * 0.90 - lift * 0.44;
             double dy = -reach * 0.44 - lift * 0.90 - pose.bodyOffsetY();
+            double tuck = pose.flight().lift() * side * 27;
+            if (tuck != 0) {
+                graphics.save();
+                graphics.translate(leg.root().x(), leg.root().y());
+                graphics.rotate(tuck);
+                graphics.translate(-leg.root().x(), -leg.root().y());
+            }
             graphics.moveTo(leg.root().x(), leg.root().y());
             graphics.lineTo(leg.joint().x() + dx * 0.52 + lift * 0.24,
                     leg.joint().y() + dy * 0.48 + lift * 0.48);
             graphics.lineTo(leg.tip().x() + dx, leg.tip().y() + dy);
+            if (tuck != 0) {
+                graphics.restore();
+            }
         }
         graphics.stroke();
 
         drawLayer(graphics, rig.body(), outline);
-        // The membranes stay folded under the covers at rest.
-        drawLayer(graphics, rig.wings().coverFar(), outline);
-        drawLayer(graphics, rig.wings().coverNear(), outline);
+        drawWings(graphics, outline, pose.flight());
 
         graphics.save();
         try {
@@ -115,10 +165,44 @@ public final class RoachRenderer {
         }
     }
 
+    private void drawWings(GraphicsContext graphics, boolean outline, FlightPose flight) {
+        var wings = rig.wings();
+        if (flight.coverAngle() == 0 && flight.spread() == 0) {
+            drawLayer(graphics, wings.coverFar(), outline);
+            drawLayer(graphics, wings.coverNear(), outline);
+            return;
+        }
+        if (flight.spread() > 0) {
+            double angle = 89 + flight.beat() * 17;
+            double width = flight.spread() * (0.87 + 0.13 * flight.beat());
+            drawWing(graphics, wings.membraneFar(), outline, -angle - 26, width, flight.spread());
+            drawWing(graphics, wings.membraneNear(), outline, angle - 26, width, flight.spread());
+        }
+        drawWing(graphics, wings.coverFar(), outline, -flight.coverAngle(), 1, 1);
+        drawWing(graphics, wings.coverNear(), outline, flight.coverAngle(), 1, 1);
+    }
+
+    private void drawWing(GraphicsContext graphics, RoachRig.Layer layer, boolean outline,
+                          double angle, double scaleX, double scaleY) {
+        var pivot = rig.wings().pivot();
+        graphics.save();
+        try {
+            graphics.translate(pivot.x(), pivot.y());
+            graphics.rotate(angle);
+            graphics.scale(scaleX, scaleY);
+            graphics.translate(-pivot.x(), -pivot.y());
+            drawLayer(graphics, layer, outline);
+        } finally {
+            graphics.restore();
+        }
+    }
+
     private void drawHead(GraphicsContext graphics, boolean outline, RoachPose pose, double extra) {
         var head = rig.head();
         double u = pose.antennaU();
         double v = pose.antennaV();
+        double sweep = pose.antennaSweep();
+        double drop = pose.antennaDrop();
         graphics.setStroke(outline ? rim : antennae);
         graphics.setLineWidth(head.antennae().strokeWidth() + extra);
         graphics.beginPath();
@@ -127,18 +211,29 @@ public final class RoachRenderer {
             var tip = curve.tip();
             graphics.moveTo(curve.root().x(), curve.root().y());
             if (curve.controls().size() == 1) {
-                graphics.quadraticCurveTo(first.x() + v, first.y(), tip.x() + 2 * v, tip.y() + u);
+                graphics.quadraticCurveTo(first.x() + v, first.y() + drop,
+                        tip.x() + 2 * v + sweep, tip.y() + u - sweep * 0.5 + drop);
             } else {
                 var second = curve.controls().get(1);
-                graphics.bezierCurveTo(first.x(), first.y(), second.x(), second.y() + u,
-                        tip.x() + u, tip.y() + 2 * u);
+                graphics.bezierCurveTo(first.x(), first.y(), second.x() + sweep, second.y() + u + drop,
+                        tip.x() + u + sweep, tip.y() + 2 * u - sweep + drop);
             }
         }
         graphics.stroke();
         drawImage(graphics, outline ? head.outline() : head.texture());
         if (!outline) {
-            var face = head.faces().normal();
-            drawImage(graphics, face.eyes());
+            var face = pose.startle() > 0.25 ? head.faces().scared() : head.faces().normal();
+            if (pose.startle() > 0) {
+                var pivot = head.eyesPivot();
+                graphics.save();
+                graphics.translate(0, pivot.y());
+                graphics.scale(1, 1 + 0.8 * pose.startle());
+                graphics.translate(0, -pivot.y());
+                drawImage(graphics, face.eyes());
+                graphics.restore();
+            } else {
+                drawImage(graphics, face.eyes());
+            }
             drawImage(graphics, face.mouth());
         }
     }

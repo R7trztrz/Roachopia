@@ -8,13 +8,14 @@ import java.util.Objects;
  *
  * @author Simon Tian
  */
-public record AnimationProfile(int schemaVersion, Idle idle, Walk walk, double transitionDuration) {
+public record AnimationProfile(int schemaVersion, Idle idle, Gait walk, Gait run, double transitionDuration) {
     public AnimationProfile {
         if (schemaVersion != 1) {
             throw new IllegalArgumentException("Unsupported animation version: " + schemaVersion);
         }
         Objects.requireNonNull(idle, "idle");
         Objects.requireNonNull(walk, "walk");
+        Objects.requireNonNull(run, "run");
         nonNegative("transitionDuration", transitionDuration);
     }
 
@@ -41,15 +42,16 @@ public record AnimationProfile(int schemaVersion, Idle idle, Walk walk, double t
      *
      * @author Simon Tian
      */
-    public record Walk(double cycleDistance, double stride, double lift, double bodySway,
-                       double headRotation, double antennaAmplitude) {
-        public Walk {
-            positive("walk.cycleDistance", cycleDistance);
-            nonNegative("walk.stride", stride);
-            nonNegative("walk.lift", lift);
-            nonNegative("walk.bodySway", bodySway);
-            nonNegative("walk.headRotation", headRotation);
-            nonNegative("walk.antennaAmplitude", antennaAmplitude);
+    public record Gait(double cycleDistance, double stride, double lift, double bodySway,
+                       double headRotation, double antennaAmplitude, double antennaSweep) {
+        public Gait {
+            nonNegative("gait.antennaSweep", antennaSweep);
+            positive("gait.cycleDistance", cycleDistance);
+            nonNegative("gait.stride", stride);
+            nonNegative("gait.lift", lift);
+            nonNegative("gait.bodySway", bodySway);
+            nonNegative("gait.headRotation", headRotation);
+            nonNegative("gait.antennaAmplitude", antennaAmplitude);
         }
     }
 

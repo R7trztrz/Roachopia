@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "idle": { "minDuration": 0.8, "maxDuration": 3.0 },
+  "walk": { "minDuration": 1.5, "maxDuration": 4.5 },
+  "run": { "minDuration": 0.6, "maxDuration": 1.5 },
+  "brakeDuration": 0.15,
+  "flight": {
+    "enabled": true,
+    "speed": 260,
+    "duration": { "minDuration": 1.0, "maxDuration": 2.5 },
+    "cooldown": 30
+  },
+  "perception": {
+    "detectionRadius": 120,
+    "resetRadius": 150,
+    "startleProbability": 0.65,
+    "startleDuration": 0.25,
+    "startleCooldown": 3,
+    "escapeDuration": { "minDuration": 0.8, "maxDuration": 1.8 },
+    "escapeDeviation": 30,
+    "escapeFlightProbability": 0.05
+  },
+  "turns": [
+    { "minDegrees": 15, "maxDegrees": 45, "weight": 65 },
+    { "minDegrees": 45, "maxDegrees": 100, "weight": 25 },
+    { "minDegrees": 100, "maxDegrees": 180, "weight": 10 }
+  ],
+  "walkDecisions": { "walk": 30, "turn": 40, "idle": 22, "run": 7, "fly": 1 },
+  "idleDecisions": { "walk": 55, "turn": 39, "idle": 0, "run": 5, "fly": 1 }
+}

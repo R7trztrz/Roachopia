@@ -51,8 +51,8 @@ public final class RoachopiaApplication extends Application {
             stage.setOnHidden(event -> overlay.close());
         } catch (IOException error) {
             System.getLogger(RoachopiaApplication.class.getName())
-                    .log(System.Logger.Level.ERROR, "Failed to load roach artwork", error);
-            content.getChildren().add(new Label("无法加载小强素材，请检查游戏资源是否完整。"));
+                    .log(System.Logger.Level.ERROR, "Failed to load roach resources", error);
+            content.getChildren().add(new Label("无法加载游戏资源，请检查素材和行为配置。"));
         } catch (UnsupportedOperationException unavailable) {
             content.getChildren().add(new Label("当前环境不支持透明窗口，无法显示覆盖层。"));
         }

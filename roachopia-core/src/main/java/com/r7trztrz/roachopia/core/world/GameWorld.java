@@ -55,7 +55,7 @@ public final class GameWorld {
 
     /** A lower limit blocks new arrivals without evicting existing residents. */
     public void setMaxRoaches(int limit) {
-        config = new GameWorldConfig(limit, config.baseSize());
+        config = new GameWorldConfig(limit, config.baseSize(), config.behavior());
     }
 
     public boolean canSpawn() {
@@ -69,6 +69,7 @@ public final class GameWorld {
         }
         var edge = EntryEdge.choose(width, height, random);
         Roach roach = edge.spawn(width, height, radius(RoachAttributes.DEFAULT), random);
+        config.behavior().ifPresent(profile -> roach.enableBehavior(profile, random.nextLong()));
         residents.add(roach);
         return Optional.of(roach);
     }
@@ -88,6 +89,24 @@ public final class GameWorld {
         }
         for (Roach roach : residents) {
             roach.update(deltaSeconds, width, height, radius(roach.attributes()), random);
+        }
+    }
+
+    /** Share one canvas-local sample across residents, including when the mouse is still. */
+    public void observeMouse(double x, double y) {
+        if (!(x >= 0 && x < width && y >= 0 && y < height)) {
+            clearMouse();
+            return;
+        }
+        for (Roach roach : residents) {
+            roach.observeMouse(x, y);
+        }
+    }
+
+    /** A hidden overlay or a pointer outside this display ends all encounters. */
+    public void clearMouse() {
+        for (Roach roach : residents) {
+            roach.clearMouse();
         }
     }
 

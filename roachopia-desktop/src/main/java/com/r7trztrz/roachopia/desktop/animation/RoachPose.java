@@ -9,8 +9,17 @@ package com.r7trztrz.roachopia.desktop.animation;
  */
 public record RoachPose(double bodyScale, double bodyRotation, double bodyOffsetY,
                         double headRotation, double antennaU, double antennaV,
-                        double reach, double signedLift) {
-    public static final RoachPose REST = new RoachPose(1, 0, 0, 0, 0, 0, 0, 0);
+                        double reach, double signedLift, double antennaSweep,
+                        double bodyScaleY, double antennaDrop, double startle, FlightPose flight) {
+    /** Most poses use uniform scaling and no vertical antenna deflection. */
+    public RoachPose(double bodyScale, double bodyRotation, double bodyOffsetY,
+                     double headRotation, double antennaU, double antennaV,
+                     double reach, double signedLift, double antennaSweep) {
+        this(bodyScale, bodyRotation, bodyOffsetY, headRotation, antennaU, antennaV,
+                reach, signedLift, antennaSweep, bodyScale, 0, 0, FlightPose.FOLDED);
+    }
+
+    public static final RoachPose REST = new RoachPose(1, 0, 0, 0, 0, 0, 0, 0, 0);
 
     /** Blend local offsets and small rotations, leaving world heading to the simulation. */
     RoachPose blendTo(RoachPose target, double weight) {
@@ -28,7 +37,12 @@ public record RoachPose(double bodyScale, double bodyRotation, double bodyOffset
                 antennaU + (target.antennaU - antennaU) * weight,
                 antennaV + (target.antennaV - antennaV) * weight,
                 reach + (target.reach - reach) * weight,
-                signedLift + (target.signedLift - signedLift) * weight);
+                signedLift + (target.signedLift - signedLift) * weight,
+                antennaSweep + (target.antennaSweep - antennaSweep) * weight,
+                bodyScaleY + (target.bodyScaleY - bodyScaleY) * weight,
+                antennaDrop + (target.antennaDrop - antennaDrop) * weight,
+                startle + (target.startle - startle) * weight,
+                flight.blendTo(target.flight, weight));
     }
 
     public double legReach(int phaseGroup) {

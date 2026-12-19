@@ -57,12 +57,20 @@ public final class WorldAnimator {
                 clip = next;
             }
             RoachPose target = animator.sample(roach);
-            if (source == null || roach.stateTime() >= duration) {
+            // Keep the first compression visible even for very short clips.
+            double blend = switch (next) {
+                case FLY -> Math.min(duration, roach.flightDuration() / 8);
+                case TURN -> Math.min(duration, Math.abs(roach.turnAngle()) / roach.attributes().turnSpeed() / 3);
+                case STARTLE -> Math.min(duration, roach.startleDuration() / 5);
+                case BRAKE -> Math.min(duration, roach.brakeDuration() / 5);
+                default -> duration;
+            };
+            if (source == null || roach.stateTime() >= blend) {
                 source = null;
                 visible = target;
             } else {
                 // Smoothstep eases in and out while the target clip keeps advancing.
-                double t = roach.stateTime() / duration;
+                double t = roach.stateTime() / blend;
                 visible = source.blendTo(target, t * t * (3 - 2 * t));
             }
             return visible;

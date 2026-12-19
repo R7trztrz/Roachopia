@@ -12,7 +12,17 @@
     "lift": 12,
     "bodySway": 2.6,
     "headRotation": 1.2,
-    "antennaAmplitude": 6
+    "antennaAmplitude": 6,
+    "antennaSweep": 0
+  },
+  "run": {
+    "cycleDistance": 73.33333333333333,
+    "stride": 43,
+    "lift": 18,
+    "bodySway": 4,
+    "headRotation": 1.2,
+    "antennaAmplitude": 4,
+    "antennaSweep": 38
   },
   "transitionDuration": 0.12
 }

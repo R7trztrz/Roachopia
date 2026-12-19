@@ -7,5 +7,10 @@ package com.r7trztrz.roachopia.desktop.animation;
  */
 public enum AnimationClip {
     IDLE,
-    WALK
+    WALK,
+    RUN,
+    STARTLE,
+    BRAKE,
+    TURN,
+    FLY
 }

@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.desktop.overlay;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
@@ -22,12 +23,14 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
+import javafx.scene.robot.Robot;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
+import java.util.Optional;
 import java.util.random.RandomGenerator;
 
 /**
@@ -58,14 +61,24 @@ public final class OverlayWindow {
         // Resolve the complete pack once, before showing the always-on-top window.
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
-        var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize());
+        var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
+                Optional.of(BehaviorProfileLoader.loadCommon()));
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         renderer = new GameRenderer(canvas, assets);
+        Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
             if (metrics != null) {
                 metrics.beginFrame();
             }
             world.update(deltaSeconds);
+            // Transparent pixels receive no mouse events. Sample once in logical screen
+            // coordinates and let JavaFX account for the window origin and display scale.
+            var position = canvas.screenToLocal(mouse.getMousePosition());
+            if (position == null) {
+                world.clearMouse();
+            } else {
+                world.observeMouse(position.getX(), position.getY());
+            }
             if (metrics != null) {
                 metrics.logicComplete();
             }
@@ -108,6 +121,7 @@ public final class OverlayWindow {
         });
         stage.setOnHidden(event -> {
             loop.stop();
+            world.clearMouse();
             if (panel != null) {
                 panel.stop();
             }

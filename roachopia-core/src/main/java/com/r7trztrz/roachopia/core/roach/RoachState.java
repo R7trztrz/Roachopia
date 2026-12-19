@@ -9,5 +9,11 @@ public enum RoachState {
     /** Crossing a screen edge before normal boundary handling begins. */
     ENTERING,
     IDLE,
-    WALKING
+    WALKING,
+    RUNNING,
+    STARTLED,
+    ESCAPING,
+    FLYING,
+    BRAKING,
+    TURNING
 }

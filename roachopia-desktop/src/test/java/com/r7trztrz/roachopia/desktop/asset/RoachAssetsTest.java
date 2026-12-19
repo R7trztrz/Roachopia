@@ -93,6 +93,8 @@ class RoachAssetsTest {
         var profile = new RoachAssets().animation();
         assertEquals(2.6, profile.idle().period());
         assertEquals(56, profile.walk().cycleDistance());
+        assertEquals(22.0 / 60, profile.run().cycleDistance() / 200, 1e-9);
+        assertEquals(38, profile.run().antennaSweep());
         assertEquals(0.12, profile.transitionDuration());
     }
 
@@ -104,7 +106,7 @@ class RoachAssetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"schemaVersion", "idle", "walk", "period", "breathing", "cycleDistance",
+    @ValueSource(strings = {"schemaVersion", "idle", "walk", "run", "antennaSweep", "period", "breathing", "cycleDistance",
             "lift", "transitionDuration"})
     void rejectsInvalidAnimationSettings(String field) throws IOException {
         String path = ROOT + "common/animation.json";
@@ -115,6 +117,7 @@ class RoachAssetsTest {
                 case "period" -> ((ObjectNode) tree.get("idle")).put(field, 0);
                 case "breathing" -> ((ObjectNode) tree.get("idle")).put(field, 1);
                 case "cycleDistance" -> ((ObjectNode) tree.get("walk")).put(field, 0);
+                case "antennaSweep" -> ((ObjectNode) tree.get("run")).put(field, -1);
                 case "lift" -> ((ObjectNode) tree.get("walk")).put(field, -1);
                 case "transitionDuration" -> tree.put(field, -1);
                 default -> tree.remove(field);

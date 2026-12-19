@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.render;
 
+import com.r7trztrz.roachopia.desktop.animation.FlightPose;
 import com.r7trztrz.roachopia.desktop.animation.RoachPose;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.RoachRig;
@@ -19,6 +20,7 @@ import java.util.Map;
  * @author Simon Tian
  */
 public final class RoachRenderer {
+    private static final Color SHADOW = Color.rgb(50, 33, 22, 0.23);
     private final RoachRig rig;
     private final Map<String, Image> textures;
     private final Color rim;
@@ -60,6 +62,17 @@ public final class RoachRenderer {
             // Move the design origin to zero before scaling and rotating the entire pose.
             double scale = size / rig.designSize();
             graphics.translate(x, y);
+            // Height and the ground shadow stay vertical in screen space.
+            var flight = pose.flight();
+            if (flight.lift() > 0) {
+                double width = size * (0.65 - 0.17 * flight.lift());
+                double alpha = graphics.getGlobalAlpha();
+                graphics.setGlobalAlpha(alpha * flight.lift());
+                graphics.setFill(SHADOW);
+                graphics.fillOval(-width / 2, size * 0.08, width, size * 0.22);
+                graphics.setGlobalAlpha(alpha);
+                graphics.translate(0, -size * 0.13 * flight.altitude());
+            }
             double rotation = (headingDegrees % 360) - rig.forwardAngle();
             graphics.rotate(rotation);
             if (pose.startle() > 0.1) {
@@ -120,17 +133,25 @@ public final class RoachRenderer {
             double lift = side * pose.legLift(leg.phaseGroup());
             double dx = reach * 0.90 - lift * 0.44;
             double dy = -reach * 0.44 - lift * 0.90 - pose.bodyOffsetY();
+            double tuck = pose.flight().lift() * side * 27;
+            if (tuck != 0) {
+                graphics.save();
+                graphics.translate(leg.root().x(), leg.root().y());
+                graphics.rotate(tuck);
+                graphics.translate(-leg.root().x(), -leg.root().y());
+            }
             graphics.moveTo(leg.root().x(), leg.root().y());
             graphics.lineTo(leg.joint().x() + dx * 0.52 + lift * 0.24,
                     leg.joint().y() + dy * 0.48 + lift * 0.48);
             graphics.lineTo(leg.tip().x() + dx, leg.tip().y() + dy);
+            if (tuck != 0) {
+                graphics.restore();
+            }
         }
         graphics.stroke();
 
         drawLayer(graphics, rig.body(), outline);
-        // The membranes stay folded under the covers at rest.
-        drawLayer(graphics, rig.wings().coverFar(), outline);
-        drawLayer(graphics, rig.wings().coverNear(), outline);
+        drawWings(graphics, outline, pose.flight());
 
         graphics.save();
         try {
@@ -139,6 +160,38 @@ public final class RoachRenderer {
             graphics.rotate(pose.headRotation());
             graphics.translate(-pivot.x(), -pivot.y());
             drawHead(graphics, outline, pose, extra);
+        } finally {
+            graphics.restore();
+        }
+    }
+
+    private void drawWings(GraphicsContext graphics, boolean outline, FlightPose flight) {
+        var wings = rig.wings();
+        if (flight.coverAngle() == 0 && flight.spread() == 0) {
+            drawLayer(graphics, wings.coverFar(), outline);
+            drawLayer(graphics, wings.coverNear(), outline);
+            return;
+        }
+        if (flight.spread() > 0) {
+            double angle = 89 + flight.beat() * 17;
+            double width = flight.spread() * (0.87 + 0.13 * flight.beat());
+            drawWing(graphics, wings.membraneFar(), outline, -angle - 26, width, flight.spread());
+            drawWing(graphics, wings.membraneNear(), outline, angle - 26, width, flight.spread());
+        }
+        drawWing(graphics, wings.coverFar(), outline, -flight.coverAngle(), 1, 1);
+        drawWing(graphics, wings.coverNear(), outline, flight.coverAngle(), 1, 1);
+    }
+
+    private void drawWing(GraphicsContext graphics, RoachRig.Layer layer, boolean outline,
+                          double angle, double scaleX, double scaleY) {
+        var pivot = rig.wings().pivot();
+        graphics.save();
+        try {
+            graphics.translate(pivot.x(), pivot.y());
+            graphics.rotate(angle);
+            graphics.scale(scaleX, scaleY);
+            graphics.translate(-pivot.x(), -pivot.y());
+            drawLayer(graphics, layer, outline);
         } finally {
             graphics.restore();
         }

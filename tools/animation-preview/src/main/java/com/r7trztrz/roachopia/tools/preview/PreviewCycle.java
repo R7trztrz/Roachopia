@@ -22,6 +22,10 @@ final class PreviewCycle {
     static double seconds(AnimationProfile profile, AnimationClip clip, double size,
                           double degrees, double degreesPerSecond, BehaviorProfile behavior) {
         return switch (clip) {
+            case FLY -> {
+                var range = behavior.flight().duration();
+                yield (range.minDuration() + range.maxDuration()) / 2;
+            }
             case STARTLE -> behavior.perception().startleDuration();
             case BRAKE -> behavior.brakeDuration();
             case TURN -> Math.abs(degrees) / degreesPerSecond;

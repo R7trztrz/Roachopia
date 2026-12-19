@@ -11,5 +11,6 @@ public enum AnimationClip {
     RUN,
     STARTLE,
     BRAKE,
-    TURN
+    TURN,
+    FLY
 }

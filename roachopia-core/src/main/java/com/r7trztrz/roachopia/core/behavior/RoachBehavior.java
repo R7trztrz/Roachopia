@@ -15,6 +15,7 @@ public final class RoachBehavior {
     private final BehaviorProfile profile;
     private final RandomGenerator random;
     private double remaining;
+    private double flightCooldown;
     private MouseProximity mouseProximity = MouseProximity.OUTSIDE;
 
     public MouseProximity mouseProximity() {
@@ -53,10 +54,40 @@ public final class RoachBehavior {
             case RUNNING -> profile.run();
             case ESCAPING -> perception().escapeDuration();
             case IDLE -> profile.idle();
-            case ENTERING, TURNING, BRAKING, STARTLED -> throw new IllegalArgumentException("No decision interval for " + state);
+            case ENTERING, TURNING, BRAKING, STARTLED, FLYING ->
+                    throw new IllegalArgumentException("No decision interval for " + state);
         };
-        remaining = range.minDuration() == range.maxDuration() ? range.minDuration()
+        remaining = duration(range);
+    }
+
+    private double duration(BehaviorProfile.DurationRange range) {
+        return range.minDuration() == range.maxDuration() ? range.minDuration()
                 : random.nextDouble(range.minDuration(), range.maxDuration());
+    }
+
+    public double flightSpeed() {
+        return profile.flight().speed();
+    }
+
+    public double chooseFlightDuration() {
+        return duration(profile.flight().duration());
+    }
+
+    private boolean canFly() {
+        return profile.flight().enabled() && flightCooldown <= 1e-12;
+    }
+
+    public boolean chooseEscapeFlight() {
+        return canFly() && random.nextDouble() < perception().escapeFlightProbability();
+    }
+
+    public void landed() {
+        flightCooldown = profile.flight().cooldown();
+    }
+
+    /** Count simulation time in all phases, including braking and turning. */
+    public void advanceCooldown(double seconds) {
+        flightCooldown = Math.max(0, flightCooldown - seconds);
     }
 
     public BehaviorProfile.Perception perception() {
@@ -112,11 +143,13 @@ public final class RoachBehavior {
             case IDLE -> profile.idleDecisions();
             default -> throw new IllegalArgumentException("Unexpected decision state: " + state);
         };
-        // Reserve every weight, including flight until that action is available.
-        long total = (long) weights.idle() + weights.walk() + weights.turn() + weights.run() + weights.fly();
-        long ticket = random.nextLong(total);
+        // Remove unavailable flights without changing the relative ground weights.
+        long ground = (long) weights.idle() + weights.walk() + weights.turn() + weights.run();
+        long ticket = random.nextLong(ground + (canFly() ? weights.fly() : 0));
         RoachState next;
-        if (ticket < weights.idle()) {
+        if (ticket >= ground) {
+            next = RoachState.FLYING;
+        } else if (ticket < weights.idle()) {
             next = RoachState.IDLE;
         } else if (ticket < (long) weights.idle() + weights.turn()) {
             next = RoachState.TURNING;

@@ -37,6 +37,8 @@ public final class Roach {
     private RoachState afterTurn;
     private double escapeHeading;
     private double startleCooldown;
+    private double flightDuration;
+    private boolean escapeFlight;
     private RoachBehavior behavior;
     private RandomGenerator movementRandom;
 
@@ -52,6 +54,9 @@ public final class Roach {
         this.id = Objects.requireNonNull(id, "id");
         this.attributes = Objects.requireNonNull(attributes, "attributes");
         this.appearance = Objects.requireNonNull(appearance, "appearance");
+        if (state == RoachState.FLYING) {
+            throw new IllegalArgumentException("Flight requires a takeoff decision");
+        }
         if (state == RoachState.STARTLED || state == RoachState.ESCAPING) {
             throw new IllegalArgumentException("A threat response requires a mouse encounter");
         }
@@ -172,9 +177,53 @@ public final class Roach {
         if (duration - stateTime <= 1e-12) {
             double delta = DirectionSelector.shortestDelta(heading, escapeHeading);
             if (Math.abs(delta) < 1e-9) {
-                changeState(RoachState.ESCAPING);
+                beginEscape();
             } else {
                 beginTurn(delta, RoachState.ESCAPING);
+            }
+        }
+        return slice;
+    }
+
+    /** Decide after the turn so a cooldown can expire during the reaction. */
+    private void beginEscape() {
+        if (behavior.chooseEscapeFlight()) {
+            beginFlight(true);
+        } else {
+            changeState(RoachState.ESCAPING);
+        }
+    }
+
+    private void beginFlight(boolean escaping) {
+        escapeFlight = escaping;
+        flightDuration = behavior.chooseFlightDuration();
+        changeState(RoachState.FLYING);
+    }
+
+    /** Planned airborne time, shortened when an edge is closer than the destination. */
+    public double flightDuration() {
+        return state == RoachState.FLYING ? flightDuration : 0;
+    }
+
+    private double advanceFlight(double seconds, double radius, double maxX, double maxY) {
+        double speed = behavior.flightSpeed();
+        double wall = distanceToWall(radius, maxX, maxY);
+        // Recheck on resize. Fold the wings before contact, without a ground brake.
+        double untilWall = wall / speed;
+        boolean edge = untilWall <= flightDuration - stateTime + 1e-12;
+        if (edge) {
+            flightDuration = stateTime + untilWall;
+        }
+        double slice = Math.min(seconds, flightDuration - stateTime);
+        boolean landing = flightDuration - stateTime - slice <= 1e-12;
+        move(edge && landing ? wall : speed * slice);
+        clampPosition(radius, maxX, maxY);
+        advanceTime(slice);
+        if (landing) {
+            if (edge) {
+                turnInward(radius, maxX, maxY);
+            } else {
+                changeState(RoachState.WALKING);
             }
         }
         return slice;
@@ -209,7 +258,9 @@ public final class Roach {
     }
 
     public void stopWalking() {
-        if (isRunning() && behavior != null) {
+        if (state == RoachState.FLYING) {
+            changeState(RoachState.IDLE);
+        } else if (isRunning() && behavior != null) {
             beginBrake(RoachState.IDLE);
         } else if (isMoving()) {
             changeState(RoachState.IDLE);
@@ -219,11 +270,15 @@ public final class Roach {
     /** Consume only elapsed simulation time, including partial frames after escape. */
     private void advanceTime(double seconds) {
         stateTime += seconds;
+        behavior.advanceCooldown(seconds);
         startleCooldown = Math.max(0, startleCooldown - seconds);
     }
 
     private void changeState(RoachState next) {
-        if (state == RoachState.ESCAPING) {
+        if (state == RoachState.FLYING) {
+            behavior.landed();
+        }
+        if (state == RoachState.ESCAPING || (state == RoachState.FLYING && escapeFlight)) {
             startleCooldown = behavior.perception().startleCooldown();
         }
         state = next;
@@ -286,7 +341,11 @@ public final class Roach {
         advanceTime(slice);
         if (duration - stateTime <= 1e-12) {
             turnTo(turnStart + turnAngle);
-            changeState(afterTurn);
+            if (afterTurn == RoachState.ESCAPING) {
+                beginEscape();
+            } else {
+                changeState(afterTurn);
+            }
         } else {
             turnTo(turnStart + turnAngle * (stateTime / duration));
         }
@@ -336,6 +395,10 @@ public final class Roach {
         // Split at decision boundaries so a partial frame belongs to the new state.
         // Bound work for pathological sub-nanosecond durations or huge time steps.
         for (int i = 0; deltaSeconds > 0 && i < MAX_DECISIONS_PER_UPDATE; i++) {
+            if (state == RoachState.FLYING) {
+                deltaSeconds -= advanceFlight(deltaSeconds, radius, maxX, maxY);
+                continue;
+            }
             if (state == RoachState.STARTLED) {
                 deltaSeconds -= advanceStartle(deltaSeconds);
                 continue;
@@ -372,7 +435,9 @@ public final class Roach {
             advanceTime(slice);
             deltaSeconds -= slice;
             RoachState next = behavior.advance(state, slice);
-            if (next == RoachState.TURNING) {
+            if (next == RoachState.FLYING) {
+                beginFlight(false);
+            } else if (next == RoachState.TURNING) {
                 beginTurn(behavior.chooseTurn(), RoachState.WALKING);
             } else if (next != state) {
                 changeState(next);

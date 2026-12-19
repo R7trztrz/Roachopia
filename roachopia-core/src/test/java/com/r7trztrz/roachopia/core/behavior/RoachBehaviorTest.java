@@ -87,6 +87,7 @@ class RoachBehaviorTest {
         int rests = 0;
         int turns = 0;
         int runs = 0;
+        int flights = 0;
         for (int i = 0; i < 100; i++) {
             var next = behavior.advance(WALKING, behavior.remainingSeconds());
             if (next == IDLE) {
@@ -95,6 +96,8 @@ class RoachBehaviorTest {
                 turns++;
             } else if (next == RUNNING) {
                 runs++;
+            } else if (next == FLYING) {
+                flights++;
             }
             if (next != WALKING) {
                 behavior.schedule(WALKING);
@@ -103,6 +106,7 @@ class RoachBehaviorTest {
         assertEquals(22, rests);
         assertEquals(40, turns);
         assertEquals(7, runs);
+        assertEquals(1, flights);
         assertEquals(100, random.ticket);
     }
 

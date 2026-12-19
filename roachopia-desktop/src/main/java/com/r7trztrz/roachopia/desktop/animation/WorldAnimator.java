@@ -59,6 +59,7 @@ public final class WorldAnimator {
             RoachPose target = animator.sample(roach);
             // Keep the first compression visible even for very short clips.
             double blend = switch (next) {
+                case FLY -> Math.min(duration, roach.flightDuration() / 8);
                 case TURN -> Math.min(duration, Math.abs(roach.turnAngle()) / roach.attributes().turnSpeed() / 3);
                 case STARTLE -> Math.min(duration, roach.startleDuration() / 5);
                 case BRAKE -> Math.min(duration, roach.brakeDuration() / 5);

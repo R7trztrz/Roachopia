@@ -56,6 +56,7 @@ final class PreviewWorkspace extends BorderPane {
     private final Label summary = new Label();
     private final PreviewTimeline timeline;
     private double progress;
+    private double cycleSeconds;
     private AnimationClip clip = AnimationClip.IDLE;
 
     PreviewWorkspace(RoachAssets assets) throws IOException {
@@ -67,9 +68,11 @@ final class PreviewWorkspace extends BorderPane {
         timeline = new PreviewTimeline(position -> {
             progress = position;
             updateView();
-            viewport.setPose(clip == AnimationClip.TURN
-                    ? animator.sampleTurn(signedAngle(), progress)
-                    : animator.sampleCycle(clip, progress));
+            viewport.setPose(switch (clip) {
+                case TURN -> animator.sampleTurn(signedAngle(), progress);
+                case FLY -> animator.sampleFlight(progress, cycleSeconds);
+                default -> animator.sampleCycle(clip, progress);
+            });
         });
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (backdrop.isShowing() || direction.isShowing()
@@ -198,15 +201,16 @@ final class PreviewWorkspace extends BorderPane {
     }
 
     private void updateCycle(boolean restart) {
-        double seconds = PreviewCycle.seconds(profile, clip, Math.round(size.getValue()),
+        cycleSeconds = PreviewCycle.seconds(profile, clip, Math.round(size.getValue()),
                 signedAngle(), Math.round(speed.getValue()), behavior);
-        timeline.setCycle(name(clip), seconds, restart);
+        timeline.setCycle(name(clip), cycleSeconds, restart);
         summary.setText(switch (clip) {
             case IDLE -> "按时间驱动";
             case WALK -> "按移动距离驱动";
             case RUN -> "奔跑速度  %.0f px/s".formatted(RoachAttributes.DEFAULT.runSpeed());
             case STARTLE -> "受惊停顿 · 触须竖起";
             case BRAKE -> "原地急停 · 身体回弹";
+            case FLY -> "飞行速度  %.0f px/s".formatted(behavior.flight().speed());
             case TURN -> "以当前朝向为起点原地转向";
         });
     }
@@ -219,6 +223,7 @@ final class PreviewWorkspace extends BorderPane {
             case STARTLE -> "受惊";
             case BRAKE -> "急停";
             case TURN -> "转向";
+            case FLY -> "飞行";
         };
     }
 

@@ -28,6 +28,12 @@ class PreviewCycleTest {
     }
 
     @Test
+    void flightUsesTheMidpointOfTheConfiguredDurationRange() {
+        assertEquals(1.75, PreviewCycle.seconds(profile, AnimationClip.FLY, 32, behavior));
+        assertEquals(1.75, PreviewCycle.seconds(profile, AnimationClip.FLY, 128, behavior));
+    }
+
+    @Test
     void startleUsesBehaviorDurationAtAnySize() {
         assertEquals(0.25, PreviewCycle.seconds(profile, AnimationClip.STARTLE, 32, behavior));
         assertEquals(0.25, PreviewCycle.seconds(profile, AnimationClip.STARTLE, 128, behavior));

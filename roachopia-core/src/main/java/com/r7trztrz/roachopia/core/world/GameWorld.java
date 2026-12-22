@@ -35,6 +35,7 @@ public final class GameWorld {
     private final List<DustCanister> canisterView = Collections.unmodifiableList(canisters);
     private final RandomGenerator random;
     private double gameTimeSeconds;
+    private double timeCompensation;
     private GameWorldConfig config;
     private double width;
     private double height;
@@ -198,10 +199,13 @@ public final class GameWorld {
         if (deltaSeconds == 0) {
             return;
         }
-        double nextTime = gameTimeSeconds + deltaSeconds;
+        // Kahan summation keeps fractional frame steps from delaying pickup by a frame.
+        double adjustedDelta = deltaSeconds - timeCompensation;
+        double nextTime = gameTimeSeconds + adjustedDelta;
         if (!Double.isFinite(nextTime)) {
             throw new IllegalArgumentException("Game time overflow");
         }
+        timeCompensation = (nextTime - gameTimeSeconds) - adjustedDelta;
         gameTimeSeconds = nextTime;
         for (Roach roach : residents) {
             roach.update(deltaSeconds, width, height, radius(roach.attributes()), random);

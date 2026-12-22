@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-8 -8 144 144">
+  <title>Arc blaster</title>
+  <g transform="rotate(-22 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <path d="M72 62L65 78Q66 88 81 87"/>
+      <path d="M71 58H97L91 107Q90 115 81 115H67Q60 115 62 106Z" fill="#fff7e6"/>
+      <path d="M73 96H83M72 104H82"/>
+      <rect x="78" y="27" width="31" height="39" rx="9" fill="#fff7e6"/>
+      <path d="M12 34H42V56H12"/>
+      <circle cx="12" cy="34" r="6" fill="#fff7e6"/>
+      <circle cx="12" cy="56" r="6" fill="#fff7e6"/>
+      <rect x="39" y="21" width="58" height="51" rx="14" fill="#fff7e6"/>
+      <rect x="29" y="24" width="16" height="43" rx="6" fill="#fff7e6"/>
+      <path d="M46 15H59"/>
+      <path d="M74 27L55 49H67L63 65L83 41H71Z" fill="#fff7e6"/>
+    </g>
+    <g id="stun-gun" stroke="#231f20" stroke-width="4.4">
+      <path d="M72 62L65 78Q66 88 81 87" stroke-width="7"/>
+      <path id="grip" d="M71 58H97L91 107Q90 115 81 115H67Q60 115 62 106Z" fill="#526680"/>
+      <path d="M73 96H83M72 104H82" stroke="#a8c6d5" stroke-width="3"/>
+      <rect x="78" y="27" width="31" height="39" rx="9" fill="#557a94"/>
+      <path d="M12 34H42V56H12" stroke-width="6"/>
+      <circle cx="12" cy="34" r="6" fill="#ffcc58"/>
+      <circle cx="12" cy="56" r="6" fill="#ffcc58"/>
+      <rect id="battery" x="39" y="21" width="58" height="51" rx="14" fill="#79c6d9"/>
+      <rect x="29" y="24" width="16" height="43" rx="6" fill="#ffbf52"/>
+      <path d="M46 15H59" stroke-width="6"/>
+      <path d="M74 27L55 49H67L63 65L83 41H71Z" fill="#ffda6c" stroke-width="3.3"/>
+    </g>
+  </g>
+</svg>

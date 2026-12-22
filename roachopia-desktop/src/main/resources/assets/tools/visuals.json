@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "tools": {
+    "SLIPPER": {
+      "image": "combat/slipper.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.5, "y": 0.5 },
+      "rotationPivot": { "x": 0.5, "y": 0.5 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "SWATTER": {
+      "image": "combat/swatter.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.61, "y": 0.34 },
+      "rotationPivot": { "x": 0.61, "y": 0.34 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "ELECTRIC_SWATTER": {
+      "image": "combat/electric-swatter.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.62, "y": 0.32 },
+      "rotationPivot": { "x": 0.62, "y": 0.32 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "INSECTICIDE": {
+      "image": "combat/insecticide.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.26, "y": 0.17 },
+      "rotationPivot": { "x": 0.26, "y": 0.17 },
+      "pointerOffset": { "x": 60, "y": -21 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "CHAIN_STUN_GUN": {
+      "image": "combat/chain-stun-gun.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.12, "y": 0.25 },
+      "rotationPivot": { "x": 0.12, "y": 0.25 },
+      "pointerOffset": { "x": 105, "y": 42 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "TISSUE": {
+      "image": "cleaning/tissue.png",
+      "width": 82,
+      "height": 82,
+      "hotspot": { "x": 0.5, "y": 0.5 },
+      "rotationPivot": { "x": 0.5, "y": 0.5 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "SPONGE": {
+      "image": "cleaning/sponge.png",
+      "width": 91,
+      "height": 91,
+      "hotspot": { "x": 0.5, "y": 0.5 },
+      "rotationPivot": { "x": 0.5, "y": 0.5 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "BRUSH": {
+      "image": "cleaning/brush.png",
+      "width": 102,
+      "height": 102,
+      "hotspot": { "x": 0.5, "y": 0.5 },
+      "rotationPivot": { "x": 0.5, "y": 0.5 },
+      "pointerOffset": { "x": -9, "y": -14 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "CLEANING_SPRAY": {
+      "image": "cleaning/cleaning-spray.png",
+      "width": 108,
+      "height": 108,
+      "hotspot": { "x": 0.5, "y": 0.5 },
+      "rotationPivot": { "x": 0.5, "y": 0.5 },
+      "pointerOffset": { "x": 126, "y": 7 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "ELECTRIC_SCRUBBER": {
+      "image": "cleaning/electric-scrubber.png",
+      "width": 118,
+      "height": 118,
+      "hotspot": { "x": 0.5, "y": 0.5 },
+      "rotationPivot": { "x": 0.5, "y": 0.5 },
+      "pointerOffset": { "x": 20, "y": -29 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "TWEEZERS": {
+      "image": "collection/tweezers.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.14, "y": 0.87 },
+      "rotationPivot": { "x": 0.14, "y": 0.87 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "TONGS": {
+      "image": "collection/tongs.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.35, "y": 0.7 },
+      "rotationPivot": { "x": 0.35, "y": 0.7 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "SCOOP": {
+      "image": "collection/scoop.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.34, "y": 0.72 },
+      "rotationPivot": { "x": 0.34, "y": 0.72 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "HAND_VACUUM": {
+      "image": "collection/hand-vacuum.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.2, "y": 0.77 },
+      "rotationPivot": { "x": 0.2, "y": 0.77 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    },
+    "POWER_VACUUM": {
+      "image": "collection/power-vacuum.png",
+      "width": 112,
+      "height": 112,
+      "hotspot": { "x": 0.16, "y": 0.65 },
+      "rotationPivot": { "x": 0.16, "y": 0.65 },
+      "pointerOffset": { "x": 0, "y": 0 },
+      "defaultRotation": 0,
+      "iconScale": 1
+    }
+  },
+  "foreground": {
+    "TWEEZERS": "collection/tweezers-front.png",
+    "TONGS": "collection/tongs-front.png",
+    "SCOOP": "collection/scoop-front.png"
+  },
+  "icons": {
+    "TOOLBOX": "ui/toolbox.png",
+    "SHOP": "ui/shop.png",
+    "COIN": "ui/coin.png",
+    "GRIP": "ui/grip.png",
+    "FOLD": "ui/fold.png"
+  }
+}

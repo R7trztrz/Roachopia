@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-6 -6 140 140">
+  <title>Hand vacuum</title>
+  <g transform="rotate(-31 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <path d="M72 52V40Q72 24 89 24H103Q117 24 117 40V54"/>
+      <path d="M72 52V40Q72 24 89 24H103Q117 24 117 40V54"/>
+      <path d="M21 64L64 43V88L21 83Z" fill="#fff7e6"/>
+      <path d="M34 66L50 59"/>
+      <rect x="5" y="63" width="20" height="23" rx="4" fill="#fff7e6"/>
+      <path d="M59 43H99Q125 43 120 69Q116 88 95 88H59Z" fill="#fff7e6"/>
+      <path d="M84 63V75M95 63V75M106 63V75"/>
+      <rect x="68" y="49" width="16" height="8" rx="4" fill="#fff7e6"/>
+    </g>
+    <g id="vacuum" stroke="#231f20" stroke-width="4.4">
+      <path d="M72 52V40Q72 24 89 24H103Q117 24 117 40V54" stroke-width="17"/>
+      <path d="M72 52V40Q72 24 89 24H103Q117 24 117 40V54" stroke-width="9" stroke="#79a9bb"/>
+      <path d="M21 64L64 43V88L21 83Z" fill="#bfe0df"/>
+      <path d="M34 66L50 59" stroke="#fffdf5"/>
+      <rect x="5" y="63" width="20" height="23" rx="4" fill="#586775"/>
+      <path id="motor" d="M59 43H99Q125 43 120 69Q116 88 95 88H59Z" fill="#77b8d4"/>
+      <path d="M84 63V75M95 63V75M106 63V75" stroke-width="4"/>
+      <rect x="68" y="49" width="16" height="8" rx="4" fill="#ffbd54" stroke-width="3"/>
+    </g>
+  </g>
+</svg>

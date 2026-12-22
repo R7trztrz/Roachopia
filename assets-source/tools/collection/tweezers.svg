@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 256 256">
+  <title>Straight tweezers</title>
+  <g stroke="#231f20" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <defs>
+      <path id="arm" d="M128 -8Q106 -8 104 18L88 191Q87 201 88 211L89 256Q90 264 96 263Q102 263 103 255L112 207Q114 197 114 190L129 24Z"/>
+      <path id="grip" d="M100 58Q101 51 108 52L127 54L118 153L99 151Q91 150 92 142Z"/>
+      <g id="blade">
+        <use xlink:href="#arm" fill="#abc3d1"/>
+        <path d="M100 165L97 201L97 219" stroke="#edf7f8" stroke-width="5"/>
+        <use xlink:href="#grip" fill="#495561"/>
+        <path d="M109 78L119 79M107 97L117 98M105 116L115 117" stroke="#99b1bf" stroke-width="5"/>
+      </g>
+    </defs>
+    <g transform="rotate(44 128 128)">
+      <g id="rim" stroke="#fff7e6" stroke-width="15">
+        <use xlink:href="#arm"/><use xlink:href="#grip"/>
+        <g transform="translate(256 0) scale(-1 1)">
+          <use xlink:href="#arm"/><use xlink:href="#grip"/>
+        </g>
+      </g>
+      <use id="left-arm" xlink:href="#blade"/>
+      <use id="right-arm" data-foreground="true" xlink:href="#blade" transform="translate(256 0) scale(-1 1)"/>
+      <path id="bridge" data-foreground="true" d="M102 31L104 15Q106 -8 128 -8Q150 -8 152 15L154 31L147 32Q128 24 109 32Z" fill="#b7cdd8"/>
+      <path data-foreground="true" d="M115 13Q118 4 128 4" stroke="#f4fafb" stroke-width="5"/>
+    </g>
+  </g>
+</svg>

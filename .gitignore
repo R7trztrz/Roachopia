@@ -63,6 +63,9 @@
 !/assets-source/roaches/
 !/assets-source/roaches/**/
 !/assets-source/roaches/**/*.svg
+!/assets-source/tools/
+!/assets-source/tools/**/
+!/assets-source/tools/**/*.svg
 
 # Runtime assets, configuration and test fixtures.
 !/roachopia-*/src/*/resources/

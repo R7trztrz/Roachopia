@@ -65,6 +65,34 @@ class AssetGeneratorTest {
         assertTrue(opaquePixels(outline) > opaquePixels(normal));
     }
 
+    @Test
+    void exportsTransparentToolsAndRegisteredForegrounds() throws Exception {
+        var runtime = ROOT.resolve("roachopia-desktop/src/main/resources/assets/tools");
+        Files.copy(runtime.resolve("visuals.json"), temp.resolve("visuals.json"));
+        assertEquals(23, AssetGenerator.generateTools(ROOT.resolve("assets-source/tools"), temp));
+        try (var files = Files.walk(temp)) {
+            for (Path png : files.filter(file -> file.toString().endsWith(".png")).toList()) {
+                var image = ImageIO.read(png.toFile());
+                assertEquals(256, image.getWidth());
+                assertEquals(256, image.getHeight());
+                assertEquals(0, image.getRGB(0, 0) >>> 24, png.toString());
+                assertTrue(opaquePixels(image) > 0, png.toString());
+                String name = png.getFileName().toString();
+                if (name.endsWith("-front.png")) {
+                    var base = ImageIO.read(png.resolveSibling(name.replace("-front", "")).toFile());
+                    assertTrue(opaquePixels(image) < opaquePixels(base), name);
+                    for (int y = 0; y < 256; y++) {
+                        for (int x = 0; x < 256; x++) {
+                            if ((image.getRGB(x, y) >>> 24) == 255) {
+                                assertEquals(base.getRGB(x, y), image.getRGB(x, y), name);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private long opaquePixels(java.awt.image.BufferedImage image) {
         return java.util.Arrays.stream(image.getRGB(0, 0, 256, 256, null, 0, 256))
                 .filter(pixel -> (pixel >>> 24) == 255).count();

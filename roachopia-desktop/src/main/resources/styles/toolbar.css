@@ -1,0 +1,95 @@
+#floating-toolbar {
+    -fx-background-color: #fff7e6;
+    -fx-background-radius: 22;
+    -fx-border-color: #302523;
+    -fx-border-width: 3;
+    -fx-border-radius: 20;
+    -fx-padding: 7 8;
+    -fx-spacing: 8;
+    -fx-effect: dropshadow(gaussian, rgba(55, 36, 25, 0.22), 9, 0.08, 0, 4);
+}
+
+#floating-toolbar .button {
+    -fx-min-width: 60;
+    -fx-pref-width: 60;
+    -fx-max-width: 60;
+    -fx-min-height: 60;
+    -fx-pref-height: 60;
+    -fx-max-height: 60;
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 14;
+    -fx-cursor: hand;
+}
+
+#floating-toolbar #toolbar-grip,
+#floating-toolbar #toolbar-fold {
+    -fx-min-width: 28;
+    -fx-pref-width: 28;
+    -fx-max-width: 28;
+}
+
+#floating-toolbar #toolbar-grip {
+    -fx-cursor: open-hand;
+}
+
+#floating-toolbar .toolbar-divider {
+    -fx-min-width: 2;
+    -fx-pref-width: 2;
+    -fx-max-width: 2;
+    -fx-max-height: 36;
+    -fx-background-color: #dbcdb8;
+    -fx-background-radius: 1;
+}
+
+#floating-toolbar .button:hover {
+    -fx-background-color: #d9f1df;
+}
+
+#floating-toolbar .button:pressed {
+    -fx-background-color: #b5e5cb;
+    -fx-scale-x: 0.94;
+    -fx-scale-y: 0.94;
+}
+
+#floating-toolbar .tool-slot:selected {
+    -fx-background-color: #25735e, #a5e2c1;
+    -fx-background-insets: 0, 2;
+    -fx-background-radius: 14, 12;
+}
+
+#floating-toolbar .shortcut-key {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #443830;
+    -fx-padding: 0 3;
+    -fx-background-color: rgba(255, 250, 237, 0.94);
+    -fx-background-radius: 5;
+}
+
+.toolbar-tip {
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 13px;
+    -fx-text-fill: #fff7e6;
+    -fx-background-color: #382c26;
+    -fx-background-radius: 10;
+    -fx-padding: 9 13;
+}
+
+#floating-toolbar:collapsed {
+    -fx-padding: 3;
+    -fx-background-radius: 17;
+    -fx-border-radius: 15;
+}
+
+#floating-toolbar #toolbar-toolbox {
+    -fx-min-width: 44;
+    -fx-pref-width: 44;
+    -fx-max-width: 44;
+    -fx-min-height: 44;
+    -fx-pref-height: 44;
+    -fx-max-height: 44;
+    -fx-cursor: open-hand;
+}

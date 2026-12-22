@@ -1,21 +1,28 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
 import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
+import com.r7trztrz.roachopia.desktop.settings.InputAction;
+import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
@@ -24,6 +31,9 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.robot.Robot;
@@ -32,8 +42,9 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import java.io.IOException;
-import java.util.concurrent.CompletableFuture;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.random.RandomGenerator;
 
 /**
@@ -43,11 +54,18 @@ import java.util.random.RandomGenerator;
  * @author Simon Tian
  */
 public final class OverlayWindow {
+    // Windows passes clicks through pixels with zero alpha. One alpha step keeps the
+    // entire playfield hittable without adding a window or painting into every frame.
+    private static final Color CAPTURE_FILL = Color.rgb(0, 0, 0, 1.0 / 255);
+
     private final Stage stage;
-    private final StackPane root = new StackPane();
+    private final StackPane root;
+    private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
     private final ToolController tools;
+    private final ToolPointer pointer;
+    private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
@@ -56,7 +74,7 @@ public final class OverlayWindow {
     private int frameLimit = 60;
     private boolean firstShow = true;
 
-    public OverlayWindow() throws IOException {
+    public OverlayWindow(SettingsStore settings) throws IOException {
         // Prevent an opaque, always-on-top fallback on unsupported platforms.
         if (!Platform.isSupported(ConditionalFeature.TRANSPARENT_WINDOW)) {
             throw new UnsupportedOperationException("Transparent windows are unavailable.");
@@ -71,13 +89,17 @@ public final class OverlayWindow {
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         tools = new ToolController(equipment, world);
         renderer = new GameRenderer(canvas, assets);
+        ToolAssets toolAssets = new ToolAssets();
+        toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
+        Button close = createCloseButton();
+        pointer = new ToolPointer(canvas, toolAssets, toolbar, close);
         Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
             if (metrics != null) {
                 metrics.beginFrame();
             }
             world.update(deltaSeconds);
-            // Transparent pixels receive no mouse events. Sample once in logical screen
+            // Idle transparent pixels receive no mouse events. Sample once in logical screen
             // coordinates and let JavaFX account for the window origin and display scale.
             var position = canvas.screenToLocal(mouse.getMousePosition());
             if (position == null) {
@@ -85,10 +107,12 @@ public final class OverlayWindow {
             } else {
                 world.observeMouse(position.getX(), position.getY());
             }
+            pointer.update(tools, position, toolbar.isDragging());
             if (metrics != null) {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
+            pointer.render();
             if (metrics != null) {
                 metrics.endFrame();
                 if (panel != null) {
@@ -104,18 +128,33 @@ public final class OverlayWindow {
 
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
-        root.getChildren().addAll(canvas, createCloseButton());
+        root = new OverlayPane(toolbar);
+        root.getChildren().addAll(canvas, toolbar, close);
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
         scene.getStylesheets().add(OverlayWindow.class.getResource("/styles/overlay.css").toExternalForm());
-        scene.getAccelerators().put(
-                new KeyCodeCombination(KeyCode.ESCAPE), this::hide);
+        installToolInput(scene, settings.current());
+        stage.focusedProperty().addListener((observable, previous, focused) -> {
+            if (!focused) {
+                clearToolInput();
+            }
+        });
         installPerformanceShortcut(scene);
         stage.setScene(scene);
 
         // All exit paths, including controller shutdown, hide the same stage.
+        ListChangeListener<Screen> displays = change -> {
+            // JavaFX may still be publishing the new primary display during the notification.
+            Platform.runLater(() -> {
+                if (stage.isShowing()) {
+                    toolbar.cancelDrag();
+                    fitPrimaryScreen();
+                }
+            });
+        };
         stage.setOnShown(event -> {
+            Screen.getScreens().addListener(displays);
             if (firstShow) {
                 firstShow = false;
                 spawnRoach();
@@ -126,8 +165,9 @@ public final class OverlayWindow {
             loop.start();
         });
         stage.setOnHidden(event -> {
+            Screen.getScreens().removeListener(displays);
             loop.stop();
-            tools.putAway();
+            clearToolInput();
             world.clearMouse();
             if (panel != null) {
                 panel.stop();
@@ -165,6 +205,59 @@ public final class OverlayWindow {
         }
     }
 
+    private void installToolInput(Scene scene, DesktopSettings settings) {
+        for (var slot : ToolCategory.values()) {
+            bindToolKey(scene, settings.shortcut(InputAction.forSlot(slot)), () -> toggleTool(slot));
+        }
+        bindToolKey(scene, settings.shortcut(InputAction.CANCEL_TOOL), this::putAwayTool);
+        bindToolKey(scene, settings.shortcut(InputAction.EJECT_CANISTER), tools::ejectCanister);
+        scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
+        scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() == MouseButton.SECONDARY && tools.selectedTool().isPresent()) {
+                putAwayTool();
+                event.consume();
+            }
+        });
+    }
+
+    private void bindToolKey(Scene scene, KeyCodeCombination key, Runnable action) {
+        // Native key repeat dispatches multiple presses before the matching release.
+        scene.getAccelerators().put(key, () -> {
+            if (heldKeys.add(key.getCode())) {
+                action.run();
+            }
+        });
+    }
+
+    private void toggleTool(ToolCategory slot) {
+        if (toolbar.prepareSelection()) {
+            tools.toggle(slot);
+            syncToolMode();
+        }
+    }
+
+    private void putAwayTool() {
+        tools.putAway();
+        syncToolMode();
+    }
+
+    private void syncToolMode() {
+        var selected = tools.selectedTool();
+        toolbar.showSelection(selected.map(ToolDefinition::category).orElse(null));
+        stage.getScene().setFill(selected.isPresent() ? CAPTURE_FILL : Color.TRANSPARENT);
+        // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
+        if (selected.isEmpty() && pointer.clear()) {
+            renderer.render(world);
+        }
+    }
+
+    private void clearToolInput() {
+        heldKeys.clear();
+        toolbar.cancelDrag();
+        root.requestLayout();
+        putAwayTool();
+    }
+
     /** Register a local accelerator only in developer mode. */
     public void installPerformanceShortcut(Scene scene) {
         if (metrics != null) {
@@ -187,6 +280,29 @@ public final class OverlayWindow {
         StackPane.setAlignment(panel, Pos.TOP_LEFT);
         StackPane.setMargin(panel, new Insets(16));
         root.getChildren().add(panel);
+    }
+
+    /**
+     * Sizes the toolbar after CSS and positions it independently of the fixed overlay controls.
+     *
+     * @author Simon Tian
+     */
+    private static final class OverlayPane extends StackPane {
+        private final FloatingToolbar toolbar;
+
+        private OverlayPane(FloatingToolbar toolbar) {
+            this.toolbar = toolbar;
+        }
+
+        @Override
+        protected void layoutChildren() {
+            super.layoutChildren();
+            toolbar.place(getWidth(), getHeight());
+        }
+    }
+
+    public void resetToolbar() {
+        toolbar.reset();
     }
 
     private Button createCloseButton() {
@@ -231,6 +347,11 @@ public final class OverlayWindow {
 
     /** Recalculate logical bounds on each show to account for display changes. */
     public void show() {
+        fitPrimaryScreen();
+        stage.show();
+    }
+
+    private void fitPrimaryScreen() {
         Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
         // Match the first layout pass to the screen before the window is shown.
         root.setPrefSize(bounds.getWidth(), bounds.getHeight());
@@ -238,7 +359,6 @@ public final class OverlayWindow {
         stage.setY(bounds.getMinY());
         stage.setWidth(bounds.getWidth());
         stage.setHeight(bounds.getHeight());
-        stage.show();
     }
 
     public void hide() {

@@ -1,6 +1,8 @@
 package com.r7trztrz.roachopia.desktop;
 
 import com.r7trztrz.roachopia.desktop.overlay.OverlayWindow;
+import com.r7trztrz.roachopia.desktop.settings.GameDirectory;
+import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.application.Application;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
@@ -31,6 +33,10 @@ public final class RoachopiaApplication extends Application {
 
     @Override
     public void start(Stage stage) {
+        start(stage, new SettingsStore(GameDirectory.root(), Boolean.getBoolean("roachopia.dev")));
+    }
+
+    void start(Stage stage, SettingsStore settings) {
         Label title = new Label("Roachopia");
         title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 42));
         title.setTextFill(Color.web("#302721"));
@@ -44,7 +50,7 @@ public final class RoachopiaApplication extends Application {
 
         Scene scene = new Scene(content, 640, 400, Color.web("#f8f6ef"));
         try {
-            OverlayWindow overlay = new OverlayWindow();
+            OverlayWindow overlay = new OverlayWindow(settings);
             content.getChildren().add(createControls(overlay));
             overlay.installPerformanceShortcut(scene);
             // Closing the primary stage must also dismiss the independent overlay.
@@ -87,13 +93,15 @@ public final class RoachopiaApplication extends Application {
         status.textProperty().bind(Bindings.when(overlay.showingProperty())
                 .then(Bindings.when(full)
                         .then("已达到投放上限")
-                        .otherwise("点击右上角 × 隐藏覆盖层，或在覆盖层获得焦点时按 Esc"))
+                        .otherwise("点击右上角 × 隐藏覆盖层"))
                 .otherwise(Bindings.when(count.isEqualTo(0))
                         .then("显示覆盖层后，第一只小强会从屏幕边缘爬入")
                         .otherwise("已暂停 · 再次显示覆盖层后继续爬行")));
         status.setTextFill(Color.web("#61594f"));
 
-        HBox actions = new HBox(12, show, hide);
+        Button resetToolbar = new Button("复位工具栏");
+        resetToolbar.setOnAction(event -> overlay.resetToolbar());
+        HBox actions = new HBox(12, show, hide, resetToolbar);
         actions.setAlignment(Pos.CENTER);
         ChoiceBox<Integer> fps = new ChoiceBox<>();
         fps.setId("frame-rate");

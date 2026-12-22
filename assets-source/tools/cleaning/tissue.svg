@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 256 256">
+  <title>Folded tissue</title>
+  <g stroke="#231f20" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <defs>
+      <path id="back" d="M35 54Q36 45 47 45L168 47L211 100L222 199Q223 211 211 212L53 225Q40 226 40 214Z"/>
+      <path id="sheet" d="M28 38Q26 29 39 30Q106 35 162 27Q170 26 177 33L218 74Q224 80 223 90Q216 139 226 181Q229 193 216 194Q135 191 45 201Q31 203 33 189Q38 116 28 38Z"/>
+    </defs>
+    <g transform="rotate(-12 128 128)">
+      <g id="rim" stroke="#fff7e6" stroke-width="15">
+        <use xlink:href="#back"/>
+        <use xlink:href="#sheet"/>
+      </g>
+      <use id="bottom" xlink:href="#back" fill="#c2dbe4"/>
+      <use id="top" xlink:href="#sheet" fill="#fffdf5"/>
+      <path d="M54 54Q59 118 53 177Q120 171 199 173" stroke="#b1d3df" stroke-width="5" stroke-dasharray="5 12"/>
+      <path d="M88 165L121 131M92 83L108 99M184 119L164 138" stroke="#c7e1e9" stroke-width="6"/>
+      <g id="corner">
+        <path d="M141 87Q151 86 168 43L218 85Q172 86 150 102Q139 107 141 87Z" stroke="none" fill="#d6e9ec"/>
+        <path d="M167 29Q172 61 151 83Q185 73 222 83Q214 66 197 49Q182 34 167 29Z" fill="#e0eff2"/>
+      </g>
+    </g>
+  </g>
+</svg>

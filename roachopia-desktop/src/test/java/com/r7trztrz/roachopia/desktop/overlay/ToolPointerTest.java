@@ -1,0 +1,178 @@
+package com.r7trztrz.roachopia.desktop.overlay;
+
+import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.JavaFxExtension;
+import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
+import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
+import javafx.application.Platform;
+import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.image.WritableImage;
+import javafx.scene.layout.Region;
+import javafx.scene.paint.Color;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.util.ArrayList;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Exercises pointer placement and native cursor handoff without moving the user's mouse.
+ *
+ * @author Simon Tian
+ */
+@EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
+@ExtendWith(JavaFxExtension.class)
+class ToolPointerTest {
+    @Test
+    void drawsEachEquippedTextureAtItsConfiguredHotspot() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var assets = new ToolAssets();
+            var catalog = ToolCatalogLoader.load();
+            var equipment = new Equipment(catalog);
+            var tools = new ToolController(equipment, new GameWorld(500, 300));
+            var canvas = new Canvas(500, 300);
+            var pointer = new ToolPointer(canvas, assets);
+            var graphics = canvas.getGraphicsContext2D();
+            for (var slot : ToolCategory.values()) {
+                tools.toggle(slot);
+                for (var tool : catalog.toolsIn(slot)) {
+                    if (!equipment.owns(tool.id())) {
+                        assertTrue(equipment.unlock(tool.id()));
+                    }
+                    graphics.clearRect(0, 0, 500, 300);
+                    pointer.update(tools, new Point2D(180, 150), false);
+                    pointer.render();
+                    assertSame(Cursor.NONE, canvas.getCursor());
+                    assertEquals(180, tools.x());
+                    assertEquals(150, tools.y());
+                    assertTrue(graphics.getTransform().isIdentity());
+
+                    var visual = assets.visual(tool.id());
+                    double left = 180 + visual.pointerOffset().x() - visual.width() * visual.hotspot().x();
+                    double top = 150 + visual.pointerOffset().y() - visual.height() * visual.hotspot().y();
+                    var image = snapshot(canvas);
+                    var pixels = image.getPixelReader();
+                    int opaque = 0;
+                    for (int y = 0; y < image.getHeight(); y++) {
+                        for (int x = 0; x < image.getWidth(); x++) {
+                            if ((pixels.getArgb(x, y) >>> 24) > 128) {
+                                assertTrue(x >= left - 1 && x <= left + visual.width() + 1
+                                        && y >= top - 1 && y <= top + visual.height() + 1, tool.id()::name);
+                                opaque++;
+                            }
+                        }
+                    }
+                    assertTrue(opaque > 400, tool.id()::name);
+                }
+            }
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void restoresNativeCursorOverControlsOutsideCanvasAndAfterCancellation() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), new GameWorld(500, 300));
+            var canvas = new Canvas(500, 300);
+            var toolbar = new Region();
+            toolbar.resizeRelocate(100, 220, 300, 60);
+            var close = new Region();
+            close.resizeRelocate(440, 12, 32, 32);
+            var pointer = new ToolPointer(canvas, new ToolAssets(), toolbar, close);
+            var center = new Point2D(250, 150);
+            pointer.update(tools, center, false);
+            assertNull(canvas.getCursor());
+            tools.toggle(ToolCategory.COMBAT);
+            for (var point : new Point2D[]{new Point2D(250, 235), new Point2D(455, 20),
+                    new Point2D(-1, 0), new Point2D(500, 200), new Point2D(10, 300), null}) {
+                pointer.update(tools, center, false);
+                assertSame(Cursor.NONE, canvas.getCursor());
+                pointer.update(tools, point, false);
+                assertNull(canvas.getCursor());
+                pointer.render();
+                assertEquals(0, snapshot(canvas).getPixelReader().getArgb(250, 150));
+            }
+            pointer.update(tools, center, true);
+            assertNull(canvas.getCursor());
+            pointer.update(tools, Point2D.ZERO, false);
+            pointer.render();
+            var pixels = snapshot(canvas).getPixelReader();
+            assertTrue((pixels.getArgb(0, 0) >>> 24) > 0);
+            assertEquals(0, pixels.getArgb(56, 56));
+            assertEquals(0, tools.x());
+            assertEquals(0, tools.y());
+            tools.putAway();
+            pointer.update(tools, center, false);
+            assertNull(canvas.getCursor());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void everyToolRemainsVisibleAtAllCornersWithoutMovingTheActionPoint() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var catalog = ToolCatalogLoader.load();
+            var equipment = new Equipment(catalog);
+            var tools = new ToolController(equipment, new GameWorld(500, 300));
+            var canvas = new Canvas(500, 300);
+            var pointer = new ToolPointer(canvas, new ToolAssets());
+            var missing = new ArrayList<String>();
+            for (var slot : ToolCategory.values()) {
+                tools.toggle(slot);
+                for (var tool : catalog.toolsIn(slot)) {
+                    if (!equipment.owns(tool.id())) {
+                        assertTrue(equipment.unlock(tool.id()));
+                    }
+                    for (var point : new Point2D[]{Point2D.ZERO, new Point2D(499, 0),
+                            new Point2D(0, 299), new Point2D(499, 299)}) {
+                        canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+                        pointer.update(tools, point, false);
+                        pointer.render();
+                        assertEquals(point.getX(), tools.x());
+                        assertEquals(point.getY(), tools.y());
+                        assertSame(Cursor.NONE, canvas.getCursor());
+                        if (!hasVisiblePixels(snapshot(canvas))) {
+                            missing.add(tool.id() + " at " + point);
+                        }
+                    }
+                }
+            }
+            assertTrue(missing.isEmpty(), missing::toString);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    private static boolean hasVisiblePixels(WritableImage image) {
+        var pixels = image.getPixelReader();
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if ((pixels.getArgb(x, y) >>> 24) > 128) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static WritableImage snapshot(Canvas canvas) {
+        var parameters = new SnapshotParameters();
+        parameters.setFill(Color.TRANSPARENT);
+        return canvas.snapshot(parameters, null);
+    }
+}

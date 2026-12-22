@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.settings;
 
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
@@ -23,6 +24,15 @@ public enum InputAction {
 
     InputAction(KeyCode defaultKey) {
         this.defaultKey = defaultKey;
+    }
+
+    /** Keep displayed key badges and selection accelerators on the same binding. */
+    public static InputAction forSlot(ToolCategory slot) {
+        return switch (slot) {
+            case COMBAT -> SELECT_COMBAT;
+            case CLEANING -> SELECT_CLEANING;
+            case COLLECTION -> SELECT_COLLECTION;
+        };
     }
 
     public String defaultBinding() {

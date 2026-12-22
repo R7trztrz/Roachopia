@@ -184,9 +184,17 @@ class OverlayWindowTest {
                 var shortcuts = overlay.getScene().getAccelerators();
                 assertTrue(shortcuts.containsKey(new KeyCodeCombination(KeyCode.Q, KeyCodeCombination.CONTROL_DOWN)));
                 assertFalse(shortcuts.containsKey(new KeyCodeCombination(KeyCode.ESCAPE)));
+                var bar = toolbar();
+                tap(bar, KeyCode.DIGIT1);
+                assertSelected(bar, null);
+                tap(bar, KeyCode.F6);
+                assertSelected(bar, combat);
+                tap(bar, KeyCode.ESCAPE);
+                assertSelected(bar, combat);
                 assertEquals(developer, shortcuts.containsKey(new KeyCodeCombination(KeyCode.F3)));
                 overlay.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
                         "", "", KeyCode.Q, false, true, false, false));
+                assertSelected(bar, null);
                 assertTrue(overlay.isShowing());
             } finally {
                 controller.close();
@@ -282,6 +290,101 @@ class OverlayWindowTest {
         });
         Platform.runLater(scenario);
         scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void toolButtonsAndLocalKeysShareSelection(@TempDir Path gameRoot) throws Exception {
+        var store = new SettingsStore(gameRoot, Boolean.getBoolean("roachopia.dev"));
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            Stage controller = new Stage();
+            try {
+                new RoachopiaApplication().start(controller, store);
+                button(controller, "显示覆盖层").fire();
+                var bar = toolbar();
+                var root = bar.getParent();
+                var combat = (Button) bar.lookup("#toolbar-combat");
+                var cleaning = (Button) bar.lookup("#toolbar-cleaning");
+                var collection = (Button) bar.lookup("#toolbar-collection");
+                assertSelected(bar, null);
+                combat.fire();
+                assertSelected(bar, combat);
+                bar.applyCss();
+                assertEquals(Color.web("#a5e2c1"), combat.getBackground().getFills().get(1).getFill());
+                combat.fire();
+                assertSelected(bar, null);
+                key(root, KeyCode.DIGIT1, true);
+                key(root, KeyCode.DIGIT1, true);
+                assertSelected(bar, combat);
+                key(root, KeyCode.DIGIT1, false);
+                tap(root, KeyCode.DIGIT1);
+                assertSelected(bar, null);
+                tap(root, KeyCode.DIGIT2);
+                assertSelected(bar, cleaning);
+                collection.fire();
+                assertSelected(bar, collection);
+                tap(root, KeyCode.ESCAPE);
+                assertSelected(bar, null);
+                assertTrue(root.getScene().getWindow().isShowing());
+                tap(root, KeyCode.DIGIT3);
+                assertSelected(bar, collection);
+                collection.fireEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0,
+                        MouseButton.SECONDARY, 1, false, false, false, false,
+                        false, false, true, false, false, false, null));
+                assertSelected(bar, null);
+
+                combat.fire();
+                ((Button) bar.lookup("#toolbar-fold")).fire();
+                layout(bar);
+                assertFalse(combat.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("selected")));
+                tap(root, KeyCode.DIGIT2);
+                layout(bar);
+                assertFalse(store.current().toolbar().collapsed());
+                assertSelected(bar, cleaning);
+                button(controller, "复位工具栏").fire();
+                assertSelected(bar, null);
+
+                var grip = (Button) bar.lookup("#toolbar-grip");
+                grip.fireEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 1, 2, 1, 2, MouseButton.PRIMARY, 1,
+                        false, false, false, false, true, false, false, false, false, false, null));
+                tap(root, KeyCode.DIGIT1);
+                assertSelected(bar, null);
+                grip.fireEvent(new MouseEvent(MouseEvent.MOUSE_RELEASED, 1, 2, 1, 2, MouseButton.PRIMARY, 1,
+                        false, false, false, false, false, false, false, false, false, false, null));
+                key(root, KeyCode.DIGIT3, true);
+                assertSelected(bar, collection);
+                button(controller, "隐藏覆盖层").fire();
+                button(controller, "显示覆盖层").fire();
+                assertSelected(bar, null);
+                tap(root, KeyCode.DIGIT3);
+                assertSelected(bar, collection);
+                assertFalse(controller.getScene().getAccelerators().containsKey(new KeyCodeCombination(KeyCode.DIGIT3)));
+                assertTrue(root.getScene().getAccelerators().containsKey(new KeyCodeCombination(KeyCode.E)));
+            } finally {
+                controller.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    private void assertSelected(javafx.scene.Parent bar, Button expected) {
+        var selected = javafx.css.PseudoClass.getPseudoClass("selected");
+        var slots = bar.lookupAll(".tool-slot");
+        assertEquals(3, slots.size());
+        for (var slot : slots) {
+            assertEquals(slot == expected, slot.getPseudoClassStates().contains(selected), slot.getId());
+        }
+    }
+
+    private void tap(javafx.scene.Node target, KeyCode code) {
+        key(target, code, true);
+        key(target, code, false);
+    }
+
+    private void key(javafx.scene.Node target, KeyCode code, boolean pressed) {
+        target.fireEvent(new KeyEvent(pressed ? KeyEvent.KEY_PRESSED : KeyEvent.KEY_RELEASED,
+                "", "", code, false, false, false, false));
     }
 
     private javafx.scene.layout.HBox toolbar() {

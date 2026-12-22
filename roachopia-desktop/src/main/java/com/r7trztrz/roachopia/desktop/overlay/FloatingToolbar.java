@@ -29,8 +29,10 @@ import javafx.util.Duration;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * Displays the equipped tools above the game canvas without participating in frame rendering.
@@ -43,6 +45,8 @@ final class FloatingToolbar extends HBox {
     private static final PseudoClass COLLAPSED = PseudoClass.getPseudoClass("collapsed");
     private static final double DRAG_THRESHOLD = 5;
     private static final double EDGE = 6;
+    private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
+    private final EnumMap<ToolCategory, Button> slots = new EnumMap<>(ToolCategory.class);
     private final SettingsStore settings;
     private final Runnable putAway;
     private final List<Node> expanded;
@@ -52,7 +56,8 @@ final class FloatingToolbar extends HBox {
     private Point2D origin;
     private Point2D dragPosition;
 
-    FloatingToolbar(ToolAssets assets, Equipment equipment, SettingsStore settings, Runnable putAway) {
+    FloatingToolbar(ToolAssets assets, Equipment equipment, SettingsStore settings,
+                    Consumer<ToolCategory> toggle, Runnable putAway) {
         this.settings = settings;
         this.putAway = putAway;
         state = settings.current().toolbar();
@@ -72,12 +77,31 @@ final class FloatingToolbar extends HBox {
         expanded = new ArrayList<>();
         expanded.add(grip);
         for (var slot : ToolCategory.values()) {
-            expanded.add(toolButton(assets, equipment.equipped(slot), settings.current()));
+            var button = toolButton(assets, equipment.equipped(slot), settings.current());
+            button.setOnAction(event -> toggle.accept(slot));
+            slots.put(slot, button);
+            expanded.add(button);
         }
         Region divider = new Region();
         divider.getStyleClass().add("toolbar-divider");
         expanded.addAll(List.of(divider, iconButton(assets, Icon.SHOP, 44), fold));
         displayState();
+    }
+
+    /** Ignore selection while the pointer owns a drag, even before it crosses the threshold. */
+    boolean prepareSelection() {
+        if (press != null) {
+            return false;
+        }
+        if (state.collapsed()) {
+            change(new Toolbar(state.anchor(), false));
+        }
+        return true;
+    }
+
+    /** The controller owns selection. Buttons only reflect it, including the empty state. */
+    void showSelection(ToolCategory selected) {
+        slots.forEach((slot, button) -> button.pseudoClassStateChanged(SELECTED, slot == selected));
     }
 
     private void displayState() {
@@ -190,11 +214,7 @@ final class FloatingToolbar extends HBox {
     }
 
     private static Button toolButton(ToolAssets assets, ToolDefinition tool, DesktopSettings settings) {
-        InputAction action = switch (tool.category()) {
-            case COMBAT -> InputAction.SELECT_COMBAT;
-            case CLEANING -> InputAction.SELECT_CLEANING;
-            case COLLECTION -> InputAction.SELECT_COLLECTION;
-        };
+        InputAction action = InputAction.forSlot(tool.category());
         String shortcut = settings.shortcut(action).getDisplayText();
         var key = new Label(shortcut);
         key.getStyleClass().add("shortcut-key");

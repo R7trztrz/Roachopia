@@ -1,7 +1,9 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
@@ -12,6 +14,7 @@ import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
 import com.r7trztrz.roachopia.desktop.settings.InputAction;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.application.ConditionalFeature;
@@ -28,6 +31,9 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.robot.Robot;
@@ -36,8 +42,9 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import java.io.IOException;
-import java.util.concurrent.CompletableFuture;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.random.RandomGenerator;
 
 /**
@@ -53,6 +60,7 @@ public final class OverlayWindow {
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
     private final ToolController tools;
+    private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
@@ -109,15 +117,19 @@ public final class OverlayWindow {
 
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
-        toolbar = new FloatingToolbar(new ToolAssets(), equipment, settings, tools::putAway);
+        toolbar = new FloatingToolbar(new ToolAssets(), equipment, settings, this::toggleTool, this::putAwayTool);
         root = new OverlayPane(toolbar);
         root.getChildren().addAll(canvas, toolbar, createCloseButton());
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
         scene.getStylesheets().add(OverlayWindow.class.getResource("/styles/overlay.css").toExternalForm());
-        scene.getAccelerators().put(
-                settings.current().shortcut(InputAction.CANCEL_TOOL), tools::putAway);
+        installToolInput(scene, settings.current());
+        stage.focusedProperty().addListener((observable, previous, focused) -> {
+            if (!focused) {
+                clearToolInput();
+            }
+        });
         installPerformanceShortcut(scene);
         stage.setScene(scene);
 
@@ -145,9 +157,7 @@ public final class OverlayWindow {
         stage.setOnHidden(event -> {
             Screen.getScreens().removeListener(displays);
             loop.stop();
-            toolbar.cancelDrag();
-            root.requestLayout();
-            tools.putAway();
+            clearToolInput();
             world.clearMouse();
             if (panel != null) {
                 panel.stop();
@@ -183,6 +193,49 @@ public final class OverlayWindow {
                 panel.refresh(metrics, world, frameLimit);
             }
         }
+    }
+
+    private void installToolInput(Scene scene, DesktopSettings settings) {
+        for (var slot : ToolCategory.values()) {
+            bindToolKey(scene, settings.shortcut(InputAction.forSlot(slot)), () -> toggleTool(slot));
+        }
+        bindToolKey(scene, settings.shortcut(InputAction.CANCEL_TOOL), this::putAwayTool);
+        bindToolKey(scene, settings.shortcut(InputAction.EJECT_CANISTER), tools::ejectCanister);
+        scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
+        scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() == MouseButton.SECONDARY && tools.selectedTool().isPresent()) {
+                putAwayTool();
+                event.consume();
+            }
+        });
+    }
+
+    private void bindToolKey(Scene scene, KeyCodeCombination key, Runnable action) {
+        // Native key repeat dispatches multiple presses before the matching release.
+        scene.getAccelerators().put(key, () -> {
+            if (heldKeys.add(key.getCode())) {
+                action.run();
+            }
+        });
+    }
+
+    private void toggleTool(ToolCategory slot) {
+        if (toolbar.prepareSelection()) {
+            tools.toggle(slot);
+            toolbar.showSelection(tools.selectedTool().map(ToolDefinition::category).orElse(null));
+        }
+    }
+
+    private void putAwayTool() {
+        tools.putAway();
+        toolbar.showSelection(null);
+    }
+
+    private void clearToolInput() {
+        heldKeys.clear();
+        toolbar.cancelDrag();
+        root.requestLayout();
+        putAwayTool();
     }
 
     /** Register a local accelerator only in developer mode. */

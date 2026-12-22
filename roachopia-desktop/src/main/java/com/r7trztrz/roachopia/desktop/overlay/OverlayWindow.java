@@ -54,12 +54,17 @@ import java.util.random.RandomGenerator;
  * @author Simon Tian
  */
 public final class OverlayWindow {
+    // Windows passes clicks through pixels with zero alpha. One alpha step keeps the
+    // entire playfield hittable without adding a window or painting into every frame.
+    private static final Color CAPTURE_FILL = Color.rgb(0, 0, 0, 1.0 / 255);
+
     private final Stage stage;
     private final StackPane root;
     private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
     private final ToolController tools;
+    private final ToolPointer pointer;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -84,13 +89,17 @@ public final class OverlayWindow {
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         tools = new ToolController(equipment, world);
         renderer = new GameRenderer(canvas, assets);
+        ToolAssets toolAssets = new ToolAssets();
+        toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
+        Button close = createCloseButton();
+        pointer = new ToolPointer(canvas, toolAssets, toolbar, close);
         Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
             if (metrics != null) {
                 metrics.beginFrame();
             }
             world.update(deltaSeconds);
-            // Transparent pixels receive no mouse events. Sample once in logical screen
+            // Idle transparent pixels receive no mouse events. Sample once in logical screen
             // coordinates and let JavaFX account for the window origin and display scale.
             var position = canvas.screenToLocal(mouse.getMousePosition());
             if (position == null) {
@@ -98,10 +107,12 @@ public final class OverlayWindow {
             } else {
                 world.observeMouse(position.getX(), position.getY());
             }
+            pointer.update(tools, position, toolbar.isDragging());
             if (metrics != null) {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
+            pointer.render();
             if (metrics != null) {
                 metrics.endFrame();
                 if (panel != null) {
@@ -117,9 +128,8 @@ public final class OverlayWindow {
 
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
-        toolbar = new FloatingToolbar(new ToolAssets(), equipment, settings, this::toggleTool, this::putAwayTool);
         root = new OverlayPane(toolbar);
-        root.getChildren().addAll(canvas, toolbar, createCloseButton());
+        root.getChildren().addAll(canvas, toolbar, close);
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
@@ -222,13 +232,23 @@ public final class OverlayWindow {
     private void toggleTool(ToolCategory slot) {
         if (toolbar.prepareSelection()) {
             tools.toggle(slot);
-            toolbar.showSelection(tools.selectedTool().map(ToolDefinition::category).orElse(null));
+            syncToolMode();
         }
     }
 
     private void putAwayTool() {
         tools.putAway();
-        toolbar.showSelection(null);
+        syncToolMode();
+    }
+
+    private void syncToolMode() {
+        var selected = tools.selectedTool();
+        toolbar.showSelection(selected.map(ToolDefinition::category).orElse(null));
+        stage.getScene().setFill(selected.isPresent() ? CAPTURE_FILL : Color.TRANSPARENT);
+        // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
+        if (selected.isEmpty() && pointer.clear()) {
+            renderer.render(world);
+        }
     }
 
     private void clearToolInput() {

@@ -207,6 +207,10 @@ final class FloatingToolbar extends HBox {
         moveWithin(dragPosition.getX(), dragPosition.getY(), bounds.getWidth(), bounds.getHeight());
     }
 
+    boolean isDragging() {
+        return press != null;
+    }
+
     void cancelDrag() {
         press = null;
         origin = null;

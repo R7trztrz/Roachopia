@@ -368,7 +368,54 @@ class OverlayWindowTest {
         scenario.get(15, TimeUnit.SECONDS);
     }
 
+    @Test
+    void captureCoversBlankPixelsUntilCancelled(@TempDir Path gameRoot) throws Exception {
+        var settings = new SettingsStore(gameRoot, false);
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            Stage controller = new Stage();
+            try {
+                new RoachopiaApplication().start(controller, settings);
+                button(controller, "显示覆盖层").fire();
+                var bar = toolbar();
+                var scene = bar.getScene();
+                var canvas = (Canvas) bar.getParent().getChildrenUnmodifiable().get(0);
+                var combat = (Button) bar.lookup("#toolbar-combat");
+                // No pulses occur during this sequence. The first roach is still offscreen.
+                int x = (int) (scene.getWidth() / 2);
+                int y = (int) (scene.getHeight() / 2);
+                assertEquals(0, scene.snapshot(null).getPixelReader().getArgb(x, y) >>> 24);
+                combat.fire();
+                var active = scene.snapshot(null).getPixelReader();
+                assertEquals(1, active.getArgb(x, y) >>> 24);
+                assertEquals(1, active.getArgb(0, 0) >>> 24);
+                assertEquals(1, active.getArgb(2 * x - 1, 2 * y - 1) >>> 24);
+                click(canvas, x, y);
+                assertSelected(bar, combat);
+                canvas.fireEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, x, y, x, y,
+                        MouseButton.SECONDARY, 1, false, false, false, false,
+                        false, false, true, false, false, false, null));
+                assertSelected(bar, null);
+                assertEquals(0, scene.snapshot(null).getPixelReader().getArgb(x, y) >>> 24);
+                combat.fire();
+                ((Button) bar.lookup("#toolbar-fold")).fire();
+                assertEquals(Color.TRANSPARENT, scene.getFill());
+                tap(scene.getRoot(), KeyCode.DIGIT1);
+                assertSelected(bar, combat);
+                ((Button) scene.lookup("#overlay-close")).fire();
+                assertFalse(scene.getWindow().isShowing());
+                assertEquals(Color.TRANSPARENT, scene.getFill());
+            } finally {
+                controller.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
     private void assertSelected(javafx.scene.Parent bar, Button expected) {
+        var fill = assertInstanceOf(Color.class, bar.getScene().getFill());
+        assertEquals(expected == null ? 0 : 1.0 / 255, fill.getOpacity(), 1e-8);
         var selected = javafx.css.PseudoClass.getPseudoClass("selected");
         var slots = bar.lookupAll(".tool-slot");
         assertEquals(3, slots.size());

@@ -114,7 +114,7 @@ public final class GameWorld {
     /** Applies a resolved hit once. Validate both outcomes before changing any collection. */
     public Optional<DeathResult> killRoach(UUID id, ToolId tool, boolean splattered) {
         Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(tool, "tool");
+        Objects.requireNonNull(tool, "tool").requireCombat();
         for (int i = 0; i < residents.size(); i++) {
             Roach roach = residents.get(i);
             if (roach.id().equals(id)) {

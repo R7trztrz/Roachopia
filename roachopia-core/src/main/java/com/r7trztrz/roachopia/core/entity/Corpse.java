@@ -22,7 +22,7 @@ public record Corpse(UUID id, double x, double y, double heading, RoachAppearanc
     public Corpse {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(appearance, "appearance");
-        Objects.requireNonNull(killingTool, "killingTool");
+        Objects.requireNonNull(killingTool, "killingTool").requireCombat();
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(heading)) {
             throw new IllegalArgumentException("Position and heading must be finite");
         }
@@ -34,6 +34,7 @@ public record Corpse(UUID id, double x, double y, double heading, RoachAppearanc
             case SLIPPER, SWATTER -> splattered;
             case ELECTRIC_SWATTER -> true;
             case INSECTICIDE, CHAIN_STUN_GUN -> !splattered;
+            default -> throw new IllegalArgumentException("Missing splatter rule for " + killingTool);
         };
         if (!valid) {
             throw new IllegalArgumentException("Invalid splatter outcome for " + killingTool);
@@ -52,6 +53,7 @@ public record Corpse(UUID id, double x, double y, double heading, RoachAppearanc
             case SLIPPER, SWATTER -> DeathCause.PHYSICAL;
             case INSECTICIDE -> DeathCause.POISON;
             case ELECTRIC_SWATTER, CHAIN_STUN_GUN -> DeathCause.ELECTRIC;
+            default -> throw new IllegalStateException("Missing death cause for " + killingTool);
         };
     }
 

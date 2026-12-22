@@ -19,6 +19,7 @@ import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
@@ -47,7 +48,8 @@ import java.util.random.RandomGenerator;
  */
 public final class OverlayWindow {
     private final Stage stage;
-    private final StackPane root = new StackPane();
+    private final StackPane root;
+    private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
     private final ToolController tools;
@@ -107,9 +109,8 @@ public final class OverlayWindow {
 
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
-        var toolbar = new FloatingToolbar(new ToolAssets(), equipment, settings.current());
-        StackPane.setAlignment(toolbar, Pos.BOTTOM_CENTER);
-        StackPane.setMargin(toolbar, new Insets(0, 0, 24, 0));
+        toolbar = new FloatingToolbar(new ToolAssets(), equipment, settings, tools::putAway);
+        root = new OverlayPane(toolbar);
         root.getChildren().addAll(canvas, toolbar, createCloseButton());
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
@@ -121,7 +122,17 @@ public final class OverlayWindow {
         stage.setScene(scene);
 
         // All exit paths, including controller shutdown, hide the same stage.
+        ListChangeListener<Screen> displays = change -> {
+            // JavaFX may still be publishing the new primary display during the notification.
+            Platform.runLater(() -> {
+                if (stage.isShowing()) {
+                    toolbar.cancelDrag();
+                    fitPrimaryScreen();
+                }
+            });
+        };
         stage.setOnShown(event -> {
+            Screen.getScreens().addListener(displays);
             if (firstShow) {
                 firstShow = false;
                 spawnRoach();
@@ -132,7 +143,10 @@ public final class OverlayWindow {
             loop.start();
         });
         stage.setOnHidden(event -> {
+            Screen.getScreens().removeListener(displays);
             loop.stop();
+            toolbar.cancelDrag();
+            root.requestLayout();
             tools.putAway();
             world.clearMouse();
             if (panel != null) {
@@ -195,6 +209,29 @@ public final class OverlayWindow {
         root.getChildren().add(panel);
     }
 
+    /**
+     * Sizes the toolbar after CSS and positions it independently of the fixed overlay controls.
+     *
+     * @author Simon Tian
+     */
+    private static final class OverlayPane extends StackPane {
+        private final FloatingToolbar toolbar;
+
+        private OverlayPane(FloatingToolbar toolbar) {
+            this.toolbar = toolbar;
+        }
+
+        @Override
+        protected void layoutChildren() {
+            super.layoutChildren();
+            toolbar.place(getWidth(), getHeight());
+        }
+    }
+
+    public void resetToolbar() {
+        toolbar.reset();
+    }
+
     private Button createCloseButton() {
         Button close = new Button("×");
         close.setId("overlay-close");
@@ -237,6 +274,11 @@ public final class OverlayWindow {
 
     /** Recalculate logical bounds on each show to account for display changes. */
     public void show() {
+        fitPrimaryScreen();
+        stage.show();
+    }
+
+    private void fitPrimaryScreen() {
         Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
         // Match the first layout pass to the screen before the window is shown.
         root.setPrefSize(bounds.getWidth(), bounds.getHeight());
@@ -244,7 +286,6 @@ public final class OverlayWindow {
         stage.setY(bounds.getMinY());
         stage.setWidth(bounds.getWidth());
         stage.setHeight(bounds.getHeight());
-        stage.show();
     }
 
     public void hide() {

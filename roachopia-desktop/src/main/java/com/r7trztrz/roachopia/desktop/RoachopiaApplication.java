@@ -99,7 +99,9 @@ public final class RoachopiaApplication extends Application {
                         .otherwise("已暂停 · 再次显示覆盖层后继续爬行")));
         status.setTextFill(Color.web("#61594f"));
 
-        HBox actions = new HBox(12, show, hide);
+        Button resetToolbar = new Button("复位工具栏");
+        resetToolbar.setOnAction(event -> overlay.resetToolbar());
+        HBox actions = new HBox(12, show, hide, resetToolbar);
         actions.setAlignment(Pos.CENTER);
         ChoiceBox<Integer> fps = new ChoiceBox<>();
         fps.setId("frame-rate");

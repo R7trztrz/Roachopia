@@ -77,3 +77,19 @@
     -fx-background-radius: 10;
     -fx-padding: 9 13;
 }
+
+#floating-toolbar:collapsed {
+    -fx-padding: 3;
+    -fx-background-radius: 17;
+    -fx-border-radius: 15;
+}
+
+#floating-toolbar #toolbar-toolbox {
+    -fx-min-width: 44;
+    -fx-pref-width: 44;
+    -fx-max-width: 44;
+    -fx-min-height: 44;
+    -fx-pref-height: 44;
+    -fx-max-height: 44;
+    -fx-cursor: open-hand;
+}

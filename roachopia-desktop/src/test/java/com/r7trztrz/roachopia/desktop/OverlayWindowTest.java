@@ -197,6 +197,116 @@ class OverlayWindowTest {
         scenario.get(15, TimeUnit.SECONDS);
     }
 
+    @Test
+    void toolbarPersistsDragsAndFoldingWithoutChangingBindings(@TempDir Path gameRoot) throws Exception {
+        var settings = new SettingsStore(gameRoot, false);
+        settings.save(settings.current().withBinding(InputAction.SELECT_COMBAT, "F6"));
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            Stage controller = new Stage();
+            try {
+                new RoachopiaApplication().start(controller, settings);
+                button(controller, "显示覆盖层").fire();
+                var bar = toolbar();
+                double x = bar.getLayoutX();
+                double y = bar.getLayoutY();
+                var grip = (Button) bar.lookup("#toolbar-grip");
+                gesture(grip, 2, 2);
+                assertNull(settings.current().toolbar().anchor());
+                gesture(grip, 40, -60);
+                assertEquals(x + 40, bar.getLayoutX(), 1);
+                assertEquals(y - 60, bar.getLayoutY(), 1);
+                button(controller, "复位工具栏").fire();
+                layout(bar);
+                assertEquals(x, bar.getLayoutX(), 1);
+                assertEquals(y, bar.getLayoutY(), 1);
+                gesture(grip, -40, -60);
+                var anchor = settings.current().toolbar().anchor();
+                assertNotNull(anchor);
+                ((Button) bar.lookup("#toolbar-fold")).fire();
+                layout(bar);
+                assertTrue(settings.current().toolbar().collapsed());
+                assertEquals(anchor, settings.current().toolbar().anchor());
+                assertEquals(56, bar.getWidth(), 1);
+                assertEquals(56, bar.getHeight(), 1);
+                assertEquals(1, bar.getChildren().size());
+                gesture((Button) bar.lookup("#toolbar-toolbox"), -10000, -10000);
+                assertTrue(settings.current().toolbar().collapsed());
+                assertEquals(6, bar.getLayoutX(), 1);
+                assertEquals(6, bar.getLayoutY(), 1);
+                controller.close();
+
+                Stage restarted = new Stage();
+                try {
+                    var restored = new SettingsStore(gameRoot, false);
+                    new RoachopiaApplication().start(restarted, restored);
+                    button(restarted, "显示覆盖层").fire();
+                    bar = toolbar();
+                    assertEquals(6, bar.getLayoutX(), 1);
+                    assertEquals(6, bar.getLayoutY(), 1);
+                    var box = (Button) bar.lookup("#toolbar-toolbox");
+                    assertNotNull(box);
+                    gesture(box, 3, 2);
+                    layout(bar);
+                    assertFalse(restored.current().toolbar().collapsed());
+                    assertEquals(6, bar.getLayoutX(), 1);
+                    assertEquals(80, bar.getHeight(), 1);
+                    gesture((Button) bar.lookup("#toolbar-grip"), 10000, 10000);
+                    var root = bar.getParent();
+                    var before = restored.current().toolbar();
+                    var bounds = root.getLayoutBounds();
+                    root.resize(600, 350);
+                    layout(bar);
+                    assertTrue(bar.getLayoutX() + bar.getWidth() <= 600);
+                    assertTrue(bar.getLayoutY() + bar.getHeight() <= 350);
+                    assertEquals(before, restored.current().toolbar());
+                    root.resize(bounds.getWidth(), bounds.getHeight());
+                    layout(bar);
+                    assertEquals(bounds.getWidth() - 6, bar.getLayoutX() + bar.getWidth(), 1);
+                    ((Button) bar.lookup("#toolbar-fold")).fire();
+                    layout(bar);
+                    button(restarted, "复位工具栏").fire();
+                    layout(bar);
+                    assertEquals(x, bar.getLayoutX(), 1);
+                    assertEquals(y, bar.getLayoutY(), 1);
+                    var saved = new SettingsStore(gameRoot, false).current();
+                    assertNull(saved.toolbar().anchor());
+                    assertFalse(saved.toolbar().collapsed());
+                    assertEquals("F6", saved.keyBindings().get(InputAction.SELECT_COMBAT));
+                } finally {
+                    restarted.close();
+                }
+            } finally {
+                controller.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    private javafx.scene.layout.HBox toolbar() {
+        return Window.getWindows().stream().filter(Stage.class::isInstance)
+                .map(Stage.class::cast).filter(stage -> stage.getStyle() == StageStyle.TRANSPARENT)
+                .map(stage -> (javafx.scene.layout.HBox) stage.getScene().lookup("#floating-toolbar"))
+                .findFirst().orElseThrow();
+    }
+
+    private void layout(javafx.scene.layout.HBox bar) {
+        bar.getParent().applyCss();
+        bar.getParent().layout();
+    }
+
+    private void gesture(Button handle, double dx, double dy) {
+        var point = handle.localToScene(handle.getWidth() / 2, handle.getHeight() / 2);
+        for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_DRAGGED, MouseEvent.MOUSE_RELEASED)) {
+            double x = point.getX() + (type == MouseEvent.MOUSE_PRESSED ? 0 : dx);
+            double y = point.getY() + (type == MouseEvent.MOUSE_PRESSED ? 0 : dy);
+            handle.fireEvent(new MouseEvent(type, x, y, x, y, MouseButton.PRIMARY, 1,
+                    false, false, false, false, type != MouseEvent.MOUSE_RELEASED,
+                    false, false, true, false, false, null));
+        }
+    }
+
     private void checkSlot(javafx.scene.Parent toolbar, String slot, String name, String key, String action) {
         var button = assertInstanceOf(Button.class, toolbar.lookup("#toolbar-" + slot));
         assertEquals(60, button.getWidth(), 1);

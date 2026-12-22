@@ -7,18 +7,29 @@ import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolVisuals.Icon;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
 import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings.Anchor;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings.Toolbar;
 import com.r7trztrz.roachopia.desktop.settings.InputAction;
+import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
+import javafx.css.PseudoClass;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.util.Duration;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -29,18 +40,153 @@ import java.util.Locale;
 final class FloatingToolbar extends HBox {
     private static final String STYLES = FloatingToolbar.class.getResource("/styles/toolbar.css").toExternalForm();
 
-    FloatingToolbar(ToolAssets assets, Equipment equipment, DesktopSettings settings) {
+    private static final PseudoClass COLLAPSED = PseudoClass.getPseudoClass("collapsed");
+    private static final double DRAG_THRESHOLD = 5;
+    private static final double EDGE = 6;
+    private final SettingsStore settings;
+    private final Runnable putAway;
+    private final List<Node> expanded;
+    private final Button toolbox;
+    private Toolbar state;
+    private Point2D press;
+    private Point2D origin;
+    private Point2D dragPosition;
+
+    FloatingToolbar(ToolAssets assets, Equipment equipment, SettingsStore settings, Runnable putAway) {
+        this.settings = settings;
+        this.putAway = putAway;
+        state = settings.current().toolbar();
         setId("floating-toolbar");
         setAlignment(Pos.CENTER);
         setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE);
         getStylesheets().add(STYLES);
-        getChildren().add(iconButton(assets, Icon.GRIP, 26));
+
+        Button grip = iconButton(assets, Icon.GRIP, 26);
+        Button fold = iconButton(assets, Icon.FOLD, 20);
+        toolbox = iconButton(assets, Icon.TOOLBOX, 44);
+        installDrag(grip);
+        installDrag(toolbox);
+        fold.setOnAction(event -> change(new Toolbar(state.anchor(), true)));
+        toolbox.setOnAction(event -> change(new Toolbar(state.anchor(), false)));
+
+        expanded = new ArrayList<>();
+        expanded.add(grip);
         for (var slot : ToolCategory.values()) {
-            getChildren().add(toolButton(assets, equipment.equipped(slot), settings));
+            expanded.add(toolButton(assets, equipment.equipped(slot), settings.current()));
         }
         Region divider = new Region();
         divider.getStyleClass().add("toolbar-divider");
-        getChildren().addAll(divider, iconButton(assets, Icon.SHOP, 44), iconButton(assets, Icon.FOLD, 20));
+        expanded.addAll(List.of(divider, iconButton(assets, Icon.SHOP, 44), fold));
+        displayState();
+    }
+
+    private void displayState() {
+        pseudoClassStateChanged(COLLAPSED, state.collapsed());
+        getChildren().setAll(state.collapsed() ? List.of(toolbox) : expanded);
+    }
+
+    void reset() {
+        change(new Toolbar(null, false));
+    }
+
+    private void change(Toolbar next) {
+        cancelDrag();
+        putAway.run();
+        boolean resize = state.collapsed() != next.collapsed();
+        state = next;
+        if (resize) {
+            displayState();
+        }
+        getParent().requestLayout();
+        save();
+    }
+
+    private void save() {
+        if (settings.isReadOnly() || state.equals(settings.current().toolbar())) {
+            return;
+        }
+        try {
+            settings.save(settings.current().withToolbar(state));
+        } catch (IOException error) {
+            // Keep the current session usable even on read-only portable media.
+            System.getLogger(FloatingToolbar.class.getName()).log(System.Logger.Level.WARNING,
+                    "Cannot save toolbar position", error);
+        }
+    }
+
+    /** Clamp the visible position only. A temporary resize must not overwrite the preferred anchor. */
+    void place(double width, double height) {
+        if (dragPosition != null) {
+            moveWithin(dragPosition.getX(), dragPosition.getY(), width, height);
+            return;
+        }
+        Anchor anchor = state.anchor();
+        double x = anchor == null ? width / 2 : width * anchor.x();
+        double y = anchor == null ? height - 24 - getHeight() / 2 : height * anchor.y();
+        moveWithin(x - getWidth() / 2, y - getHeight() / 2, width, height);
+    }
+
+    private void moveWithin(double x, double y, double width, double height) {
+        relocate(snapPositionX(clamp(x, width - getWidth())), snapPositionY(clamp(y, height - getHeight())));
+    }
+
+    private static double clamp(double value, double space) {
+        double inset = Math.min(EDGE, Math.max(0, space / 2));
+        return Math.max(inset, Math.min(value, space - inset));
+    }
+
+    private void installDrag(Button handle) {
+        // Own the press/release pair so a drag cannot also fire the toolbox button.
+        handle.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY) {
+                press = new Point2D(event.getSceneX(), event.getSceneY());
+                origin = new Point2D(getLayoutX(), getLayoutY());
+                dragPosition = null;
+                event.consume();
+            }
+        });
+        handle.addEventFilter(MouseEvent.MOUSE_DRAGGED, event -> {
+            if (press != null && event.isPrimaryButtonDown()) {
+                drag(event);
+                event.consume();
+            }
+        });
+        handle.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            if (press == null || event.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            event.consume();
+            drag(event);
+            boolean moved = dragPosition != null;
+            double width = getParent().getLayoutBounds().getWidth();
+            double height = getParent().getLayoutBounds().getHeight();
+            cancelDrag();
+            if (moved && width >= getWidth() && height >= getHeight()) {
+                var anchor = new Anchor((getLayoutX() + getWidth() / 2) / width,
+                        (getLayoutY() + getHeight() / 2) / height);
+                state = new Toolbar(anchor, state.collapsed());
+                save();
+            } else if (!moved && handle == toolbox) {
+                toolbox.fire();
+            }
+        });
+    }
+
+    private void drag(MouseEvent event) {
+        double dx = event.getSceneX() - press.getX();
+        double dy = event.getSceneY() - press.getY();
+        if (dragPosition == null && Math.hypot(dx, dy) < DRAG_THRESHOLD) {
+            return;
+        }
+        dragPosition = origin.add(dx, dy);
+        var bounds = getParent().getLayoutBounds();
+        moveWithin(dragPosition.getX(), dragPosition.getY(), bounds.getWidth(), bounds.getHeight());
+    }
+
+    void cancelDrag() {
+        press = null;
+        origin = null;
+        dragPosition = null;
     }
 
     private static Button toolButton(ToolAssets assets, ToolDefinition tool, DesktopSettings settings) {

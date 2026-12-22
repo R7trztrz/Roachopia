@@ -1,15 +1,21 @@
 package com.r7trztrz.roachopia.core.world;
 
+import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.entity.DustCanister;
+import com.r7trztrz.roachopia.core.entity.Stain;
 import com.r7trztrz.roachopia.core.roach.Roach;
 import com.r7trztrz.roachopia.core.roach.RoachAttributes;
 import com.r7trztrz.roachopia.core.roach.RoachState;
+import com.r7trztrz.roachopia.core.tool.ToolId;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 
 /**
@@ -21,7 +27,14 @@ import java.util.random.RandomGenerator;
 public final class GameWorld {
     private final List<Roach> residents = new ArrayList<>();
     private final List<Roach> view = Collections.unmodifiableList(residents);
+    private final List<Corpse> corpses = new ArrayList<>();
+    private final List<Stain> stains = new ArrayList<>();
+    private final List<DustCanister> canisters = new ArrayList<>();
+    private final List<Corpse> corpseView = Collections.unmodifiableList(corpses);
+    private final List<Stain> stainView = Collections.unmodifiableList(stains);
+    private final List<DustCanister> canisterView = Collections.unmodifiableList(canisters);
     private final RandomGenerator random;
+    private double gameTimeSeconds;
     private GameWorldConfig config;
     private double width;
     private double height;
@@ -39,6 +52,23 @@ public final class GameWorld {
     /** A live read-only view. Track entities by UUID across layout changes. */
     public List<Roach> roaches() {
         return view;
+    }
+
+    /** Ground entities retain insertion order so the last item draws on top. */
+    public List<Corpse> corpses() {
+        return corpseView;
+    }
+
+    public List<Stain> stains() {
+        return stainView;
+    }
+
+    public List<DustCanister> canisters() {
+        return canisterView;
+    }
+
+    public double gameTimeSeconds() {
+        return gameTimeSeconds;
     }
 
     public double width() {
@@ -74,9 +104,90 @@ public final class GameWorld {
         return Optional.of(roach);
     }
 
+    /** Despawns a resident without producing a kill or any ground entities. */
     public boolean removeRoach(UUID id) {
         Objects.requireNonNull(id, "id");
         return residents.removeIf(roach -> roach.id().equals(id));
+    }
+
+    /** Applies a resolved hit once. Validate both outcomes before changing any collection. */
+    public Optional<DeathResult> killRoach(UUID id, ToolId tool, boolean splattered) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(tool, "tool");
+        for (int i = 0; i < residents.size(); i++) {
+            Roach roach = residents.get(i);
+            if (roach.id().equals(id)) {
+                Corpse corpse = Corpse.from(roach, tool, splattered, gameTimeSeconds);
+                Optional<Stain> stain = splattered ? Optional.of(Stain.from(corpse, random)) : Optional.empty();
+                residents.remove(i);
+                corpses.add(corpse);
+                stain.ifPresent(stains::add);
+                return Optional.of(new DeathResult(corpse, stain));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Transfers a fully settled corpse to its caller, leaving any stain in place. */
+    public Optional<Corpse> collectCorpse(UUID id) {
+        Objects.requireNonNull(id, "id");
+        for (int i = corpses.size() - 1; i >= 0; i--) {
+            Corpse corpse = corpses.get(i);
+            if (corpse.id().equals(id) && corpse.isCollectible(gameTimeSeconds)) {
+                return Optional.of(corpses.remove(i));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Applies one effective stroke to all matching stains and returns the number removed. */
+    public int cleanStains(Predicate<Stain> affected, int power) {
+        Objects.requireNonNull(affected, "affected");
+        if (power <= 0) {
+            throw new IllegalArgumentException("Cleaning power must be positive");
+        }
+        int before = stains.size();
+        stains.removeIf(stain -> stain.isClean() || (affected.test(stain) && stain.clean(power)));
+        return before - stains.size();
+    }
+
+    /** Accepts a sealed load from a vacuum, including one restored from a previous session. */
+    public void addCanister(DustCanister canister) {
+        Objects.requireNonNull(canister, "canister");
+        var ids = new HashSet<UUID>();
+        for (Corpse corpse : canister.contents()) {
+            ids.add(corpse.id());
+        }
+        if (residents.stream().anyMatch(roach -> ids.contains(roach.id()))
+                || corpses.stream().anyMatch(corpse -> ids.contains(corpse.id()))) {
+            throw new IllegalArgumentException("A canister cannot contain a resident or a ground corpse");
+        }
+        for (DustCanister existing : canisters) {
+            if (existing.id().equals(canister.id())
+                    || existing.contents().stream().anyMatch(corpse -> ids.contains(corpse.id()))) {
+                throw new IllegalArgumentException("Duplicate canister or sealed corpse");
+            }
+        }
+        canisters.add(canister);
+    }
+
+    /** Removes the entire sealed load in a single transfer. */
+    public Optional<DustCanister> collectCanister(UUID id) {
+        Objects.requireNonNull(id, "id");
+        for (int i = canisters.size() - 1; i >= 0; i--) {
+            if (canisters.get(i).id().equals(id)) {
+                return Optional.of(canisters.remove(i));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Clears desktop entities without resetting the simulation clock or configuration. */
+    public void clear() {
+        residents.clear();
+        corpses.clear();
+        stains.clear();
+        canisters.clear();
     }
 
     /** Advance all residents once in insertion order on the game thread. */
@@ -87,6 +198,11 @@ public final class GameWorld {
         if (deltaSeconds == 0) {
             return;
         }
+        double nextTime = gameTimeSeconds + deltaSeconds;
+        if (!Double.isFinite(nextTime)) {
+            throw new IllegalArgumentException("Game time overflow");
+        }
+        gameTimeSeconds = nextTime;
         for (Roach roach : residents) {
             roach.update(deltaSeconds, width, height, radius(roach.attributes()), random);
         }

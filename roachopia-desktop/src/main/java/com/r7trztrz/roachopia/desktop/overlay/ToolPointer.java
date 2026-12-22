@@ -70,13 +70,29 @@ final class ToolPointer {
         var visual = assets.visual(visibleTool);
         double width = visual.width();
         double height = visual.height();
-        double left = x + visual.pointerOffset().x() - width * visual.hotspot().x();
-        double top = y + visual.pointerOffset().y() - height * visual.hotspot().y();
+        double left = visual.pointerOffset().x() - width * visual.hotspot().x();
+        double top = visual.pointerOffset().y() - height * visual.hotspot().y();
+
+        // Side-mounted tools face inward near the right edge. The tweezer tips also
+        // straddle the top-right corner when both arms would otherwise be clipped.
+        boolean sideMounted = left >= 0 && x + left + width > canvas.getWidth();
+        boolean tightCorner = x + left > canvas.getWidth() - width / 4
+                && y + top + height < height / 4;
+        boolean mirror = x > canvas.getWidth() / 2 && (sideMounted || tightCorner);
+
+        // Keep a below-target weapon visible without shifting the actual aim point.
+        if (top >= 0) {
+            top = Math.min(top, canvas.getHeight() - y - height / 2);
+        }
         double pivotX = width * visual.rotationPivot().x();
         double pivotY = height * visual.rotationPivot().y();
         var graphics = canvas.getGraphicsContext2D();
         graphics.save();
         try {
+            graphics.translate(x, y);
+            if (mirror) {
+                graphics.scale(-1, 1);
+            }
             graphics.translate(left + pivotX, top + pivotY);
             graphics.rotate(visual.defaultRotation());
             graphics.drawImage(assets.image(visibleTool), -pivotX, -pivotY, width, height);

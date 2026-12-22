@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.util.ArrayList;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -119,6 +120,54 @@ class ToolPointerTest {
         });
         Platform.runLater(task);
         task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void everyToolRemainsVisibleAtAllCornersWithoutMovingTheActionPoint() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var catalog = ToolCatalogLoader.load();
+            var equipment = new Equipment(catalog);
+            var tools = new ToolController(equipment, new GameWorld(500, 300));
+            var canvas = new Canvas(500, 300);
+            var pointer = new ToolPointer(canvas, new ToolAssets());
+            var missing = new ArrayList<String>();
+            for (var slot : ToolCategory.values()) {
+                tools.toggle(slot);
+                for (var tool : catalog.toolsIn(slot)) {
+                    if (!equipment.owns(tool.id())) {
+                        assertTrue(equipment.unlock(tool.id()));
+                    }
+                    for (var point : new Point2D[]{Point2D.ZERO, new Point2D(499, 0),
+                            new Point2D(0, 299), new Point2D(499, 299)}) {
+                        canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+                        pointer.update(tools, point, false);
+                        pointer.render();
+                        assertEquals(point.getX(), tools.x());
+                        assertEquals(point.getY(), tools.y());
+                        assertSame(Cursor.NONE, canvas.getCursor());
+                        if (!hasVisiblePixels(snapshot(canvas))) {
+                            missing.add(tool.id() + " at " + point);
+                        }
+                    }
+                }
+            }
+            assertTrue(missing.isEmpty(), missing::toString);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    private static boolean hasVisiblePixels(WritableImage image) {
+        var pixels = image.getPixelReader();
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if ((pixels.getArgb(x, y) >>> 24) > 128) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static WritableImage snapshot(Canvas canvas) {

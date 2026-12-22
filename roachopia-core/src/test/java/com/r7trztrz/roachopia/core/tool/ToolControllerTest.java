@@ -1,0 +1,235 @@
+package com.r7trztrz.roachopia.core.tool;
+
+import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.world.GameWorld;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.List;
+
+import static com.r7trztrz.roachopia.core.tool.ToolCategory.*;
+import static com.r7trztrz.roachopia.core.tool.ToolId.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Verifies pointer state, action scheduling and ownership transfers without JavaFX.
+ *
+ * @author Simon Tian
+ */
+class ToolControllerTest {
+    private final GameWorld world = new GameWorld(800, 600);
+    private final Equipment equipment = new Equipment(new ToolCatalog(ToolFixtures.definitions()));
+    private final ToolController tools = new ToolController(equipment, world);
+
+    private void select(ToolId id) {
+        while (!equipment.owns(id)) {
+            var next = equipment.nextUnlock(id.category()).orElseThrow();
+            assertTrue(equipment.unlock(next.id()));
+        }
+        assertTrue(equipment.equip(id));
+        tools.toggle(id.category());
+    }
+
+    private Corpse kill() {
+        var roach = world.spawnRoach().orElseThrow();
+        return world.killRoach(roach.id(), SLIPPER, true).orElseThrow().corpse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(ToolCategory.class)
+    void startsUnselectedAndTogglesTheEquippedTool(ToolCategory category) {
+        assertTrue(tools.selectedTool().isEmpty());
+        assertFalse(tools.press(1, 2));
+        tools.toggle(category);
+        assertSame(equipment.equipped(category), tools.selectedTool().orElseThrow());
+        tools.toggle(category);
+        assertTrue(tools.selectedTool().isEmpty());
+    }
+
+    @Test
+    void strikeSurvivesSwitchAndPutAwayWithOriginalTargetAndDeadline() {
+        select(SLIPPER);
+        assertTrue(tools.press(100, 200));
+        tools.moveTo(300, 400);
+        tools.toggle(CLEANING);
+        tools.putAway();
+        world.update(.079);
+        assertTrue(tools.pollReadyAction().isEmpty());
+        world.update(.001);
+        var action = tools.pollReadyAction().orElseThrow();
+        assertEquals(SLIPPER, action.tool().id());
+        assertEquals(100, action.x());
+        assertEquals(200, action.y());
+        assertEquals(.08, action.dueSeconds());
+        assertTrue(tools.pollReadyAction().isEmpty());
+    }
+
+    @Test
+    void differentWeaponsRetainIndependentCooldownsAndResolveByDeadline() {
+        select(SLIPPER);
+        assertTrue(tools.press(10, 20));
+        tools.putAway();
+        select(SWATTER);
+        assertTrue(tools.press(30, 40));
+        tools.putAway();
+        select(SLIPPER);
+        assertFalse(tools.press(1, 2));
+        world.update(.28);
+        assertEquals(SWATTER, tools.pollReadyAction().orElseThrow().tool().id());
+        assertEquals(SLIPPER, tools.pollReadyAction().orElseThrow().tool().id());
+        assertEquals(0, tools.remainingCooldown(SWATTER));
+        assertEquals(.07, tools.remainingCooldown(SLIPPER), 1e-12);
+        world.update(.07);
+        assertTrue(tools.press(1, 2));
+    }
+
+    @Test
+    void firingStartsCooldownEvenWhenTheWorldIsEmpty() {
+        select(CHAIN_STUN_GUN);
+        assertTrue(tools.press(1, 2));
+        tools.putAway();
+        assertEquals(CHAIN_STUN_GUN, tools.pollReadyAction().orElseThrow().tool().id());
+        assertEquals(.8, tools.remainingCooldown(CHAIN_STUN_GUN));
+        tools.toggle(COMBAT);
+        assertFalse(tools.press(1, 2));
+        world.update(.8);
+        assertTrue(tools.press(1, 2));
+    }
+
+    @Test
+    void cleaningSprayRequiresAnotherPressForEachApplication() {
+        select(CLEANING_SPRAY);
+        assertTrue(tools.press(10, 10));
+        assertFalse(tools.press(10, 10));
+        assertTrue(tools.activeContinuousTool().isEmpty());
+        assertTrue(tools.pollReadyAction().isPresent());
+        assertTrue(tools.pollReadyAction().isEmpty());
+        tools.release();
+        assertTrue(tools.press(10, 10));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ToolId.class, names = {"INSECTICIDE", "TISSUE", "SPONGE", "BRUSH",
+            "ELECTRIC_SCRUBBER", "TWEEZERS", "TONGS", "SCOOP", "HAND_VACUUM", "POWER_VACUUM"})
+    void continuousActionsStopOnReleaseOrSwitch(ToolId id) {
+        select(id);
+        assertTrue(tools.press(3, 4));
+        tools.moveTo(5, 6);
+        assertEquals(5, tools.x());
+        assertEquals(6, tools.y());
+        assertEquals(id, tools.activeContinuousTool().orElseThrow().id());
+        tools.release();
+        assertTrue(tools.activeContinuousTool().isEmpty());
+        assertTrue(tools.press(1, 2));
+        tools.toggle(id.category() == COMBAT ? CLEANING : COMBAT);
+        assertTrue(tools.activeContinuousTool().isEmpty());
+        assertTrue(tools.pollReadyAction().isEmpty());
+    }
+
+    @Test
+    void equipmentReplacementDoesNotTransferAnActivePress() {
+        select(TISSUE);
+        tools.press(3, 4);
+        equipment.unlock(SPONGE);
+        assertTrue(tools.activeContinuousTool().isEmpty());
+        assertEquals(SPONGE, tools.selectedTool().orElseThrow().id());
+        assertTrue(tools.press(5, 6));
+    }
+
+    @Test
+    void switchingDropsOnlyCollectedBodiesAtTheLatestPointerPosition() {
+        var first = kill();
+        var second = kill();
+        var third = kill();
+        select(TONGS);
+        tools.press(20, 30);
+        assertFalse(tools.collect(first.id()));
+        world.update(.25);
+        assertTrue(tools.collect(first.id()));
+        assertFalse(tools.collect(first.id()));
+        assertTrue(tools.collect(second.id()));
+        assertFalse(tools.collect(third.id()));
+        assertEquals(List.of(first, second), tools.carriedCorpses());
+        tools.moveTo(120, 240);
+        tools.toggle(COMBAT);
+        assertTrue(tools.carriedCorpses().isEmpty());
+        assertEquals(3, world.corpses().size());
+        assertSame(third, world.corpses().get(0));
+        var dropped = world.collectCorpse(first.id()).orElseThrow();
+        assertEquals(120, dropped.x());
+        assertEquals(240, dropped.y());
+        assertEquals(first.deathTimeSeconds(), dropped.deathTimeSeconds());
+        assertEquals(first.saleValue(), dropped.saleValue());
+        assertThrows(IllegalArgumentException.class, () -> world.dropCorpse(second, 0, 0));
+    }
+
+    @Test
+    void handheldStopsAtCapacityAndDesktopClearPreservesBothVacuumLoads() {
+        for (int i = 0; i < 11; i++) {
+            kill();
+        }
+        world.update(.25);
+        select(HAND_VACUUM);
+        tools.press(4, 5);
+        for (var corpse : List.copyOf(world.corpses())) {
+            tools.collect(corpse.id());
+        }
+        assertEquals(1, world.corpses().size());
+        assertFalse(tools.ejectCanister());
+        tools.putAway();
+        select(POWER_VACUUM);
+        tools.press(8, 9);
+        assertTrue(tools.collect(world.corpses().get(0).id()));
+        tools.clearDesktop();
+        assertEquals(10, tools.vacuumLoad(HAND_VACUUM).size());
+        assertEquals(1, tools.vacuumLoad(POWER_VACUUM).size());
+        tools.toggle(COLLECTION);
+        assertTrue(tools.ejectCanister());
+        assertFalse(tools.ejectCanister());
+        assertEquals(1, world.canisters().get(0).count());
+    }
+
+    @Test
+    void powerVacuumEjectsOnFullAndKeepsCollecting() {
+        for (int i = 0; i < 21; i++) {
+            kill();
+        }
+        world.update(.25);
+        select(POWER_VACUUM);
+        tools.press(20, 30);
+        for (var corpse : List.copyOf(world.corpses())) {
+            assertTrue(tools.collect(corpse.id()));
+        }
+        assertEquals(1, world.canisters().size());
+        assertEquals(100L, world.canisters().get(0).totalSaleValue());
+        assertEquals(1, tools.vacuumLoad(POWER_VACUUM).size());
+    }
+
+    @Test
+    void clearCancelsPendingImpactsAndDiscardsTemporaryCargo() {
+        var corpse = kill();
+        world.update(.25);
+        select(SLIPPER);
+        tools.press(10, 20);
+        tools.toggle(COLLECTION);
+        tools.press(10, 20);
+        assertTrue(tools.collect(corpse.id()));
+        tools.clearDesktop();
+        world.update(1);
+        assertTrue(tools.pollReadyAction().isEmpty());
+        assertTrue(tools.selectedTool().isEmpty());
+        assertTrue(tools.carriedCorpses().isEmpty());
+        assertTrue(world.corpses().isEmpty());
+    }
+
+    @Test
+    void rejectsInvalidInputWithoutMovingThePointer() {
+        tools.moveTo(12, 34);
+        assertThrows(IllegalArgumentException.class, () -> tools.press(1, Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> tools.moveTo(Double.POSITIVE_INFINITY, 1));
+        assertEquals(12, tools.x());
+        assertEquals(34, tools.y());
+    }
+}

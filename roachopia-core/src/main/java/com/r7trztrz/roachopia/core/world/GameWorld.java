@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
@@ -152,24 +153,41 @@ public final class GameWorld {
         return before - stains.size();
     }
 
+    /** Returns a previously collected corpse to the top of the ground draw order. */
+    public void dropCorpse(Corpse corpse, double x, double y) {
+        Objects.requireNonNull(corpse, "corpse");
+        if (!corpse.isCollectible(gameTimeSeconds)) {
+            throw new IllegalArgumentException("Cannot drop a corpse before its death animation ends");
+        }
+        requireDetached(Set.of(corpse.id()));
+        corpses.add(new Corpse(corpse.id(), x, y, corpse.heading(), corpse.appearance(),
+                corpse.killingTool(), corpse.splattered(), corpse.saleValue(), corpse.deathTimeSeconds()));
+    }
+
     /** Accepts a sealed load from a vacuum, including one restored from a previous session. */
     public void addCanister(DustCanister canister) {
         Objects.requireNonNull(canister, "canister");
+        if (canisters.stream().anyMatch(existing -> existing.id().equals(canister.id()))) {
+            throw new IllegalArgumentException("Duplicate canister ID");
+        }
         var ids = new HashSet<UUID>();
         for (Corpse corpse : canister.contents()) {
             ids.add(corpse.id());
         }
+        requireDetached(ids);
+        canisters.add(canister);
+    }
+
+    private void requireDetached(Set<UUID> ids) {
         if (residents.stream().anyMatch(roach -> ids.contains(roach.id()))
                 || corpses.stream().anyMatch(corpse -> ids.contains(corpse.id()))) {
-            throw new IllegalArgumentException("A canister cannot contain a resident or a ground corpse");
+            throw new IllegalArgumentException("The world already owns this individual");
         }
         for (DustCanister existing : canisters) {
-            if (existing.id().equals(canister.id())
-                    || existing.contents().stream().anyMatch(corpse -> ids.contains(corpse.id()))) {
-                throw new IllegalArgumentException("Duplicate canister or sealed corpse");
+            if (existing.contents().stream().anyMatch(corpse -> ids.contains(corpse.id()))) {
+                throw new IllegalArgumentException("Corpse already sealed in a canister");
             }
         }
-        canisters.add(canister);
     }
 
     /** Removes the entire sealed load in a single transfer. */

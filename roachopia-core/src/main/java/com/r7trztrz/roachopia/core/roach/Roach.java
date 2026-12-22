@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
 import com.r7trztrz.roachopia.core.behavior.DirectionSelector;
 import com.r7trztrz.roachopia.core.behavior.MouseProximity;
 import com.r7trztrz.roachopia.core.behavior.RoachBehavior;
+import com.r7trztrz.roachopia.core.entity.WorldEntity;
 
 import java.util.Objects;
 import java.util.SplittableRandom;
@@ -16,7 +17,7 @@ import java.util.random.RandomGenerator;
  *
  * @author Simon Tian
  */
-public final class Roach {
+public final class Roach implements WorldEntity {
     private static final int MAX_CONTACTS_PER_UPDATE = 64;
     private static final int MAX_DECISIONS_PER_UPDATE = 1024;
 
@@ -95,6 +96,7 @@ public final class Roach {
         directionY = this.heading == 0 || this.heading == 180 ? 0 : Math.sin(radians);
     }
 
+    @Override
     public UUID id() {
         return id;
     }
@@ -107,10 +109,12 @@ public final class Roach {
         return appearance;
     }
 
+    @Override
     public double x() {
         return x;
     }
 
+    @Override
     public double y() {
         return y;
     }

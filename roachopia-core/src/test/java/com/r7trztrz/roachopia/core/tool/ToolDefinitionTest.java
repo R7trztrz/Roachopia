@@ -24,23 +24,7 @@ class ToolDefinitionTest {
             "HAND_VACUUM,4,30000", "POWER_VACUUM,5,100000"
     })
     void acceptsTheIntendedActionForEveryTool(ToolId id, int level, long price) {
-        ToolSpec spec = switch (id) {
-            case SLIPPER -> new ToolSpec.StrikeSpec(32, .35, .08, 1);
-            case SWATTER -> new ToolSpec.StrikeSpec(48, .28, .06, 1);
-            case ELECTRIC_SWATTER -> new ToolSpec.StrikeSpec(64, .22, .04, .5);
-            case INSECTICIDE -> new ToolSpec.SprayAttackSpec(80);
-            case CHAIN_STUN_GUN -> new ToolSpec.ChainLightningSpec(.8, 180, 25, .025);
-            case TISSUE -> new ToolSpec.WipeSpec(24, 1, 24);
-            case SPONGE -> new ToolSpec.WipeSpec(36, 2, 24);
-            case BRUSH -> new ToolSpec.WipeSpec(48, 3, 24);
-            case CLEANING_SPRAY -> new ToolSpec.SprayCleanSpec(64, 4);
-            case ELECTRIC_SCRUBBER -> new ToolSpec.ScrubSpec(96, 5, .32);
-            case TWEEZERS -> new ToolSpec.GrabSpec(16, 1);
-            case TONGS -> new ToolSpec.GrabSpec(24, 2);
-            case SCOOP -> new ToolSpec.ScoopSpec(40, 5);
-            case HAND_VACUUM -> new ToolSpec.VacuumSpec(64, 10, .125, false);
-            case POWER_VACUUM -> new ToolSpec.VacuumSpec(96, 20, .07, true);
-        };
+        ToolSpec spec = ToolFixtures.specFor(id);
         ToolDefinition definition = new ToolDefinition(id, level, price, spec);
         assertSame(spec, definition.spec());
         assertEquals(id.category(), definition.category());

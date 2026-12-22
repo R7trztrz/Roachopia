@@ -38,6 +38,7 @@ public final class ToolController {
     private ToolCategory selected;
     private ToolDefinition continuous;
     private boolean pressed;
+    private long pressedRevision;
     private double x;
     private double y;
 
@@ -70,6 +71,8 @@ public final class ToolController {
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
             throw new IllegalArgumentException("Pointer coordinates must be finite");
         }
+        // Drop temporary cargo at its last position before accepting new input.
+        cancelReplacedPress();
         this.x = x;
         this.y = y;
     }
@@ -84,7 +87,13 @@ public final class ToolController {
 
     public double remainingCooldown(ToolId id) {
         Objects.requireNonNull(id, "id");
-        return Math.max(0, readyAt.getOrDefault(id, 0.0) - world.gameTimeSeconds());
+        double deadline = readyAt.getOrDefault(id, 0.0);
+        return reached(deadline) ? 0 : deadline - world.gameTimeSeconds();
+    }
+
+    private boolean reached(double deadline) {
+        // Frame accumulation and deadline addition can round one representable value apart.
+        return deadline <= Math.nextUp(world.gameTimeSeconds());
     }
 
     /** Accepts one press per release. Even a missed shot consumes its full cooldown. */
@@ -98,6 +107,7 @@ public final class ToolController {
             return false;
         }
         pressed = true;
+        pressedRevision = equipment.revision(selected);
         double now = world.gameTimeSeconds();
         if (tool.spec() instanceof ToolSpec.StrikeSpec strike) {
             readyAt.put(tool.id(), now + strike.cooldownSeconds());
@@ -115,16 +125,20 @@ public final class ToolController {
 
     /** Continuous handlers use the current pointer only while the original tool remains held. */
     public Optional<ToolDefinition> activeContinuousTool() {
-        if (continuous != null && continuous != equipment.equipped(selected)) {
+        cancelReplacedPress();
+        return Optional.ofNullable(continuous);
+    }
+
+    private void cancelReplacedPress() {
+        if (pressed && pressedRevision != equipment.revision(selected)) {
             release();
         }
-        return Optional.ofNullable(continuous);
     }
 
     /** Poll until empty each frame, including frames with no selected tool. */
     public Optional<Action> pollReadyAction() {
         Action first = pending.peek();
-        if (first == null || first.dueSeconds() > world.gameTimeSeconds()) {
+        if (first == null || !reached(first.dueSeconds())) {
             return Optional.empty();
         }
         return Optional.of(pending.remove());
@@ -164,6 +178,7 @@ public final class ToolController {
     }
 
     public List<Corpse> carriedCorpses() {
+        cancelReplacedPress();
         return List.copyOf(carried);
     }
 

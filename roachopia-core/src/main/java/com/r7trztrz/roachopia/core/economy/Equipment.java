@@ -22,6 +22,7 @@ public final class Equipment {
     private final ToolCatalog catalog;
     private final EnumSet<ToolId> owned = EnumSet.noneOf(ToolId.class);
     private final EnumMap<ToolCategory, ToolId> equipped = new EnumMap<>(ToolCategory.class);
+    private final EnumMap<ToolCategory, Long> revisions = new EnumMap<>(ToolCategory.class);
 
     public Equipment(ToolCatalog catalog) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
@@ -69,8 +70,7 @@ public final class Equipment {
             return false;
         }
         owned.add(id);
-        equipped.put(id.category(), id);
-        return true;
+        return equip(id);
     }
 
     /** Returns false for unowned tools. Equipping an already active tool is idempotent. */
@@ -78,7 +78,14 @@ public final class Equipment {
         if (!owns(id)) {
             return false;
         }
-        equipped.put(id.category(), id);
+        if (equipped.put(id.category(), id) != id) {
+            revisions.merge(id.category(), 1L, Long::sum);
+        }
         return true;
+    }
+
+    /** Detects slot changes even if the original tool was re-equipped between frames. */
+    public long revision(ToolCategory category) {
+        return revisions.getOrDefault(Objects.requireNonNull(category, "category"), 0L);
     }
 }

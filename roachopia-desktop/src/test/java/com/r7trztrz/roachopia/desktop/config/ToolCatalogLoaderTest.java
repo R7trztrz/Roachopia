@@ -63,6 +63,12 @@ class ToolCatalogLoaderTest {
             for (var tool : catalog.toolsIn(category)) {
                 assertFalse(ToolMessages.name(tool.id()).isBlank());
                 assertFalse(ToolMessages.description(tool).isBlank());
+                String tip = ToolMessages.tooltip(tool, "F6", "Alt+Q");
+                assertTrue(tip.contains(ToolMessages.name(tool.id())));
+                assertTrue(tip.contains("Lv." + tool.level()));
+                assertTrue(tip.contains("F6"));
+                assertEquals(2, tip.lines().count());
+                assertEquals(tool.id() == ToolId.POWER_VACUUM, tip.contains("Alt+Q"));
             }
         }
         assertEquals("链式电击枪", ToolMessages.name(ToolId.CHAIN_STUN_GUN));

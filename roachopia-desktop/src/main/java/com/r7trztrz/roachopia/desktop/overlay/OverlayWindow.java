@@ -5,6 +5,7 @@ import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
 import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
@@ -106,7 +107,10 @@ public final class OverlayWindow {
 
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
-        root.getChildren().addAll(canvas, createCloseButton());
+        var toolbar = new FloatingToolbar(new ToolAssets(), equipment, settings.current());
+        StackPane.setAlignment(toolbar, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(toolbar, new Insets(0, 0, 24, 0));
+        root.getChildren().addAll(canvas, toolbar, createCloseButton());
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);

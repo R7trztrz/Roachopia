@@ -78,7 +78,16 @@ class OverlayWindowTest {
                 assertEquals(bounds.getHeight(), overlay.getHeight(), 1);
 
                 var root = overlay.getScene().getRoot();
-                assertEquals(2, root.getChildrenUnmodifiable().size());
+                assertEquals(3, root.getChildrenUnmodifiable().size());
+                var toolbar = assertInstanceOf(javafx.scene.layout.HBox.class, root.lookup("#floating-toolbar"));
+                assertEquals(80, toolbar.getHeight(), 1);
+                assertEquals(bounds.getWidth() / 2, toolbar.getLayoutX() + toolbar.getWidth() / 2, 1);
+                assertEquals(24, bounds.getHeight() - toolbar.getLayoutY() - toolbar.getHeight(), 1);
+                assertEquals(3, toolbar.lookupAll(".tool-slot").size());
+                assertEquals(6, toolbar.lookupAll(".button").size());
+                checkSlot(toolbar, "combat", "拖鞋", "1", "拍击");
+                checkSlot(toolbar, "cleaning", "纸巾", "2", "擦拭");
+                checkSlot(toolbar, "collection", "镊子", "3", "夹起");
                 Button close = assertInstanceOf(Button.class, root.lookup("#overlay-close"));
                 assertEquals(32, close.getWidth(), 0.01);
                 assertEquals(32, close.getHeight(), 0.01);
@@ -158,7 +167,8 @@ class OverlayWindowTest {
     void restoresCustomCancelShortcutAlongsideDeveloperControls(@TempDir Path gameRoot) throws Exception {
         boolean developer = Boolean.getBoolean("roachopia.dev");
         var store = new SettingsStore(gameRoot, developer);
-        store.save(store.current().withBinding(InputAction.CANCEL_TOOL, "CTRL+Q"));
+        store.save(store.current().withBinding(InputAction.CANCEL_TOOL, "CTRL+Q")
+                .withBinding(InputAction.SELECT_COMBAT, "F6"));
         var restored = new SettingsStore(gameRoot, developer);
         FutureTask<Void> scenario = new FutureTask<>(() -> {
             Stage controller = new Stage();
@@ -168,6 +178,9 @@ class OverlayWindowTest {
                 Stage overlay = Window.getWindows().stream().filter(Stage.class::isInstance)
                         .map(Stage.class::cast).filter(stage -> stage.getStyle() == StageStyle.TRANSPARENT)
                         .findFirst().orElseThrow();
+                var combat = assertInstanceOf(Button.class, overlay.getScene().lookup("#toolbar-combat"));
+                assertEquals("F6", assertInstanceOf(Label.class, combat.lookup(".shortcut-key")).getText());
+                assertTrue(combat.getTooltip().getText().contains("F6"));
                 var shortcuts = overlay.getScene().getAccelerators();
                 assertTrue(shortcuts.containsKey(new KeyCodeCombination(KeyCode.Q, KeyCodeCombination.CONTROL_DOWN)));
                 assertFalse(shortcuts.containsKey(new KeyCodeCombination(KeyCode.ESCAPE)));
@@ -182,6 +195,24 @@ class OverlayWindowTest {
         });
         Platform.runLater(scenario);
         scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    private void checkSlot(javafx.scene.Parent toolbar, String slot, String name, String key, String action) {
+        var button = assertInstanceOf(Button.class, toolbar.lookup("#toolbar-" + slot));
+        assertEquals(60, button.getWidth(), 1);
+        assertEquals(60, button.getHeight(), 1);
+        var badge = assertInstanceOf(Label.class, button.lookup(".shortcut-key"));
+        assertEquals(key, badge.getText());
+        assertTrue(badge.getWidth() < button.getWidth() / 2);
+        assertTrue(badge.getLayoutX() > 24);
+        var icon = assertInstanceOf(javafx.scene.image.ImageView.class, button.lookup(".image-view"));
+        assertNotNull(icon.getImage());
+        assertEquals(48, icon.getFitWidth());
+        var tip = button.getTooltip();
+        assertEquals(Duration.millis(500), tip.getShowDelay());
+        assertTrue(tip.getText().contains(name));
+        assertTrue(tip.getText().contains("Lv.1"));
+        assertTrue(tip.getText().contains(action));
     }
 
     private void checkPerformancePanel(Stage controller, Stage overlay, Canvas canvas) {
@@ -223,7 +254,7 @@ class OverlayWindowTest {
         assertEquals("— / 60", fps.getText());
         pressF3(overlay);
         assertNull(root.lookup("#performance-panel"));
-        assertEquals(2, root.getChildrenUnmodifiable().size());
+        assertEquals(3, root.getChildrenUnmodifiable().size());
     }
 
     private void pressF3(Stage window) {

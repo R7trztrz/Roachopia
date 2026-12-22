@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "id": "TWEEZERS",
+      "level": 1,
+      "price": 0,
+      "action": "GRAB",
+      "parameters": {
+        "radius": 16,
+        "capacity": 1
+      }
+    },
+    {
+      "id": "TONGS",
+      "level": 2,
+      "price": 600,
+      "action": "GRAB",
+      "parameters": {
+        "radius": 24,
+        "capacity": 2
+      }
+    },
+    {
+      "id": "SCOOP",
+      "level": 3,
+      "price": 5500,
+      "action": "SCOOP",
+      "parameters": {
+        "radius": 40,
+        "capacity": 5
+      }
+    },
+    {
+      "id": "HAND_VACUUM",
+      "level": 4,
+      "price": 30000,
+      "action": "VACUUM",
+      "parameters": {
+        "radius": 64,
+        "capacity": 10,
+        "intakeIntervalSeconds": 0.125,
+        "autoEject": false
+      }
+    },
+    {
+      "id": "POWER_VACUUM",
+      "level": 5,
+      "price": 100000,
+      "action": "VACUUM",
+      "parameters": {
+        "radius": 96,
+        "capacity": 20,
+        "intakeIntervalSeconds": 0.07,
+        "autoEject": true
+      }
+    }
+  ]
+}

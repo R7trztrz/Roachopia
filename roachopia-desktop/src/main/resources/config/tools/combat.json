@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "id": "SLIPPER",
+      "level": 1,
+      "price": 0,
+      "action": "STRIKE",
+      "parameters": {
+        "radius": 32,
+        "cooldownSeconds": 0.35,
+        "impactDelaySeconds": 0.08,
+        "splatterProbability": 1
+      }
+    },
+    {
+      "id": "SWATTER",
+      "level": 2,
+      "price": 500,
+      "action": "STRIKE",
+      "parameters": {
+        "radius": 48,
+        "cooldownSeconds": 0.28,
+        "impactDelaySeconds": 0.06,
+        "splatterProbability": 1
+      }
+    },
+    {
+      "id": "ELECTRIC_SWATTER",
+      "level": 3,
+      "price": 4500,
+      "action": "STRIKE",
+      "parameters": {
+        "radius": 64,
+        "cooldownSeconds": 0.22,
+        "impactDelaySeconds": 0.04,
+        "splatterProbability": 0.5
+      }
+    },
+    {
+      "id": "INSECTICIDE",
+      "level": 4,
+      "price": 25000,
+      "action": "SPRAY_ATTACK",
+      "parameters": {
+        "radius": 80
+      }
+    },
+    {
+      "id": "CHAIN_STUN_GUN",
+      "level": 5,
+      "price": 80000,
+      "action": "CHAIN_LIGHTNING",
+      "parameters": {
+        "cooldownSeconds": 0.8,
+        "chainRadius": 180,
+        "maxBounces": 25,
+        "bounceIntervalSeconds": 0.025
+      }
+    }
+  ]
+}

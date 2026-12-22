@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Electric swatter</title>
+  <g transform="rotate(34 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <path d="M64 58V104"/>
+      <rect x="55" y="82" width="18" height="43" rx="8" fill="#fff7e6"/>
+      <path d="M60 106H68M60 114H68"/>
+      <rect x="26" y="4" width="76" height="64" rx="32" fill="#fff7e6"/>
+      <rect x="34" y="12" width="60" height="48" rx="24" fill="#fff7e6"/>
+      <path d="M51 16V56M64 14V58M77 16V56M41 25H87M41 36H87M41 47H87"/>
+      <path d="M71 10L45 40H61L55 62L83 30H67Z" fill="#fff7e6"/>
+      <circle cx="64" cy="93" r="4" fill="#fff7e6"/>
+    </g>
+    <g id="electric-swatter" stroke="#231f20" stroke-width="4.4">
+      <path d="M64 58V104" stroke-width="6"/>
+      <rect id="grip" x="55" y="82" width="18" height="43" rx="8" fill="#ffbc55"/>
+      <path d="M60 106H68M60 114H68" stroke-width="2.8"/>
+      <rect id="frame" x="26" y="4" width="76" height="64" rx="32" fill="#ffbc55"/>
+      <rect x="34" y="12" width="60" height="48" rx="24" fill="#fff9e6" stroke-width="3"/>
+      <path d="M51 16V56M64 14V58M77 16V56M41 25H87M41 36H87M41 47H87" stroke="#a88167" stroke-width="2.3"/>
+      <path id="bolt" d="M71 10L45 40H61L55 62L83 30H67Z" fill="#ffce51" stroke-width="3.5"/>
+      <circle cx="64" cy="93" r="4" fill="#e86d48" stroke-width="2.5"/>
+    </g>
+  </g>
+</svg>

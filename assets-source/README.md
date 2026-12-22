@@ -1,4 +1,4 @@
-# Roach artwork
+# Roach and tool artwork
 
 The common set uses the V2 artwork and V5.1 animation geometry. Keep the full
 512 × 512 viewBox on every SVG. Do not trim transparent margins.
@@ -54,3 +54,23 @@ For example, use `roaches/red-wings/wings/cover-far.svg` and
 copies of unchanged parts are needed. Variants use the common pivots and
 stroke settings. Only paths declared by the common rig are exported.
 Selection and fallback to common parts belong to the future runtime loader.
+
+## Tools and toolbar icons
+
+The same generator command exports the square SVGs in `tools/` as transparent
+256 x 256 PNGs. Keep the original viewBox, including negative origins and
+padding. Tool outlines are already part of the source artwork.
+
+The manifest is `roachopia-desktop/src/main/resources/assets/tools/visuals.json`.
+Paths are relative to the tools directory. Each image has a matching SVG with
+the same relative path and stem. Dimensions and pointer offsets use logical
+pixels. Hotspots and rotation pivots use fractions of the complete image
+from the top left. Place the hotspot at the pointer plus pointerOffset.
+Positive rotation is clockwise in degrees. iconScale multiplies the toolbar
+icon size independently of the canvas size. Collision and balance parameters
+belong to the separate gameplay configuration.
+
+To occlude carried items, mark the foreground geometry in the source SVG
+with `data-foreground="true"` and register a sibling `-front.png` in the
+foreground map. Draw the full texture, carried items, then the foreground
+with the same placement as the full texture. Icons use the full image only.

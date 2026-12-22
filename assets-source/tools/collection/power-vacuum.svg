@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-6 -6 140 140">
+  <title>Canister vacuum</title>
+  <g transform="rotate(-24 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <path d="M89 35L96 15H109L113 53"/>
+      <path d="M89 35L96 15H109L113 53"/>
+      <rect x="16" y="55" width="47" height="16" rx="6" fill="#fff7e6"/>
+      <path d="M7 44L27 56V71L7 83Z" fill="#fff7e6"/>
+      <rect x="42" y="36" width="77" height="52" rx="15" fill="#fff7e6"/>
+      <path d="M97 55H108M97 65H108M97 75H108"/>
+      <path d="M55 90H83V103H55Z" fill="#fff7e6"/>
+      <rect x="50" y="31" width="37" height="65" rx="8" fill="#fff7e6"/>
+      <path d="M59 54V71"/>
+      <path d="M76 56H84M76 65H84M76 74H84"/>
+      <rect x="46" y="26" width="45" height="17" rx="6" fill="#fff7e6"/>
+      <rect x="46" y="85" width="45" height="16" rx="6" fill="#fff7e6"/>
+    </g>
+    <g id="power-vacuum" stroke="#231f20" stroke-width="4.4">
+      <path d="M89 35L96 15H109L113 53" stroke-width="10"/>
+      <path d="M89 35L96 15H109L113 53" stroke="#fac466" stroke-width="4"/>
+      <rect x="16" y="55" width="47" height="16" rx="6" fill="#a5bbc8"/>
+      <path d="M7 44L27 56V71L7 83Z" fill="#596476"/>
+      <rect x="42" y="36" width="77" height="52" rx="15" fill="#fbac57"/>
+      <path d="M97 55H108M97 65H108M97 75H108" stroke-width="4"/>
+      <path d="M55 90H83V103H55Z" fill="#506271"/>
+      <rect id="canister" x="50" y="31" width="37" height="65" rx="8" fill="#b0dfdf"/>
+      <path d="M59 54V71" stroke="#fff8dc" stroke-width="5"/>
+      <path d="M76 56H84M76 65H84M76 74H84" stroke="#598d9c" stroke-width="3"/>
+      <rect x="46" y="26" width="45" height="17" rx="6" fill="#69be9c"/>
+      <rect x="46" y="85" width="45" height="16" rx="6" fill="#59b28d"/>
+    </g>
+  </g>
+</svg>

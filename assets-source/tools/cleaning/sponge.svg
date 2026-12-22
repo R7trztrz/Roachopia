@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Scrubbing sponge</title>
+  <g transform="rotate(-24 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <rect x="12" y="40" width="104" height="57" rx="14" fill="#fff7e6"/>
+      <rect x="12" y="26" width="104" height="54" rx="14" fill="#fff7e6"/>
+      <path d="M15 64H113"/>
+      <path d="M27 41H49"/>
+      <path d="M34 56h1M78 52h1M98 39h1M61 37h1"/>
+    </g>
+    <g id="sponge" stroke="#231f20" stroke-width="4.4">
+      <rect x="12" y="40" width="104" height="57" rx="14" fill="#459a7a"/>
+      <rect x="12" y="26" width="104" height="54" rx="14" fill="#ffcf65"/>
+      <path d="M15 64H113" stroke="#e5a44d" stroke-width="5"/>
+      <path d="M27 41H49" stroke="#ffedac" stroke-width="6"/>
+      <path d="M34 56h1M78 52h1M98 39h1M61 37h1" stroke="#d69240" stroke-width="7"/>
+    </g>
+  </g>
+</svg>

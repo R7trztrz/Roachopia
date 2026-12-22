@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Cleaning spray</title>
+  <g transform="rotate(-12 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <path d="M52 27Q50 42 35 49"/>
+      <path d="M35 10H76L94 23Q96 30 83 31H76V44H54V28H35Z" fill="#fff7e6"/>
+      <rect x="24" y="8" width="15" height="21" rx="4" fill="#fff7e6"/>
+      <path d="M52 41H78Q74 54 90 66Q103 77 101 104Q100 117 89 117H40Q26 117 29 100Q30 89 45 73Q57 61 52 41Z" fill="#fff7e6"/>
+      <path d="M67 60Q70 70 81 72Q70 74 67 87Q64 75 53 72Q64 70 67 60Z" fill="#fff7e6"/>
+    </g>
+    <g id="cleaning-spray" stroke="#231f20" stroke-width="4.4">
+      <path id="trigger" d="M52 27Q50 42 35 49" stroke-width="7"/>
+      <path d="M35 10H76L94 23Q96 30 83 31H76V44H54V28H35Z" fill="#5ca9cb"/>
+      <rect x="24" y="8" width="15" height="21" rx="4" fill="#ffc463"/>
+      <path id="bottle" d="M52 41H78Q74 54 90 66Q103 77 101 104Q100 117 89 117H40Q26 117 29 100Q30 89 45 73Q57 61 52 41Z" fill="#a4e2df"/>
+      <path d="M42 84Q55 70 76 80L95 85V104Q95 111 87 111H42Q30 111 42 84" fill="#67b5d5" stroke="none"/>
+      <path d="M67 60Q70 70 81 72Q70 74 67 87Q64 75 53 72Q64 70 67 60Z" fill="#fff8cf" stroke-width="3"/>
+      <circle cx="52" cy="97" r="5" fill="#def8ed" stroke="none"/>
+    </g>
+  </g>
+</svg>

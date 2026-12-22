@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Cleaning brush</title>
+  <g transform="rotate(-27 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <rect x="12" y="62" width="104" height="34" rx="7" fill="#fff7e6"/>
+      <path d="M26 94V77M44 94V82M64 94V77M84 94V82M102 94V77"/>
+      <path d="M27 54V39Q27 23 43 23H85Q101 23 101 39V54H86V42Q86 38 81 38H47Q42 38 42 42V54Z" fill="#fff7e6"/>
+      <rect x="10" y="49" width="108" height="22" rx="8" fill="#fff7e6"/>
+      <path d="M23 58H43"/>
+    </g>
+    <g id="brush" stroke="#231f20" stroke-width="4.4">
+      <rect id="bristles" x="12" y="62" width="104" height="34" rx="7" fill="#b5dbda"/>
+      <path d="M26 94V77M44 94V82M64 94V77M84 94V82M102 94V77" stroke-width="3.5"/>
+      <path id="grip" d="M27 54V39Q27 23 43 23H85Q101 23 101 39V54H86V42Q86 38 81 38H47Q42 38 42 42V54Z" fill="#ef8750"/>
+      <rect x="10" y="49" width="108" height="22" rx="8" fill="#ffb470"/>
+      <path d="M23 58H43" stroke="#ffe0a2" stroke-width="4"/>
+    </g>
+  </g>
+</svg>

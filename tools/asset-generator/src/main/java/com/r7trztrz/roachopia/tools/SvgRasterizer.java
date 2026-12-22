@@ -32,11 +32,30 @@ final class SvgRasterizer extends ImageTranscoder {
     }
 
     byte[] render(Path source, boolean outline) throws Exception {
+        return render(source, outline, false, false);
+    }
+
+    byte[] renderTool(Path source, boolean foreground) throws Exception {
+        return render(source, false, true, foreground);
+    }
+
+    private byte[] render(Path source, boolean outline, boolean tool, boolean foreground) throws Exception {
         var factory = DocumentBuilderFactory.newNSInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         var document = factory.newDocumentBuilder().parse(source.toFile());
-        if (!"0 0 512 512".equals(document.getDocumentElement().getAttribute("viewBox"))) {
+        if (!tool && !"0 0 512 512".equals(document.getDocumentElement().getAttribute("viewBox"))) {
             throw new IOException("Expected a 512 x 512 viewBox in " + source);
+        }
+        if (tool) {
+            Element root = document.getDocumentElement();
+            String[] box = root.getAttribute("viewBox").trim().split("\\s+");
+            if (box.length != 4 || !(Double.parseDouble(box[2]) > 0)
+                    || Double.parseDouble(box[2]) != Double.parseDouble(box[3])) {
+                throw new IOException("Expected a square viewBox in " + source);
+            }
+            if (foreground && !isolateForeground(root)) {
+                throw new IOException("Missing foreground in " + source);
+            }
         }
         if (outline) {
             // Match the preview's rim pass. Preserve open strokes and solid interiors.
@@ -54,6 +73,26 @@ final class SvgRasterizer extends ImageTranscoder {
         var bytes = new ByteArrayOutputStream();
         transcode(new TranscoderInput(document), new TranscoderOutput(bytes));
         return bytes.toByteArray();
+    }
+
+    // Keep ancestors for inherited paint and transforms, and defs for referenced geometry.
+    private static boolean isolateForeground(Element parent) {
+        if ("true".equals(parent.getAttribute("data-foreground"))) {
+            return true;
+        }
+        boolean found = false;
+        for (var node = parent.getLastChild(); node != null; ) {
+            var previous = node.getPreviousSibling();
+            if (node instanceof Element child && !"defs".equals(child.getLocalName())) {
+                if (isolateForeground(child)) {
+                    found = true;
+                } else {
+                    parent.removeChild(child);
+                }
+            }
+            node = previous;
+        }
+        return found;
     }
 
     @Override

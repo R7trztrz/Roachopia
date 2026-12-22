@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-6 -6 140 140">
+  <title>Dust scoop</title>
+  <g transform="rotate(36 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <rect x="57" y="12" width="14" height="66" rx="6" fill="#fff7e6"/>
+      <rect x="53" y="1" width="22" height="42" rx="9" fill="#fff7e6"/>
+      <circle cx="64" cy="13" r="4" fill="#fff7e6"/>
+      <path d="M27 62Q28 55 39 55H89Q100 55 101 62L113 102Q114 108 107 108H21Q14 108 15 102Z" fill="#fff7e6"/>
+      <path d="M20 103L39 73H89L108 103" fill="#fff7e6"/>
+      <path d="M42 84L38 93M86 84L90 93"/>
+      <path d="M15 106H113"/>
+    </g>
+    <g id="scoop" stroke="#231f20" stroke-width="4.4">
+      <rect x="57" y="12" width="14" height="66" rx="6" fill="#abcad7"/>
+      <rect x="53" y="1" width="22" height="42" rx="9" fill="#ffa967"/>
+      <circle cx="64" cy="13" r="4" fill="#fff7df" stroke-width="3"/>
+      <path id="tray" d="M27 62Q28 55 39 55H89Q100 55 101 62L113 102Q114 108 107 108H21Q14 108 15 102Z" fill="#6aafc5"/>
+      <path d="M20 103L39 73H89L108 103" fill="#a4deea" stroke-width="3.5"/>
+      <path d="M42 84L38 93M86 84L90 93" stroke="#eff7ec" stroke-width="4"/>
+      <path d="M15 106H113" stroke-width="7" data-foreground="true"/>
+    </g>
+  </g>
+</svg>

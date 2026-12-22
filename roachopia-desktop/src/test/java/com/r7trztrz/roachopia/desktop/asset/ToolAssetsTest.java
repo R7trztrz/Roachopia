@@ -1,0 +1,67 @@
+package com.r7trztrz.roachopia.desktop.asset;
+
+import com.r7trztrz.roachopia.core.tool.ToolId;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Checks the actual packaged textures and rejects unusable manifests without a stage.
+ *
+ * @author Simon Tian
+ */
+class ToolAssetsTest {
+    private static final String MANIFEST = "/assets/tools/visuals.json";
+
+    @Test
+    void loadsTheWholeSetAndSharesEachImage() throws IOException {
+        var assets = new ToolAssets();
+        var images = new HashSet<>();
+        var layered = Set.of(ToolId.TWEEZERS, ToolId.TONGS, ToolId.SCOOP);
+        for (ToolId id : ToolId.values()) {
+            assertTrue(images.add(assets.image(id)));
+            assertSame(assets.image(id), assets.image(id));
+            assertEquals(layered.contains(id), assets.foreground(id).isPresent());
+        }
+        for (var icon : ToolVisuals.Icon.values()) {
+            assertNotNull(assets.icon(icon));
+            assertTrue(images.add(assets.icon(icon)));
+        }
+        assertEquals(new ToolVisuals.Point(.14, .87), assets.visual(ToolId.TWEEZERS).hotspot());
+        assertEquals(new ToolVisuals.Point(105, 42), assets.visual(ToolId.CHAIN_STUN_GUN).pointerOffset());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"combat/slipper.png", "collection/scoop-front.png", "ui/grip.png"})
+    void identifiesMissingTextures(String file) {
+        var error = assertThrows(IOException.class, () -> new ToolAssets(path ->
+                path.endsWith(file) ? null : getClass().getResourceAsStream(path)));
+        assertTrue(error.getMessage().contains(file));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.87|1.2", "combat/slipper.png|../slipper.png",
+            "collection/tongs-front.png|collection/scoop-front.png", "ui/fold.png|../fold.png",
+            "\"width\": 112|\"width\": 0", "\"schemaVersion\": 1|\"schemaVersion\": 2"})
+    void rejectsInvalidVisuals(String mutation) throws IOException {
+        try (var input = getClass().getResourceAsStream(MANIFEST)) {
+            assertNotNull(input);
+            String json = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            int split = mutation.indexOf('|');
+            String invalid = json.replace(mutation.substring(0, split), mutation.substring(split + 1));
+            assertNotEquals(json, invalid);
+            var error = assertThrows(IOException.class, () -> new ToolAssets(path -> path.equals(MANIFEST)
+                    ? new ByteArrayInputStream(invalid.getBytes(StandardCharsets.UTF_8))
+                    : getClass().getResourceAsStream(path)));
+            assertTrue(error.getMessage().contains(MANIFEST));
+        }
+    }
+}

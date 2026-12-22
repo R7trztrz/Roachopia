@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Bug spray</title>
+  <g transform="rotate(-19 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <rect x="50" y="5" width="28" height="20" rx="5" fill="#fff7e6"/>
+      <path d="M49 14H56"/>
+      <path d="M36 38Q38 20 64 20Q90 20 92 38" fill="#fff7e6"/>
+      <rect x="34" y="33" width="60" height="86" rx="9" fill="#fff7e6"/>
+      <path d="M35 52H93V98H35Z" fill="#fff7e6"/>
+      <path d="M44 42H58M43 108H85"/>
+      <ellipse cx="64" cy="75" rx="8" ry="11" fill="#fff7e6"/>
+      <path d="M55 71L49 67M56 79L49 83M73 71L79 67M73 79L79 83M61 64L58 60M67 64L70 60"/>
+      <path d="M46 91L82 59"/>
+    </g>
+    <g id="insecticide" stroke="#231f20" stroke-width="4.4">
+      <rect id="button" x="50" y="5" width="28" height="20" rx="5" fill="#de6254"/>
+      <path d="M49 14H56" stroke-width="5"/>
+      <path d="M36 38Q38 20 64 20Q90 20 92 38" fill="#d4dcdf"/>
+      <rect id="can" x="34" y="33" width="60" height="86" rx="9" fill="#ed8068"/>
+      <path d="M35 52H93V98H35Z" fill="#fff1cf" stroke-width="3"/>
+      <path d="M44 42H58M43 108H85" stroke="#ffbb94" stroke-width="4"/>
+      <ellipse cx="64" cy="75" rx="8" ry="11" fill="#59463e" stroke-width="3"/>
+      <path d="M55 71L49 67M56 79L49 83M73 71L79 67M73 79L79 83M61 64L58 60M67 64L70 60" stroke-width="3"/>
+      <path d="M46 91L82 59" stroke="#dd4e42" stroke-width="6"/>
+    </g>
+  </g>
+</svg>

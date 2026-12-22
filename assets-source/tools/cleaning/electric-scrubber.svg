@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-6 -6 140 140">
+  <title>Power scrubber</title>
+  <g transform="rotate(35 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="rim" stroke="#fff7e6" stroke-width="8">
+      <rect x="53" y="1" width="22" height="66" rx="11" fill="#fff7e6"/>
+      <path d="M47 51Q64 36 81 51L97 89H31Z" fill="#fff7e6"/>
+      <circle cx="64" cy="63" r="7" fill="#fff7e6"/>
+      <rect x="28" y="86" width="72" height="28" rx="10" fill="#fff7e6"/>
+      <path d="M41 113V103M56 113V103M72 113V103M87 113V103"/>
+      <rect x="21" y="80" width="86" height="18" rx="9" fill="#fff7e6"/>
+      <path d="M61 14V32"/>
+    </g>
+    <g id="scrubber" stroke="#231f20" stroke-width="4.4">
+      <rect id="grip" x="53" y="1" width="22" height="66" rx="11" fill="#568f8e"/>
+      <path d="M47 51Q64 36 81 51L97 89H31Z" fill="#a2e0c2"/>
+      <circle cx="64" cy="63" r="7" fill="#ffbd50" stroke-width="3"/>
+      <rect id="brush" x="28" y="86" width="72" height="28" rx="10" fill="#fff7dc"/>
+      <path d="M41 113V103M56 113V103M72 113V103M87 113V103" stroke-width="3"/>
+      <rect x="21" y="80" width="86" height="18" rx="9" fill="#4ca899"/>
+      <path d="M61 14V32" stroke="#bde3d8" stroke-width="4"/>
+    </g>
+  </g>
+</svg>

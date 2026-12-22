@@ -1,6 +1,8 @@
 package com.r7trztrz.roachopia.desktop;
 
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
+import com.r7trztrz.roachopia.desktop.settings.InputAction;
+import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
@@ -23,7 +25,9 @@ import javafx.util.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -38,12 +42,13 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(JavaFxExtension.class)
 class OverlayWindowTest {
     @Test
-    void overlayTracksThePrimaryDisplayAndClosesWithTheController() throws Exception {
+    void overlayTracksThePrimaryDisplayAndClosesWithTheController(@TempDir Path gameRoot) throws Exception {
+        var settings = new SettingsStore(gameRoot, Boolean.getBoolean("roachopia.dev"));
         // Run the entire scenario on the FX thread and propagate failures to JUnit.
         FutureTask<Void> scenario = new FutureTask<>(() -> {
             Stage controller = new Stage();
             try {
-                new RoachopiaApplication().start(controller);
+                new RoachopiaApplication().start(controller, settings);
                 Button show = button(controller, "显示覆盖层");
                 Button hide = button(controller, "隐藏覆盖层");
                 int limit = GameWorldConfig.DEFAULT.maxRoaches();
@@ -118,11 +123,12 @@ class OverlayWindowTest {
                 show.fire();
                 assertFalse(spawn.isDisabled());
                 assertEquals("当前数量  2 / " + limit, population.getText());
+                assertTrue(overlay.getScene().getAccelerators().containsKey(
+                        settings.current().shortcut(InputAction.CANCEL_TOOL)));
                 overlay.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
                         "", "", KeyCode.ESCAPE, false, false, false, false));
-                assertFalse(overlay.isShowing());
-                assertFalse(show.isDisabled());
-                show.fire();
+                assertTrue(overlay.isShowing());
+                assertTrue(show.isDisabled());
                 assertSame(canvas, root.getChildrenUnmodifiable().get(0));
                 assertLoopActivity(canvas, true);
                 close.fire();
@@ -139,6 +145,36 @@ class OverlayWindowTest {
                 controller.close();
                 assertLoopActivity(canvas, false);
                 assertFalse(overlay.isShowing());
+            } finally {
+                controller.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void restoresCustomCancelShortcutAlongsideDeveloperControls(@TempDir Path gameRoot) throws Exception {
+        boolean developer = Boolean.getBoolean("roachopia.dev");
+        var store = new SettingsStore(gameRoot, developer);
+        store.save(store.current().withBinding(InputAction.CANCEL_TOOL, "CTRL+Q"));
+        var restored = new SettingsStore(gameRoot, developer);
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            Stage controller = new Stage();
+            try {
+                new RoachopiaApplication().start(controller, restored);
+                button(controller, "显示覆盖层").fire();
+                Stage overlay = Window.getWindows().stream().filter(Stage.class::isInstance)
+                        .map(Stage.class::cast).filter(stage -> stage.getStyle() == StageStyle.TRANSPARENT)
+                        .findFirst().orElseThrow();
+                var shortcuts = overlay.getScene().getAccelerators();
+                assertTrue(shortcuts.containsKey(new KeyCodeCombination(KeyCode.Q, KeyCodeCombination.CONTROL_DOWN)));
+                assertFalse(shortcuts.containsKey(new KeyCodeCombination(KeyCode.ESCAPE)));
+                assertEquals(developer, shortcuts.containsKey(new KeyCodeCombination(KeyCode.F3)));
+                overlay.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
+                        "", "", KeyCode.Q, false, true, false, false));
+                assertTrue(overlay.isShowing());
             } finally {
                 controller.close();
             }

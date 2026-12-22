@@ -11,6 +11,8 @@ import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
+import com.r7trztrz.roachopia.desktop.settings.InputAction;
+import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -56,7 +58,7 @@ public final class OverlayWindow {
     private int frameLimit = 60;
     private boolean firstShow = true;
 
-    public OverlayWindow() throws IOException {
+    public OverlayWindow(SettingsStore settings) throws IOException {
         // Prevent an opaque, always-on-top fallback on unsupported platforms.
         if (!Platform.isSupported(ConditionalFeature.TRANSPARENT_WINDOW)) {
             throw new UnsupportedOperationException("Transparent windows are unavailable.");
@@ -110,7 +112,7 @@ public final class OverlayWindow {
         Scene scene = new Scene(root, Color.TRANSPARENT);
         scene.getStylesheets().add(OverlayWindow.class.getResource("/styles/overlay.css").toExternalForm());
         scene.getAccelerators().put(
-                new KeyCodeCombination(KeyCode.ESCAPE), this::hide);
+                settings.current().shortcut(InputAction.CANCEL_TOOL), tools::putAway);
         installPerformanceShortcut(scene);
         stage.setScene(scene);
 

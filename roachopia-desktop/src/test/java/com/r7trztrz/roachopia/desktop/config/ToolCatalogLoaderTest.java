@@ -1,0 +1,121 @@
+package com.r7trztrz.roachopia.desktop.config;
+
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
+import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.core.tool.ToolSpec;
+import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Checks packaged configuration, translated labels and diagnostics for invalid resources.
+ *
+ * @author Simon Tian
+ */
+class ToolCatalogLoaderTest {
+    private static final String COMBAT = "/config/tools/combat.json";
+
+    @Test
+    void loadsAllUpgradePathsAndPrices() throws IOException {
+        var catalog = ToolCatalogLoader.load();
+        long total = 0;
+        for (var category : ToolCategory.values()) {
+            var tools = catalog.toolsIn(category);
+            assertEquals(5, tools.size());
+            assertEquals(0, catalog.starter(category).price());
+            total += tools.stream().mapToLong(ToolDefinition::price).sum();
+        }
+        assertEquals(330_000, total);
+        assertEquals(ToolId.SLIPPER, catalog.starter(ToolCategory.COMBAT).id());
+        assertEquals(ToolId.TISSUE, catalog.starter(ToolCategory.CLEANING).id());
+        assertEquals(ToolId.TWEEZERS, catalog.starter(ToolCategory.COLLECTION).id());
+    }
+
+    @Test
+    void preservesActionParametersInGameSeconds() throws IOException {
+        var catalog = ToolCatalogLoader.load();
+        assertEquals(new ToolSpec.StrikeSpec(32, .35, .08, 1), catalog.get(ToolId.SLIPPER).spec());
+        assertEquals(new ToolSpec.StrikeSpec(64, .22, .04, .5), catalog.get(ToolId.ELECTRIC_SWATTER).spec());
+        assertEquals(new ToolSpec.SprayAttackSpec(80), catalog.get(ToolId.INSECTICIDE).spec());
+        assertEquals(new ToolSpec.ChainLightningSpec(.8, 180, 25, .025), catalog.get(ToolId.CHAIN_STUN_GUN).spec());
+        assertEquals(new ToolSpec.WipeSpec(36, 2, 24), catalog.get(ToolId.SPONGE).spec());
+        assertEquals(new ToolSpec.SprayCleanSpec(64, 4), catalog.get(ToolId.CLEANING_SPRAY).spec());
+        assertEquals(new ToolSpec.ScrubSpec(96, 5, .32), catalog.get(ToolId.ELECTRIC_SCRUBBER).spec());
+        assertEquals(new ToolSpec.GrabSpec(24, 2), catalog.get(ToolId.TONGS).spec());
+        assertEquals(new ToolSpec.ScoopSpec(40, 5), catalog.get(ToolId.SCOOP).spec());
+        assertEquals(new ToolSpec.VacuumSpec(64, 10, .125, false), catalog.get(ToolId.HAND_VACUUM).spec());
+        assertEquals(new ToolSpec.VacuumSpec(96, 20, .07, true), catalog.get(ToolId.POWER_VACUUM).spec());
+    }
+
+    @Test
+    void resolvesChineseTextForEveryCategoryAndTool() throws IOException {
+        var catalog = ToolCatalogLoader.load();
+        for (var category : ToolCategory.values()) {
+            assertFalse(ToolMessages.categoryName(category).isBlank());
+            for (var tool : catalog.toolsIn(category)) {
+                assertFalse(ToolMessages.name(tool.id()).isBlank());
+                assertFalse(ToolMessages.description(tool).isBlank());
+            }
+        }
+        assertEquals("链式电击枪", ToolMessages.name(ToolId.CHAIN_STUN_GUN));
+        var changed = new ToolDefinition(ToolId.CHAIN_STUN_GUN, 5, 80000,
+                new ToolSpec.ChainLightningSpec(.8, 180, 17, .025));
+        assertTrue(ToolMessages.description(changed).contains("17 次"));
+    }
+
+    @Test
+    void reportsMissingFile() {
+        var error = assertThrows(IOException.class, () -> ToolCatalogLoader.load(path ->
+                path.endsWith("collection.json") ? null : getClass().getResourceAsStream(path)));
+        assertTrue(error.getMessage().contains("/config/tools/collection.json"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"schemaVersion\": 1|\"schemaVersion\": 2",
+            "\"SLIPPER\"|\"TISSUE\"",
+            "\"SLIPPER\"|0",
+            "\"SLIPPER\"|\"UNKNOWN\"",
+            "\"STRIKE\"|\"UNKNOWN\"",
+            "\"level\": 1|\"level\": 1.5",
+            "\"radius\": 32|\"radius\": \"32\"",
+            "\"radius\": 32|\"radius\": -1",
+            "\"radius\": 32|\"radius\": 32, \"radius\": 32",
+            "\"radius\": 32|\"radius\": 32, \"extra\": true",
+            "\"impactDelaySeconds\": 0.08,|",
+            "\"impactDelaySeconds\": 0.08|\"impactDelaySeconds\": 1",
+            "\"splatterProbability\": 1|\"splatterProbability\": null"
+    })
+    void rejectsInvalidFilesWithTheirResourcePath(String mutation) throws IOException {
+        var error = invalidCombatFile(mutation);
+        assertTrue(error.getMessage().contains(COMBAT), error::getMessage);
+    }
+
+    @Test
+    void exposesCatalogErrorsAsConfigurationFailures() throws IOException {
+        var error = invalidCombatFile("\"SWATTER\"|\"SLIPPER\"");
+        assertTrue(error.getMessage().contains("Duplicate tool ID: SLIPPER"));
+    }
+
+    private IOException invalidCombatFile(String mutation) throws IOException {
+        String original;
+        try (var input = getClass().getResourceAsStream(COMBAT)) {
+            assertNotNull(input);
+            original = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        int separator = mutation.indexOf('|');
+        String invalid = original.replace(mutation.substring(0, separator), mutation.substring(separator + 1));
+        assertNotEquals(original, invalid);
+        return assertThrows(IOException.class, () -> ToolCatalogLoader.load(path -> COMBAT.equals(path)
+                ? new ByteArrayInputStream(invalid.getBytes(StandardCharsets.UTF_8))
+                : getClass().getResourceAsStream(path)));
+    }
+}

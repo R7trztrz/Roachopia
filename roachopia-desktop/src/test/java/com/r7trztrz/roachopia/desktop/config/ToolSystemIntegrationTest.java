@@ -1,0 +1,108 @@
+package com.r7trztrz.roachopia.desktop.config;
+
+import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.core.tool.ToolSpec;
+import com.r7trztrz.roachopia.core.world.GameWorld;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.io.IOException;
+
+import static com.r7trztrz.roachopia.core.tool.ToolId.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Exercises the packaged tool catalog through the same player state used by the overlay.
+ *
+ * @author Simon Tian
+ */
+class ToolSystemIntegrationTest {
+    private final GameWorld world = new GameWorld(800, 600);
+    private final Equipment equipment = new Equipment(ToolCatalogLoader.load());
+    private final ToolController tools = new ToolController(equipment, world);
+
+    ToolSystemIntegrationTest() throws IOException {
+    }
+
+    @ParameterizedTest
+    @EnumSource(ToolId.class)
+    void routesEachEquippedUpgradeThroughItsInputMode(ToolId id) {
+        var slot = id.category();
+        tools.toggle(slot);
+        while (!equipment.owns(id)) {
+            assertTrue(equipment.unlock(equipment.nextUnlock(slot).orElseThrow().id()));
+        }
+        var selected = tools.selectedTool().orElseThrow();
+        assertEquals(id, selected.id());
+        assertTrue(tools.press(10, 20));
+        switch (id) {
+            case SLIPPER, SWATTER, ELECTRIC_SWATTER -> {
+                assertTrue(tools.pollReadyAction().isEmpty());
+                tools.putAway();
+                world.update(((ToolSpec.StrikeSpec) selected.spec()).impactDelaySeconds());
+                assertEquals(selected, tools.pollReadyAction().orElseThrow().tool());
+                assertTrue(tools.remainingCooldown(id) > 0);
+            }
+            case CLEANING_SPRAY, CHAIN_STUN_GUN -> {
+                assertEquals(selected, tools.pollReadyAction().orElseThrow().tool());
+                assertEquals(id == CHAIN_STUN_GUN, tools.remainingCooldown(id) > 0);
+            }
+            default -> assertEquals(selected, tools.activeContinuousTool().orElseThrow());
+        }
+        assertTrue(tools.pollReadyAction().isEmpty());
+        tools.putAway();
+        assertTrue(tools.activeContinuousTool().isEmpty());
+        assertTrue(tools.selectedTool().isEmpty());
+    }
+
+    @Test
+    void replacementDropsCargoBeforeTheNextPressMovesThePointer() {
+        var id = world.spawnRoach().orElseThrow().id();
+        world.killRoach(id, SLIPPER, true).orElseThrow();
+        world.update(.25);
+        tools.toggle(ToolCategory.COLLECTION);
+        assertTrue(tools.press(10, 20));
+        assertTrue(tools.collect(id));
+        tools.moveTo(30, 40);
+        assertTrue(equipment.unlock(TONGS));
+        assertTrue(tools.press(90, 100));
+        assertEquals(TONGS, tools.activeContinuousTool().orElseThrow().id());
+        assertTrue(tools.carriedCorpses().isEmpty());
+        var dropped = world.corpses().get(0);
+        assertEquals(id, dropped.id());
+        assertEquals(30, dropped.x());
+        assertEquals(40, dropped.y());
+    }
+
+    @Test
+    void changingAwayAndBackBetweenFramesEndsOnlyTheAffectedPress() {
+        tools.toggle(ToolCategory.CLEANING);
+        assertTrue(tools.press(1, 2));
+        assertTrue(equipment.unlock(SWATTER));
+        assertTrue(equipment.equip(TISSUE));
+        assertFalse(tools.activeContinuousTool().isEmpty());
+        assertTrue(equipment.unlock(SPONGE));
+        assertTrue(equipment.equip(TISSUE));
+        assertTrue(tools.activeContinuousTool().isEmpty());
+    }
+
+    @Test
+    void slipperCanStrikeAgainAfterExactlyTwentyOneFramesAtSixtyFps() {
+        tools.toggle(ToolCategory.COMBAT);
+        for (int i = 0; i < 52; i++) {
+            world.update(1.0 / 60);
+        }
+        assertTrue(tools.press(1, 2));
+        tools.release();
+        for (int i = 0; i < 20; i++) {
+            world.update(1.0 / 60);
+        }
+        assertFalse(tools.press(1, 2));
+        world.update(1.0 / 60);
+        assertTrue(tools.press(1, 2));
+    }
+}

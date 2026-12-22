@@ -1,9 +1,12 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
+import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
@@ -44,6 +47,7 @@ public final class OverlayWindow {
     private final StackPane root = new StackPane();
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
+    private final ToolController tools;
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
@@ -59,11 +63,13 @@ public final class OverlayWindow {
         }
 
         // Resolve the complete pack once, before showing the always-on-top window.
+        Equipment equipment = new Equipment(ToolCatalogLoader.load());
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
         var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
                 Optional.of(BehaviorProfileLoader.loadCommon()));
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
+        tools = new ToolController(equipment, world);
         renderer = new GameRenderer(canvas, assets);
         Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
@@ -121,6 +127,7 @@ public final class OverlayWindow {
         });
         stage.setOnHidden(event -> {
             loop.stop();
+            tools.putAway();
             world.clearMouse();
             if (panel != null) {
                 panel.stop();

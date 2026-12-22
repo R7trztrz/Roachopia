@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "id": "TISSUE",
+      "level": 1,
+      "price": 0,
+      "action": "WIPE",
+      "parameters": {
+        "radius": 24,
+        "power": 1,
+        "minStrokeDistance": 24
+      }
+    },
+    {
+      "id": "SPONGE",
+      "level": 2,
+      "price": 400,
+      "action": "WIPE",
+      "parameters": {
+        "radius": 36,
+        "power": 2,
+        "minStrokeDistance": 24
+      }
+    },
+    {
+      "id": "BRUSH",
+      "level": 3,
+      "price": 3500,
+      "action": "WIPE",
+      "parameters": {
+        "radius": 48,
+        "power": 3,
+        "minStrokeDistance": 24
+      }
+    },
+    {
+      "id": "CLEANING_SPRAY",
+      "level": 4,
+      "price": 20000,
+      "action": "SPRAY_CLEAN",
+      "parameters": {
+        "radius": 64,
+        "power": 4
+      }
+    },
+    {
+      "id": "ELECTRIC_SCRUBBER",
+      "level": 5,
+      "price": 60000,
+      "action": "SCRUB",
+      "parameters": {
+        "radius": 96,
+        "power": 5,
+        "contactSeconds": 0.32
+      }
+    }
+  ]
+}

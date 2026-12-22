@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.desktop.config;
 
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
@@ -17,7 +18,8 @@ import java.util.function.Function;
 public final class JsonConfig {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
+            .enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS,
+                    DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
                     DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES,
                     DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES,
                     DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -26,6 +28,11 @@ public final class JsonConfig {
             .build();
 
     private JsonConfig() {
+    }
+
+    /** Applies the same strict mapping rules to a nested configuration object. */
+    static <T> T bind(JsonNode node, Class<T> type) throws IOException {
+        return JSON.treeToValue(node, type);
     }
 
     public static <T> T read(Function<String, InputStream> resources, String path,

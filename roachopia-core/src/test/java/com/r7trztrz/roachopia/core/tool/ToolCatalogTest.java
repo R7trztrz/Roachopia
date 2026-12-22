@@ -5,10 +5,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import static com.r7trztrz.roachopia.core.tool.ToolFixtures.*;
 import static com.r7trztrz.roachopia.core.tool.ToolId.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,25 +18,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Simon Tian
  */
 class ToolCatalogTest {
-    private static final List<List<ToolId>> PATHS = List.of(
-            List.of(SLIPPER, SWATTER, ELECTRIC_SWATTER, INSECTICIDE, CHAIN_STUN_GUN),
-            List.of(TISSUE, SPONGE, BRUSH, CLEANING_SPRAY, ELECTRIC_SCRUBBER),
-            List.of(TWEEZERS, TONGS, SCOOP, HAND_VACUUM, POWER_VACUUM));
-
-    private static ToolDefinition definition(ToolId id, int level) {
-        return new ToolDefinition(id, level, (level - 1) * 100L, ToolFixtures.specFor(id));
-    }
-
-    private static List<ToolDefinition> definitions() {
-        List<ToolDefinition> result = new ArrayList<>();
-        for (var path : PATHS) {
-            for (int i = 0; i < path.size(); i++) {
-                result.add(definition(path.get(i), i + 1));
-            }
-        }
-        return result;
-    }
-
     @Test
     void indexesEveryDefinitionAndStopsAtTheEndOfEachPath() {
         var source = definitions();

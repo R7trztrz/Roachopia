@@ -1,0 +1,84 @@
+package com.r7trztrz.roachopia.core.economy;
+
+import com.r7trztrz.roachopia.core.tool.ToolCatalog;
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
+import com.r7trztrz.roachopia.core.tool.ToolId;
+
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Tracks permanent ownership and one equipped tool per category for a single player.
+ * Selecting a pointer tool and paying for upgrades are separate operations.
+ *
+ * @author Simon Tian
+ */
+public final class Equipment {
+    private final ToolCatalog catalog;
+    private final EnumSet<ToolId> owned = EnumSet.noneOf(ToolId.class);
+    private final EnumMap<ToolCategory, ToolId> equipped = new EnumMap<>(ToolCategory.class);
+
+    public Equipment(ToolCatalog catalog) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
+        for (ToolCategory category : ToolCategory.values()) {
+            ToolId starter = catalog.starter(category).id();
+            owned.add(starter);
+            equipped.put(category, starter);
+        }
+    }
+
+    public boolean owns(ToolId id) {
+        return owned.contains(Objects.requireNonNull(id, "id"));
+    }
+
+    public ToolDefinition equipped(ToolCategory category) {
+        return catalog.get(equipped.get(Objects.requireNonNull(category, "category")));
+    }
+
+    /** Returns a snapshot that remains stable while the player unlocks more tools. */
+    public Set<ToolId> ownedTools() {
+        return Set.copyOf(owned);
+    }
+
+    /** Returns a snapshot of slot assignments without exposing mutable player state. */
+    public Map<ToolCategory, ToolId> equippedTools() {
+        return Map.copyOf(equipped);
+    }
+
+    /** Progress follows ownership even when a lower-level tool is equipped. */
+    public Optional<ToolDefinition> nextUnlock(ToolCategory category) {
+        return catalog.toolsIn(category).stream()
+                .filter(tool -> !owned.contains(tool.id()))
+                .findFirst();
+    }
+
+    /** Checks prerequisites only. The shop checks the available balance separately. */
+    public boolean canUnlock(ToolId id) {
+        Objects.requireNonNull(id, "id");
+        return nextUnlock(id.category()).filter(tool -> tool.id() == id).isPresent();
+    }
+
+    /** Grants and equips the next upgrade. A locked or previously owned tool changes nothing. */
+    public boolean unlock(ToolId id) {
+        if (!canUnlock(id)) {
+            return false;
+        }
+        owned.add(id);
+        equipped.put(id.category(), id);
+        return true;
+    }
+
+    /** Returns false for unowned tools. Equipping an already active tool is idempotent. */
+    public boolean equip(ToolId id) {
+        if (!owns(id)) {
+            return false;
+        }
+        equipped.put(id.category(), id);
+        return true;
+    }
+}

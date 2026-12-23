@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.config;
 
 import com.r7trztrz.roachopia.core.combat.CombatSystem;
+import com.r7trztrz.roachopia.core.combat.LaserSight;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.roach.RoachState;
 import com.r7trztrz.roachopia.core.tool.ToolAction;
@@ -124,7 +125,7 @@ class ToolSystemIntegrationTest {
         outside.reposition(197, 100, 0);
         var action = new ToolAction(equipment.equipped(ToolCategory.COMBAT),
                 100, 100, world.gameTimeSeconds());
-        var events = new CombatSystem(world, new Random(42)).resolveStrike(action);
+        var events = new CombatSystem(world, new Random(42), new LaserSight(105, 42, 98)).resolve(action);
 
         assertEquals(1, events.size());
         assertEquals(RoachState.STARTLED, inside.state());

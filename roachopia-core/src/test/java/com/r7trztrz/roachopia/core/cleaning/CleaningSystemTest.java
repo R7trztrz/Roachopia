@@ -1,8 +1,8 @@
 package com.r7trztrz.roachopia.core.cleaning;
 
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.Stain;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -30,7 +30,7 @@ class CleaningSystemTest {
     private final Equipment equipment = new Equipment(new ToolCatalog(ToolFixtures.definitions()));
     private final ToolController tools = new ToolController(equipment, world);
     private final List<CleaningEvent> events = new ArrayList<>();
-    private final CombatTimeline timeline = new CombatTimeline(world, tools, new Random(1),
+    private final GameplayTimeline timeline = new GameplayTimeline(world, tools, new Random(1),
             ignored -> {}, ToolFixtures.SIGHT, events::add);
 
     private void select(ToolId id) {

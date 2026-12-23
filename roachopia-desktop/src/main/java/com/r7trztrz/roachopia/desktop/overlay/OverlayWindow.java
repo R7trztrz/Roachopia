@@ -1,7 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
@@ -65,7 +65,7 @@ public final class OverlayWindow {
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
     private final ToolController tools;
-    private final CombatTimeline timeline;
+    private final GameplayTimeline timeline;
     private final ToolInput toolInput;
     private final ToolRenderer toolRenderer;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
@@ -99,7 +99,7 @@ public final class OverlayWindow {
         Button close = createCloseButton();
         toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
         toolRenderer = new ToolRenderer(canvas, toolAssets);
-        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(),
+        timeline = new GameplayTimeline(world, tools, RandomGenerator.getDefault(),
                 toolRenderer::onCombatEvents, toolAssets.laserSight(), toolRenderer::onCleaningEvent);
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;

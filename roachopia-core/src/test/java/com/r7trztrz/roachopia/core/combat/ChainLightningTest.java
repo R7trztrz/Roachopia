@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.core.combat;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
 import com.r7trztrz.roachopia.core.roach.Roach;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -29,7 +30,7 @@ class ChainLightningTest {
     private final Equipment equipment = new Equipment(new ToolCatalog(ToolFixtures.definitions()));
     private final ToolController tools = new ToolController(equipment, world);
     private final List<CombatEvent> events = new ArrayList<>();
-    private final CombatTimeline timeline = new CombatTimeline(world, tools, new Random(1),
+    private final GameplayTimeline timeline = new GameplayTimeline(world, tools, new Random(1),
             events::addAll, ToolFixtures.SIGHT);
 
     ChainLightningTest() {
@@ -101,6 +102,31 @@ class ChainLightningTest {
             assertEquals(i * .025, corpse.deathTimeSeconds(), 1e-10);
             assertEquals(i, assertInstanceOf(CombatEvent.Beam.class, events.get(2 * i)).bounce());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {30, 60})
+    void committedStrikeWinsAgainstBounceAtTheSameDeadline(int fps) {
+        assertTrue(equipment.equip(ToolId.SLIPPER));
+        assertTrue(tools.press(400, 300));
+        tools.release();
+        // The 80 ms strike and the first bounce at 55 + 25 ms compete for one target.
+        timeline.advance(.055);
+        at(400, 200);
+        var target = at(400, 300);
+        assertTrue(equipment.equip(ToolId.CHAIN_STUN_GUN));
+        fire();
+        for (int i = 0; i < fps; i++) {
+            timeline.advance(1.0 / fps);
+        }
+        assertEquals(1.055, world.gameTimeSeconds(), 1e-12);
+        assertEquals(2, world.corpses().size());
+        var corpse = world.corpses().get(1);
+        assertEquals(target.id(), corpse.id());
+        assertEquals(ToolId.SLIPPER, corpse.killingTool());
+        assertEquals(.08, corpse.deathTimeSeconds(), 1e-12);
+        assertEquals(1, world.stains().size());
+        assertEquals(4, events.size());
     }
 
     @Test

@@ -1,9 +1,9 @@
 package com.r7trztrz.roachopia.tools.preview;
 
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.roach.RoachAttributes;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -45,7 +45,7 @@ final class CombatPreview {
     private ToolId id;
     private ToolAnimations animations;
     private GameWorld world;
-    private CombatTimeline timeline;
+    private GameplayTimeline timeline;
     private ToolController controller;
     private Point2D aim;
     private double time;
@@ -102,7 +102,7 @@ final class CombatPreview {
         controller = new ToolController(equipment, world);
         controller.toggle(ToolCategory.COMBAT);
         renderer.clear();
-        timeline = new CombatTimeline(world, controller, new Random(1), renderer::onCombatEvents, assets.laserSight());
+        timeline = new GameplayTimeline(world, controller, new Random(1), renderer::onCombatEvents, assets.laserSight());
         boolean gun = id == ToolId.CHAIN_STUN_GUN;
         aim = new Point2D(gun ? 200 : 240, 150);
         if (miss) {

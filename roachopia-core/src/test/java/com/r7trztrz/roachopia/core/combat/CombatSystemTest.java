@@ -2,8 +2,9 @@ package com.r7trztrz.roachopia.core.combat;
 
 import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
 import com.r7trztrz.roachopia.core.economy.Equipment;
-import com.r7trztrz.roachopia.core.tool.ToolCatalog;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolAction;
+import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolFixtures;
@@ -28,7 +29,7 @@ class CombatSystemTest {
     private final GameWorld world = new GameWorld(800, 600);
     private final ToolCatalog catalog = new ToolCatalog(ToolFixtures.definitions());
     private final ToolController tools = new ToolController(new Equipment(catalog), world);
-    private final CombatSystem combat = new CombatSystem(world, new Random(1));
+    private final CombatSystem combat = new CombatSystem(world, new Random(1), ToolFixtures.SIGHT);
 
     @Test
     void locksPositionButResolvesLiveCentersAtImpactAfterSwitchingTools() {
@@ -45,7 +46,7 @@ class CombatSystemTest {
         var entering = world.spawnRoach().orElseThrow();
         entering.reposition(132, 100, 0);
         var action = tools.pollReadyAction().orElseThrow();
-        var events = combat.resolveStrike(action);
+        var events = combat.resolve(action);
         assertEquals(2, events.size());
         assertEquals(new CombatEvent.Impact(action, .08), events.get(0));
         var killed = assertInstanceOf(CombatEvent.Killed.class, events.get(1));
@@ -64,7 +65,7 @@ class CombatSystemTest {
             world.spawnRoach().orElseThrow().reposition(100, 100, 0);
         }
         var action = new ToolAction(catalog.get(ToolId.ELECTRIC_SWATTER), 100, 100, 0);
-        var events = combat.resolveStrike(action);
+        var events = combat.resolve(action);
         assertEquals(4, events.size());
         assertTrue(world.roaches().isEmpty());
         assertEquals(3, world.corpses().size());
@@ -83,7 +84,7 @@ class CombatSystemTest {
         tools.release();
         tools.toggle(ToolCategory.COLLECTION);
         tools.moveTo(300, 300);
-        var timeline = new CombatTimeline(world, tools, new Random(1), events -> {}, ToolFixtures.SIGHT);
+        var timeline = new GameplayTimeline(world, tools, new Random(1), events -> {}, ToolFixtures.SIGHT);
         for (int i = 0; i < fps; i++) {
             timeline.advance(1.0 / fps);
         }
@@ -104,7 +105,7 @@ class CombatSystemTest {
         assertTrue(equipment.unlock(ToolId.SWATTER));
         assertTrue(controller.press(20, 20));
         var times = new ArrayList<Double>();
-        new CombatTimeline(world, controller, new Random(1),
+        new GameplayTimeline(world, controller, new Random(1),
                 events -> times.add(events.get(0).timeSeconds()), ToolFixtures.SIGHT).advance(.1);
         assertEquals(List.of(.06, .08), times);
         assertEquals(.1, world.gameTimeSeconds(), 1e-12);
@@ -116,7 +117,7 @@ class CombatSystemTest {
         var controller = new ToolController(equipment, world);
         var cleaning = new ArrayList<CleaningEvent>();
         var impacts = new ArrayList<CombatEvent>();
-        var timeline = new CombatTimeline(world, controller, new Random(1),
+        var timeline = new GameplayTimeline(world, controller, new Random(1),
                 impacts::addAll, ToolFixtures.SIGHT, cleaning::add);
         controller.toggle(ToolCategory.COMBAT);
         assertTrue(controller.press(10, 20));
@@ -147,15 +148,15 @@ class CombatSystemTest {
     @Test
     void missStillPublishesAnImpact() {
         var action = new ToolAction(catalog.get(ToolId.SWATTER), 100, 100, 0);
-        assertEquals(List.of(new CombatEvent.Impact(action, 0)), combat.resolveStrike(action));
+        assertEquals(List.of(new CombatEvent.Impact(action, 0)), combat.resolve(action));
     }
 
     @Test
     void rejectsPrematureAndUnrelatedActionsWithoutChangingTheWorld() {
         world.spawnRoach().orElseThrow().reposition(100, 100, 0);
-        assertThrows(IllegalArgumentException.class, () -> combat.resolveStrike(
+        assertThrows(IllegalArgumentException.class, () -> combat.resolve(
                 new ToolAction(catalog.get(ToolId.SLIPPER), 100, 100, .08)));
-        assertThrows(IllegalArgumentException.class, () -> combat.resolveStrike(
+        assertThrows(IllegalArgumentException.class, () -> combat.resolve(
                 new ToolAction(catalog.get(ToolId.CLEANING_SPRAY), 100, 100, 0)));
         assertEquals(1, world.roaches().size());
         assertTrue(world.corpses().isEmpty());

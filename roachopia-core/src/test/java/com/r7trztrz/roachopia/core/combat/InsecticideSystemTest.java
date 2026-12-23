@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.core.combat;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -28,7 +29,7 @@ class InsecticideSystemTest {
     private final Equipment equipment = new Equipment(new ToolCatalog(ToolFixtures.definitions()));
     private final ToolController tools = new ToolController(equipment, world);
     private final List<CombatEvent> events = new ArrayList<>();
-    private final CombatTimeline timeline = new CombatTimeline(world, tools, new Random(1), events::addAll, ToolFixtures.SIGHT);
+    private final GameplayTimeline timeline = new GameplayTimeline(world, tools, new Random(1), events::addAll, ToolFixtures.SIGHT);
 
     InsecticideSystemTest() {
         equipment.unlock(ToolId.SWATTER);

@@ -1,9 +1,9 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -261,7 +261,7 @@ class ToolPointerTest {
             tools.putAway();
             assertEquals(.28, tools.remainingCooldown(ToolId.SWATTER), 1e-9);
             assertEquals(.22, tools.remainingCooldown(ToolId.ELECTRIC_SWATTER), 1e-9);
-            var timeline = new CombatTimeline(world, tools, new Random(1), renderer::onCombatEvents, assets.laserSight());
+            var timeline = new GameplayTimeline(world, tools, new Random(1), renderer::onCombatEvents, assets.laserSight());
             timeline.advance(.02);
             assertTrue(world.corpses().isEmpty());
             input.advance(world.gameTimeSeconds());
@@ -420,7 +420,7 @@ class ToolPointerTest {
             var assets = new ToolAssets();
             var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
             var renderer = new ToolRenderer(canvas, assets);
-            var timeline = new CombatTimeline(world, tools, new Random(1),
+            var timeline = new GameplayTimeline(world, tools, new Random(1),
                     renderer::onCombatEvents, assets.laserSight());
             tools.toggle(ToolCategory.COMBAT);
             var aim = new Point2D(350, 160);
@@ -480,7 +480,7 @@ class ToolPointerTest {
             var assets = new ToolAssets();
             var input = new ToolInput(tools, new ToolPointer(canvas, control), assets.animations());
             var renderer = new ToolRenderer(canvas, assets);
-            var timeline = new CombatTimeline(world, tools, new Random(1),
+            var timeline = new GameplayTimeline(world, tools, new Random(1),
                     renderer::onCombatEvents, assets.laserSight(), renderer::onCleaningEvent);
             tools.toggle(ToolCategory.CLEANING);
             assertFalse(input.press(300, 150, 0));

@@ -1,8 +1,8 @@
 package com.r7trztrz.roachopia.core.tool;
 
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,7 +36,7 @@ class ToolControllerTest {
 
     @Test
     void queriesNeverDropCargoAndStationaryUpdateReleasesItExactlyOnce() {
-        var timeline = new CombatTimeline(world, tools, new Random(1), ignored -> {}, ToolFixtures.SIGHT);
+        var timeline = new GameplayTimeline(world, tools, new Random(1), ignored -> {}, ToolFixtures.SIGHT);
         var corpse = kill();
         world.update(.25);
         select(TWEEZERS);

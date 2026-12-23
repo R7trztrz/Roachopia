@@ -1,6 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
-import com.r7trztrz.roachopia.core.combat.CombatSystem;
+import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -65,6 +65,7 @@ public final class OverlayWindow {
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
     private final ToolController tools;
+    private final CombatTimeline timeline;
     private final ToolPointer pointer;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
@@ -91,12 +92,12 @@ public final class OverlayWindow {
                 Optional.of(BehaviorProfileLoader.loadCommon()));
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         tools = new ToolController(equipment, world);
-        var combat = new CombatSystem(world, RandomGenerator.getDefault());
         renderer = new GameRenderer(canvas, assets);
         ToolAssets toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         Button close = createCloseButton();
         pointer = new ToolPointer(canvas, toolAssets, toolbar, close);
+        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(), pointer::showImpact);
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
         developer = settings.developer() ? new DeveloperWindow(this, catalog, equipment, tool -> {
@@ -108,18 +109,19 @@ public final class OverlayWindow {
             if (metrics != null) {
                 metrics.beginFrame();
             }
-            tools.advanceWorld(deltaSeconds, action -> pointer.showImpact(combat.resolveStrike(action)));
-            population.set(world.roaches().size());
-            pointer.advanceStrike(world.gameTimeSeconds());
-            // Idle transparent pixels receive no mouse events. Sample once in logical screen
-            // coordinates and let JavaFX account for the window origin and display scale.
+            // Sample once even over transparent pixels. Preserve the start of a held sweep.
             var position = canvas.screenToLocal(mouse.getMousePosition());
+            double previousX = tools.x();
+            double previousY = tools.y();
+            pointer.update(tools, position, toolbar.isDragging());
+            timeline.advance(deltaSeconds, previousX, previousY);
+            pointer.advanceStrike(world.gameTimeSeconds());
             if (position == null) {
                 world.clearMouse();
             } else {
                 world.observeMouse(position.getX(), position.getY());
             }
-            pointer.update(tools, position, toolbar.isDragging());
+            population.set(world.roaches().size());
             if (metrics != null) {
                 metrics.logicComplete();
             }
@@ -306,7 +308,7 @@ public final class OverlayWindow {
 
     private void clearDesktop() {
         pointer.cancelStrike();
-        tools.clearDesktop();
+        timeline.clearDesktop();
         clearToolInput();
         population.set(0);
         renderer.render(world);

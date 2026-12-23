@@ -10,6 +10,8 @@ import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.paint.Color;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +31,10 @@ final class ToolPointer {
     private ToolId visibleTool;
     private final List<Strike> strikes = new ArrayList<>();
     private final StrikeEffects effects;
+    private static final Color MIST = Color.web("#fafbe799");
+    private static final Color MIST_GREEN = Color.web("#96d19e99");
     private double gameTime;
+    private boolean spraying;
 
     /**
      * The committed animation survives pointer cancellation and tool changes.
@@ -49,6 +54,9 @@ final class ToolPointer {
 
     boolean press(ToolController tools, double x, double y, double now) {
         var tool = tools.selectedTool().orElse(null);
+        if (tool != null && tool.spec() instanceof ToolSpec.SprayAttackSpec) {
+            return tools.press(x, y);
+        }
         if (tool == null || !(tool.spec() instanceof ToolSpec.StrikeSpec spec)) {
             return false;
         }
@@ -88,10 +96,11 @@ final class ToolPointer {
     /** Use the same sample as the world, including when the pointer has stopped moving. */
     void update(ToolController tools, Point2D position, boolean draggingToolbar) {
         var selected = tools.selectedTool();
+        spraying = tools.activeContinuousTool().filter(tool -> tool.id() == ToolId.INSECTICIDE).isPresent();
         if (selected.isEmpty() || position == null || draggingToolbar
                 || position.getX() < 0 || position.getX() >= canvas.getWidth()
                 || position.getY() < 0 || position.getY() >= canvas.getHeight()) {
-            clear();
+            stopAtBoundary(tools);
             return;
         }
         x = position.getX();
@@ -107,12 +116,20 @@ final class ToolPointer {
         for (var control : controls) {
             if (control.isVisible() && !control.isMouseTransparent()
                     && control.contains(control.parentToLocal(parentPoint))) {
-                clear();
+                stopAtBoundary(tools);
                 return;
             }
         }
         visibleTool = selected.get().id();
         canvas.setCursor(Cursor.NONE);
+    }
+
+    /** A fresh press is required after leaving the playfield or crossing a control. */
+    private void stopAtBoundary(ToolController tools) {
+        if (spraying) {
+            tools.release();
+        }
+        clear();
     }
 
     boolean isVisible() {
@@ -121,6 +138,7 @@ final class ToolPointer {
 
     /** Report whether a paused canvas needs repainting to remove the last tool image. */
     boolean clear() {
+        spraying = false;
         if (visibleTool == null) {
             return false;
         }
@@ -173,11 +191,29 @@ final class ToolPointer {
                 graphics.scale(-1, 1);
             }
             graphics.translate(left + pivotX, top + pivotY);
-            graphics.rotate(visual.defaultRotation() + transform.degrees());
+            double rotation = visual.defaultRotation() + transform.degrees();
+            if (id == ToolId.INSECTICIDE && spraying) {
+                var spray = assets.animations().spray();
+                drawMist(graphics, spray, left + pivotX, top + pivotY);
+                rotation += Math.sin(gameTime * 44) * spray.shakeDegrees();
+            }
+            graphics.rotate(rotation);
             graphics.scale(transform.scale(), transform.scale());
             graphics.drawImage(assets.image(id), -pivotX, -pivotY, width, height);
         } finally {
             graphics.restore();
+        }
+    }
+
+    /** The pivot is the nozzle. Reflect the mist and can together at the right edge. */
+    private void drawMist(GraphicsContext g, ToolAnimations.Spray spray, double offsetX, double offsetY) {
+        for (int i = 0; i < spray.particles(); i++) {
+            double t = (gameTime / spray.travelSeconds() + i * .618033989) % 1;
+            double radius = 2 + 13 * t;
+            double dx = -2 * offsetX * t;
+            double dy = (-2 * offsetY + Math.sin(i * 41) * spray.spread()) * t;
+            g.setFill(i % 3 == 0 ? MIST_GREEN : MIST);
+            g.fillOval(dx - radius, dy - radius, 2 * radius, 2 * radius);
         }
     }
 }

@@ -1,6 +1,12 @@
 {
   "schemaVersion": 1,
   "impactSeconds": 0.24,
+  "spray": {
+    "particles": 46,
+    "travelSeconds": 0.38,
+    "spread": 58,
+    "shakeDegrees": 3
+  },
   "strikes": {
     "SLIPPER": {
       "liftHeight": 23,

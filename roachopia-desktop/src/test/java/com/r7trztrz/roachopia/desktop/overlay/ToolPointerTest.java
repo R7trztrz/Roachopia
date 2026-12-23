@@ -1,6 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
-import com.r7trztrz.roachopia.core.combat.CombatSystem;
+import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
@@ -223,7 +223,6 @@ class ToolPointerTest {
             var world = new GameWorld(500, 300);
             var equipment = new Equipment(ToolCatalogLoader.load());
             var tools = new ToolController(equipment, world);
-            var combat = new CombatSystem(world, new Random(1));
             var canvas = new Canvas(500, 300);
             var pointer = new ToolPointer(canvas, new ToolAssets());
             for (int x : new int[]{140, 450, 455, 325}) {
@@ -239,18 +238,20 @@ class ToolPointerTest {
             tools.putAway();
             assertEquals(.28, tools.remainingCooldown(ToolId.SWATTER), 1e-9);
             assertEquals(.22, tools.remainingCooldown(ToolId.ELECTRIC_SWATTER), 1e-9);
-            tools.advanceWorld(.02, action -> fail("Premature impact"));
+            var timeline = new CombatTimeline(world, tools, new Random(1), pointer::showImpact);
+            timeline.advance(.02);
+            assertTrue(world.corpses().isEmpty());
             pointer.advanceStrike(world.gameTimeSeconds());
             pointer.render();
             assertBothSidesVisible(canvas);
 
             // The faster second strike lands first. Each victim gets its own splatter roll.
-            tools.advanceWorld(.02, action -> pointer.showImpact(combat.resolveStrike(action)));
+            timeline.advance(.02);
             assertEquals(2, world.corpses().size());
             assertEquals(CorpseAppearance.CHARRED, world.corpses().get(0).corpseAppearance());
             assertEquals(CorpseAppearance.FLATTENED, world.corpses().get(1).corpseAppearance());
             assertEquals(1, world.stains().size());
-            tools.advanceWorld(.02, action -> pointer.showImpact(combat.resolveStrike(action)));
+            timeline.advance(.02);
             assertEquals(3, world.corpses().size());
             assertEquals(ToolId.SWATTER, world.corpses().get(2).killingTool());
             assertEquals(2, world.stains().size());
@@ -277,6 +278,44 @@ class ToolPointerTest {
             var half = new WritableImage(pixels, x, 0, 250, 300);
             assertTrue(hasVisiblePixels(half), "Missing strike near x=" + x);
         }
+    }
+
+    @Test
+    void mistFollowsMirroredNozzleAndStopsOnReleaseOrToolbarEntry() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            equipment.unlock(ToolId.SWATTER);
+            equipment.unlock(ToolId.ELECTRIC_SWATTER);
+            equipment.unlock(ToolId.INSECTICIDE);
+            var tools = new ToolController(equipment, new GameWorld(500, 300));
+            tools.toggle(ToolCategory.COMBAT);
+            var canvas = new Canvas(500, 300);
+            var toolbar = new Region();
+            toolbar.resizeRelocate(200, 100, 100, 100);
+            var pointer = new ToolPointer(canvas, new ToolAssets(), toolbar);
+            for (int x : new int[]{100, 420}) {
+                var aim = new Point2D(x, 150);
+                assertTrue(pointer.press(tools, x, 150, 0));
+                pointer.update(tools, aim, false);
+                pointer.render();
+                var image = snapshot(canvas);
+                assertTrue(hasVisiblePixels(new WritableImage(image.getPixelReader(), x - 24, 126, 48, 48)));
+                tools.release();
+                canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+                pointer.update(tools, aim, false);
+                pointer.render();
+                var idle = snapshot(canvas);
+                assertFalse(hasVisiblePixels(new WritableImage(idle.getPixelReader(), x - 24, 126, 48, 48)));
+                canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            }
+            assertTrue(pointer.press(tools, 100, 150, 0));
+            pointer.update(tools, new Point2D(250, 150), false);
+            assertFalse(pointer.isVisible());
+            assertTrue(tools.activeContinuousTool().isEmpty());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
     }
 
     private static WritableImage snapshot(Canvas canvas) {

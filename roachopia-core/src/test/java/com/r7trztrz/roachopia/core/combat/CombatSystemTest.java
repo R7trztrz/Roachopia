@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,8 +81,9 @@ class CombatSystemTest {
         tools.release();
         tools.toggle(ToolCategory.COLLECTION);
         tools.moveTo(300, 300);
+        var timeline = new CombatTimeline(world, tools, new Random(1), events -> {});
         for (int i = 0; i < fps; i++) {
-            tools.advanceWorld(1.0 / fps, combat::resolveStrike);
+            timeline.advance(1.0 / fps);
         }
         assertEquals(1, world.gameTimeSeconds(), 1e-12);
         assertEquals(1, world.corpses().size());
@@ -98,16 +101,54 @@ class CombatSystemTest {
         controller.release();
         assertTrue(equipment.unlock(ToolId.SWATTER));
         assertTrue(controller.press(20, 20));
-        var times = new java.util.ArrayList<Double>();
-        controller.advanceWorld(.1, action -> times.add(combat.resolveStrike(action).get(0).timeSeconds()));
-        assertEquals(java.util.List.of(.06, .08), times);
+        var times = new ArrayList<Double>();
+        new CombatTimeline(world, controller, new Random(1),
+                events -> times.add(events.get(0).timeSeconds())).advance(.1);
+        assertEquals(List.of(.06, .08), times);
         assertEquals(.1, world.gameTimeSeconds(), 1e-12);
+    }
+
+    @Test
+    void routesImmediateActionsToSeparateHandlersBeforeDelayedStrike() {
+        var equipment = new Equipment(catalog);
+        var controller = new ToolController(equipment, world);
+        var lightning = new ArrayList<ToolController.Action>();
+        var cleaning = new ArrayList<ToolController.Action>();
+        var impacts = new ArrayList<CombatEvent>();
+        var timeline = new CombatTimeline(world, controller, new Random(1),
+                impacts::addAll, lightning::add, cleaning::add);
+        controller.toggle(ToolCategory.COMBAT);
+        assertTrue(controller.press(10, 20));
+        controller.release();
+        for (var id : List.of(ToolId.SWATTER, ToolId.ELECTRIC_SWATTER,
+                ToolId.INSECTICIDE, ToolId.CHAIN_STUN_GUN)) {
+            assertTrue(equipment.unlock(id));
+        }
+        assertTrue(controller.press(30, 40));
+        controller.toggle(ToolCategory.CLEANING);
+        for (var id : List.of(ToolId.SPONGE, ToolId.BRUSH, ToolId.CLEANING_SPRAY)) {
+            assertTrue(equipment.unlock(id));
+        }
+        assertTrue(controller.press(50, 60));
+        controller.putAway();
+
+        timeline.advance(0);
+        assertEquals(List.of(new ToolController.Action(catalog.get(ToolId.CHAIN_STUN_GUN),
+                30, 40, 0)), lightning);
+        assertEquals(List.of(new ToolController.Action(catalog.get(ToolId.CLEANING_SPRAY),
+                50, 60, 0)), cleaning);
+        assertTrue(impacts.isEmpty());
+        timeline.advance(.1);
+        assertEquals(1, impacts.size());
+        assertEquals(.08, impacts.get(0).timeSeconds(), 1e-12);
+        assertEquals(1, lightning.size());
+        assertEquals(1, cleaning.size());
     }
 
     @Test
     void missStillPublishesAnImpact() {
         var action = new ToolController.Action(catalog.get(ToolId.SWATTER), 100, 100, 0);
-        assertEquals(java.util.List.of(new CombatEvent.Impact(action, 0)), combat.resolveStrike(action));
+        assertEquals(List.of(new CombatEvent.Impact(action, 0)), combat.resolveStrike(action));
     }
 
     @Test

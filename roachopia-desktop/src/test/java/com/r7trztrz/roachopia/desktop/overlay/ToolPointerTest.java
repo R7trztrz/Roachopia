@@ -1,8 +1,11 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.combat.CombatSystem;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.JavaFxExtension;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
+import java.util.Random;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -211,6 +215,68 @@ class ToolPointerTest {
         });
         Platform.runLater(task);
         task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void overlappingSwattersResolveAndRecoverIndependently() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(500, 300);
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            var tools = new ToolController(equipment, world);
+            var combat = new CombatSystem(world, new Random(1));
+            var canvas = new Canvas(500, 300);
+            var pointer = new ToolPointer(canvas, new ToolAssets());
+            for (int x : new int[]{140, 450, 455, 325}) {
+                world.spawnRoach().orElseThrow().reposition(x, 150, 0);
+            }
+
+            tools.toggle(ToolCategory.COMBAT);
+            assertTrue(equipment.unlock(ToolId.SWATTER));
+            assertTrue(pointer.press(tools, 100, 150, 0));
+            tools.release();
+            assertTrue(equipment.unlock(ToolId.ELECTRIC_SWATTER));
+            assertTrue(pointer.press(tools, 400, 150, 0));
+            tools.putAway();
+            assertEquals(.28, tools.remainingCooldown(ToolId.SWATTER), 1e-9);
+            assertEquals(.22, tools.remainingCooldown(ToolId.ELECTRIC_SWATTER), 1e-9);
+            tools.advanceWorld(.02, action -> fail("Premature impact"));
+            pointer.advanceStrike(world.gameTimeSeconds());
+            pointer.render();
+            assertBothSidesVisible(canvas);
+
+            // The faster second strike lands first. Each victim gets its own splatter roll.
+            tools.advanceWorld(.02, action -> pointer.showImpact(combat.resolveStrike(action)));
+            assertEquals(2, world.corpses().size());
+            assertEquals(CorpseAppearance.CHARRED, world.corpses().get(0).corpseAppearance());
+            assertEquals(CorpseAppearance.FLATTENED, world.corpses().get(1).corpseAppearance());
+            assertEquals(1, world.stains().size());
+            tools.advanceWorld(.02, action -> pointer.showImpact(combat.resolveStrike(action)));
+            assertEquals(3, world.corpses().size());
+            assertEquals(ToolId.SWATTER, world.corpses().get(2).killingTool());
+            assertEquals(2, world.stains().size());
+            assertEquals(1, world.roaches().size());
+
+            // Both heads have recovered, leaving only the two fading contact effects.
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            pointer.advanceStrike(.171);
+            pointer.render();
+            assertBothSidesVisible(canvas);
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            pointer.advanceStrike(.30);
+            pointer.render();
+            assertFalse(hasVisiblePixels(snapshot(canvas)));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    private static void assertBothSidesVisible(Canvas canvas) {
+        var pixels = snapshot(canvas).getPixelReader();
+        for (int x : new int[]{0, 250}) {
+            var half = new WritableImage(pixels, x, 0, 250, 300);
+            assertTrue(hasVisiblePixels(half), "Missing strike near x=" + x);
+        }
     }
 
     private static WritableImage snapshot(Canvas canvas) {

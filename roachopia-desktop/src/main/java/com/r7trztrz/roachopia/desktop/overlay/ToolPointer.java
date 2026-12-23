@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.combat.CombatEvent;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
@@ -9,6 +10,9 @@ import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Draws the selected tool on the shared canvas, leaving native cursors on overlay controls.
@@ -23,8 +27,9 @@ final class ToolPointer {
     private double x;
     private double y;
     private ToolId visibleTool;
-    private Strike strike;
-    private ToolAnimations.Pose pose;
+    private final List<Strike> strikes = new ArrayList<>();
+    private final StrikeEffects effects;
+    private double gameTime;
 
     /**
      * The committed animation survives pointer cancellation and tool changes.
@@ -38,6 +43,7 @@ final class ToolPointer {
     ToolPointer(Canvas canvas, ToolAssets assets, Node... controls) {
         this.canvas = canvas;
         this.assets = assets;
+        effects = new StrikeEffects(assets.animations().impactSeconds());
         this.controls = controls.clone();
     }
 
@@ -50,31 +56,33 @@ final class ToolPointer {
         if (animation == null || !tools.press(x, y)) {
             return false;
         }
-        strike = new Strike(tool.id(), x, y, now, spec.impactDelaySeconds(), animation);
-        pose = animation.sample(0, spec.impactDelaySeconds());
+        strikes.add(new Strike(tool.id(), x, y, now, spec.impactDelaySeconds(), animation));
+        gameTime = now;
         return true;
     }
 
+    void showImpact(List<CombatEvent> events) {
+        effects.add(events);
+    }
+
     void advanceStrike(double now) {
-        if (strike == null) {
-            return;
-        }
-        double elapsed = now - strike.start();
-        double impact = strike.start() + strike.delay();
-        // Use the same clock tolerance as the action queue at the impact boundary.
-        if (Math.nextUp(now) >= impact) {
-            elapsed = Math.max(elapsed, strike.delay());
-        }
-        if (Math.nextUp(now) >= impact + strike.animation().recoverySeconds()) {
-            cancelStrike();
-        } else {
-            pose = strike.animation().sample(elapsed, strike.delay());
-        }
+        gameTime = now;
+        strikes.removeIf(s -> Math.nextUp(now) >= s.start() + s.delay() + s.animation().recoverySeconds());
+        effects.advance(now);
     }
 
     void cancelStrike() {
-        strike = null;
-        pose = null;
+        strikes.clear();
+        effects.clear();
+    }
+
+    private Strike activeStrike(ToolId id) {
+        for (var strike : strikes) {
+            if (strike.id() == id) {
+                return strike;
+            }
+        }
+        return null;
     }
 
     /** Use the same sample as the world, including when the pointer has stopped moving. */
@@ -88,7 +96,8 @@ final class ToolPointer {
         }
         x = position.getX();
         y = position.getY();
-        if (strike != null && strike.id() == selected.get().id()) {
+        var strike = activeStrike(selected.get().id());
+        if (strike != null) {
             // Keep diagnostic guides at the locked action point while the mouse moves freely.
             tools.moveTo(strike.x(), strike.y());
         } else {
@@ -122,10 +131,16 @@ final class ToolPointer {
 
     /** Draw above the world, allowing the texture to clip naturally at the playfield edges. */
     void render() {
-        if (strike != null) {
-            draw(strike.id(), strike.x(), strike.y(), pose);
+        effects.render(canvas.getGraphicsContext2D(), gameTime);
+        for (var strike : strikes) {
+            double elapsed = gameTime - strike.start();
+            // Use the same clock tolerance as the action queue at the impact boundary.
+            if (Math.nextUp(gameTime) >= strike.start() + strike.delay()) {
+                elapsed = Math.max(elapsed, strike.delay());
+            }
+            draw(strike.id(), strike.x(), strike.y(), strike.animation().sample(elapsed, strike.delay()));
         }
-        if (visibleTool != null && (strike == null || visibleTool != strike.id())) {
+        if (visibleTool != null && activeStrike(visibleTool) == null) {
             draw(visibleTool, x, y, ToolAnimations.Pose.REST);
         }
     }

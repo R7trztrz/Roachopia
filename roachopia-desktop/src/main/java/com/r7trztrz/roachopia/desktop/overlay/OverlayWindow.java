@@ -108,7 +108,7 @@ public final class OverlayWindow {
             if (metrics != null) {
                 metrics.beginFrame();
             }
-            tools.advanceWorld(deltaSeconds, combat::resolveStrike);
+            tools.advanceWorld(deltaSeconds, action -> pointer.showImpact(combat.resolveStrike(action)));
             population.set(world.roaches().size());
             pointer.advanceStrike(world.gameTimeSeconds());
             // Idle transparent pixels receive no mouse events. Sample once in logical screen

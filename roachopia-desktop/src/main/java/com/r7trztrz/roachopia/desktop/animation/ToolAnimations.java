@@ -3,16 +3,18 @@ package com.r7trztrz.roachopia.desktop.animation;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Visual-only strike parameters. The combat definition remains the sole source of impact timing.
  *
  * @author Simon Tian
  */
-public record ToolAnimations(int schemaVersion, Map<ToolId, Strike> strikes) {
+public record ToolAnimations(int schemaVersion, double impactSeconds, Map<ToolId, Strike> strikes) {
     public ToolAnimations {
         strikes = Map.copyOf(strikes);
-        if (schemaVersion != 1 || !strikes.containsKey(ToolId.SLIPPER)) {
+        if (schemaVersion != 1 || !Double.isFinite(impactSeconds) || impactSeconds <= 0
+                || !strikes.keySet().equals(Set.of(ToolId.SLIPPER, ToolId.SWATTER, ToolId.ELECTRIC_SWATTER))) {
             throw new IllegalArgumentException("Invalid tool animation manifest");
         }
     }

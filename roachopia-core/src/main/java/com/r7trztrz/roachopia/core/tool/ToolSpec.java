@@ -15,10 +15,14 @@ public sealed interface ToolSpec {
      * @author Simon Tian
      */
     record StrikeSpec(double radius, double cooldownSeconds, double impactDelaySeconds,
-                      double splatterProbability) implements ToolSpec {
+                      double splatterProbability, double startleRadius) implements ToolSpec {
         public StrikeSpec {
             positive("radius", radius);
             positive("cooldownSeconds", cooldownSeconds);
+            positive("startleRadius", startleRadius);
+            if (startleRadius < radius) {
+                throw new IllegalArgumentException("startleRadius must cover the strike radius");
+            }
             if (!(impactDelaySeconds >= 0 && impactDelaySeconds <= cooldownSeconds)) {
                 throw new IllegalArgumentException("impactDelaySeconds must be between zero and cooldownSeconds");
             }
@@ -33,9 +37,15 @@ public sealed interface ToolSpec {
      *
      * @author Simon Tian
      */
-    record SprayAttackSpec(double radius) implements ToolSpec {
+    record SprayAttackSpec(double radius, double lethalContactSeconds, double retentionSeconds,
+                           double recoveryRate) implements ToolSpec {
         public SprayAttackSpec {
             positive("radius", radius);
+            positive("lethalContactSeconds", lethalContactSeconds);
+            positive("recoveryRate", recoveryRate);
+            if (!Double.isFinite(retentionSeconds) || retentionSeconds < 0) {
+                throw new IllegalArgumentException("retentionSeconds must be finite and non-negative");
+            }
         }
     }
 

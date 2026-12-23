@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -64,12 +65,15 @@ public final class OverlayWindow {
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
     private final ToolController tools;
-    private final ToolPointer pointer;
+    private final CombatTimeline timeline;
+    private final ToolInput toolInput;
+    private final ToolRenderer toolRenderer;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
-    private final FrameMetrics metrics = Boolean.getBoolean("roachopia.dev") ? new FrameMetrics() : null;
+    private final FrameMetrics metrics;
+    private final DeveloperWindow developer;
     private PerformancePanel panel;
     private int frameLimit = 60;
     private boolean firstShow = true;
@@ -81,7 +85,8 @@ public final class OverlayWindow {
         }
 
         // Resolve the complete pack once, before showing the always-on-top window.
-        Equipment equipment = new Equipment(ToolCatalogLoader.load());
+        var catalog = ToolCatalogLoader.load();
+        Equipment equipment = new Equipment(catalog);
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
         var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
@@ -92,27 +97,45 @@ public final class OverlayWindow {
         ToolAssets toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         Button close = createCloseButton();
-        pointer = new ToolPointer(canvas, toolAssets, toolbar, close);
+        toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
+        toolRenderer = new ToolRenderer(canvas, toolAssets);
+        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(),
+                toolRenderer::onCombatEvents, toolAssets.laserSight(), toolRenderer::onCleaningEvent);
+        stage = new Stage(StageStyle.TRANSPARENT);
+        metrics = settings.developer() ? new FrameMetrics() : null;
+        developer = settings.developer() ? new DeveloperWindow(this, catalog, equipment, tool -> {
+            putAwayTool();
+            toolbar.refreshTool(tool);
+        }, this::clearDesktop) : null;
         Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
             if (metrics != null) {
                 metrics.beginFrame();
             }
-            world.update(deltaSeconds);
-            // Idle transparent pixels receive no mouse events. Sample once in logical screen
-            // coordinates and let JavaFX account for the window origin and display scale.
+            // Sample once even over transparent pixels. Preserve the start of a held sweep.
             var position = canvas.screenToLocal(mouse.getMousePosition());
+            double previousX = tools.x();
+            double previousY = tools.y();
+            toolInput.update(position, toolbar.isDragging());
+            timeline.advance(deltaSeconds, previousX, previousY);
+            toolInput.advance(world.gameTimeSeconds());
+            toolRenderer.advance(world.gameTimeSeconds());
             if (position == null) {
                 world.clearMouse();
             } else {
                 world.observeMouse(position.getX(), position.getY());
             }
-            pointer.update(tools, position, toolbar.isDragging());
+            population.set(world.roaches().size());
             if (metrics != null) {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
-            pointer.render();
+            toolRenderer.render(toolInput.frame());
+            if (developer != null) {
+                developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
+                        toolInput.isVisible(), toolAssets.laserSight());
+                developer.refresh(world);
+            }
             if (metrics != null) {
                 metrics.endFrame();
                 if (panel != null) {
@@ -121,7 +144,6 @@ public final class OverlayWindow {
             }
         });
 
-        stage = new Stage(StageStyle.TRANSPARENT);
         stage.setTitle("Roachopia Overlay");
         stage.setResizable(false);
         stage.setAlwaysOnTop(true);
@@ -140,7 +162,10 @@ public final class OverlayWindow {
                 clearToolInput();
             }
         });
-        installPerformanceShortcut(scene);
+        installDeveloperShortcuts(scene);
+        if (developer != null) {
+            installDeveloperShortcuts(developer.scene());
+        }
         stage.setScene(scene);
 
         // All exit paths, including controller shutdown, hide the same stage.
@@ -211,6 +236,24 @@ public final class OverlayWindow {
         }
         bindToolKey(scene, settings.shortcut(InputAction.CANCEL_TOOL), this::putAwayTool);
         bindToolKey(scene, settings.shortcut(InputAction.EJECT_CANISTER), tools::ejectCanister);
+        // The shared canvas sits below all controls, so UI clicks cannot start a strike.
+        canvas.addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY && !toolbar.isDragging()
+                    && toolInput.press(event.getX(), event.getY(), world.gameTimeSeconds())) {
+                event.consume();
+            }
+        });
+        canvas.addEventHandler(MouseEvent.MOUSE_DRAGGED, event -> {
+            if (event.isPrimaryButtonDown()) {
+                toolInput.drag(canvas.sceneToLocal(event.getSceneX(), event.getSceneY()), toolbar.isDragging());
+            }
+        });
+        scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY) {
+                toolInput.drag(canvas.sceneToLocal(event.getSceneX(), event.getSceneY()), toolbar.isDragging());
+                toolInput.release();
+            }
+        });
         scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
         scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             if (event.getButton() == MouseButton.SECONDARY && tools.selectedTool().isPresent()) {
@@ -246,8 +289,9 @@ public final class OverlayWindow {
         toolbar.showSelection(selected.map(ToolDefinition::category).orElse(null));
         stage.getScene().setFill(selected.isPresent() ? CAPTURE_FILL : Color.TRANSPARENT);
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
-        if (selected.isEmpty() && pointer.clear()) {
+        if (selected.isEmpty() && toolInput.clear()) {
             renderer.render(world);
+            toolRenderer.render(toolInput.frame());
         }
     }
 
@@ -258,11 +302,29 @@ public final class OverlayWindow {
         putAwayTool();
     }
 
-    /** Register a local accelerator only in developer mode. */
-    public void installPerformanceShortcut(Scene scene) {
-        if (metrics != null) {
+    /** Developer accelerators stay local to the game windows. */
+    public void installDeveloperShortcuts(Scene scene) {
+        if (developer != null) {
+            scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F4), this::toggleDeveloperWindow);
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F3), this::togglePanel);
         }
+    }
+
+    public void toggleDeveloperWindow() {
+        if (developer != null) {
+            developer.refresh(world);
+            developer.toggle();
+        }
+    }
+
+    private void clearDesktop() {
+        toolInput.clearDesktop();
+        toolRenderer.clear();
+        timeline.clearDesktop();
+        clearToolInput();
+        population.set(0);
+        renderer.render(world);
+        developer.refresh(world);
     }
 
     private void togglePanel() {
@@ -336,8 +398,19 @@ public final class OverlayWindow {
 
     /** Both automatic and manual arrivals use the world's population limit. */
     public void spawnRoach() {
-        if (stage.isShowing() && world.spawnRoach().isPresent()) {
-            population.set(world.roaches().size());
+        spawnRoaches(1);
+    }
+
+    void spawnRoaches(int count) {
+        if (!stage.isShowing()) {
+            return;
+        }
+        for (int i = 0; i < count && world.canSpawn(); i++) {
+            world.spawnRoach();
+        }
+        population.set(world.roaches().size());
+        if (developer != null) {
+            developer.refresh(world);
         }
     }
 
@@ -366,6 +439,9 @@ public final class OverlayWindow {
     }
 
     public void close() {
+        if (developer != null) {
+            developer.close();
+        }
         stage.close();
     }
 }

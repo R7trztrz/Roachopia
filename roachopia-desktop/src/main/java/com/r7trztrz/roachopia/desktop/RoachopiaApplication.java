@@ -51,8 +51,8 @@ public final class RoachopiaApplication extends Application {
         Scene scene = new Scene(content, 640, 400, Color.web("#f8f6ef"));
         try {
             OverlayWindow overlay = new OverlayWindow(settings);
-            content.getChildren().add(createControls(overlay));
-            overlay.installPerformanceShortcut(scene);
+            content.getChildren().add(createControls(overlay, settings.developer()));
+            overlay.installDeveloperShortcuts(scene);
             // Closing the primary stage must also dismiss the independent overlay.
             stage.setOnHidden(event -> overlay.close());
         } catch (IOException error) {
@@ -68,7 +68,7 @@ public final class RoachopiaApplication extends Application {
         stage.show();
     }
 
-    private VBox createControls(OverlayWindow overlay) {
+    private VBox createControls(OverlayWindow overlay, boolean developer) {
         Button show = new Button("显示覆盖层");
         Button hide = new Button("隐藏覆盖层");
         show.setOnAction(event -> overlay.show());
@@ -102,6 +102,11 @@ public final class RoachopiaApplication extends Application {
         Button resetToolbar = new Button("复位工具栏");
         resetToolbar.setOnAction(event -> overlay.resetToolbar());
         HBox actions = new HBox(12, show, hide, resetToolbar);
+        if (developer) {
+            Button debug = new Button("开发工具 (F4)");
+            debug.setOnAction(event -> overlay.toggleDeveloperWindow());
+            actions.getChildren().add(debug);
+        }
         actions.setAlignment(Pos.CENTER);
         ChoiceBox<Integer> fps = new ChoiceBox<>();
         fps.setId("frame-rate");

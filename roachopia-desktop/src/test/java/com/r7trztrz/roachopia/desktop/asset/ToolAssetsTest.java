@@ -25,7 +25,7 @@ class ToolAssetsTest {
     void loadsTheWholeSetAndSharesEachImage() throws IOException {
         var assets = new ToolAssets();
         var images = new HashSet<>();
-        var layered = Set.of(ToolId.TWEEZERS, ToolId.TONGS, ToolId.SCOOP);
+        var layered = Set.of(ToolId.TWEEZERS, ToolId.TONGS, ToolId.SCOOP, ToolId.ELECTRIC_SCRUBBER);
         for (ToolId id : ToolId.values()) {
             assertTrue(images.add(assets.image(id)));
             assertSame(assets.image(id), assets.image(id));

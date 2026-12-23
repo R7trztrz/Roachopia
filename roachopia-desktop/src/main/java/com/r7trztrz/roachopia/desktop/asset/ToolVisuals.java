@@ -53,6 +53,15 @@ public record ToolVisuals(int schemaVersion, Map<ToolId, Visual> tools,
             }
         }
 
+        /** Keep the sprite and any effects emitted by its nozzle on the same side. */
+        public boolean mirrored(double x, double y, double canvasWidth) {
+            double left = pointerOffset.x() - width * hotspot.x();
+            double top = pointerOffset.y() - height * hotspot.y();
+            boolean sideMounted = left >= 0 && x + left + width > canvasWidth;
+            boolean tightCorner = x + left > canvasWidth - width / 4 && y + top + height < height / 4;
+            return x > canvasWidth / 2 && (sideMounted || tightCorner);
+        }
+
         private static boolean positive(double value) {
             return Double.isFinite(value) && value > 0;
         }

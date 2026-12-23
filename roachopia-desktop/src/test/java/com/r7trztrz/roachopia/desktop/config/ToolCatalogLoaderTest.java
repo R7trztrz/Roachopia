@@ -42,12 +42,13 @@ class ToolCatalogLoaderTest {
     @Test
     void preservesActionParametersInGameSeconds() throws IOException {
         var catalog = ToolCatalogLoader.load();
-        assertEquals(new ToolSpec.StrikeSpec(32, .35, .08, 1), catalog.get(ToolId.SLIPPER).spec());
-        assertEquals(new ToolSpec.StrikeSpec(64, .22, .04, .5), catalog.get(ToolId.ELECTRIC_SWATTER).spec());
-        assertEquals(new ToolSpec.SprayAttackSpec(80), catalog.get(ToolId.INSECTICIDE).spec());
+        assertEquals(new ToolSpec.StrikeSpec(32, .35, .08, 1, 96), catalog.get(ToolId.SLIPPER).spec());
+        assertEquals(new ToolSpec.StrikeSpec(48, .28, .06, 1, 120), catalog.get(ToolId.SWATTER).spec());
+        assertEquals(new ToolSpec.StrikeSpec(64, .22, .04, .5, 144), catalog.get(ToolId.ELECTRIC_SWATTER).spec());
+        assertEquals(new ToolSpec.SprayAttackSpec(80, .25, .15, .5), catalog.get(ToolId.INSECTICIDE).spec());
         assertEquals(new ToolSpec.ChainLightningSpec(.8, 180, 25, .025), catalog.get(ToolId.CHAIN_STUN_GUN).spec());
         assertEquals(new ToolSpec.WipeSpec(36, 2, 24), catalog.get(ToolId.SPONGE).spec());
-        assertEquals(new ToolSpec.SprayCleanSpec(64, 4), catalog.get(ToolId.CLEANING_SPRAY).spec());
+        assertEquals(new ToolSpec.SprayCleanSpec(96, 4), catalog.get(ToolId.CLEANING_SPRAY).spec());
         assertEquals(new ToolSpec.ScrubSpec(96, 5, .32), catalog.get(ToolId.ELECTRIC_SCRUBBER).spec());
         assertEquals(new ToolSpec.GrabSpec(24, 2), catalog.get(ToolId.TONGS).spec());
         assertEquals(new ToolSpec.ScoopSpec(40, 5), catalog.get(ToolId.SCOOP).spec());

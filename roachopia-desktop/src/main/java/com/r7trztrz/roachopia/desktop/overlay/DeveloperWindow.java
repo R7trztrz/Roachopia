@@ -1,0 +1,150 @@
+package com.r7trztrz.roachopia.desktop.overlay;
+
+import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.tool.ToolCatalog;
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
+import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Label;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+
+import java.util.Locale;
+import java.util.function.Consumer;
+
+/**
+ * Session-only controls for testing equipment and world state without a shop or a save file.
+ *
+ * @author Simon Tian
+ */
+final class DeveloperWindow {
+    private final Stage stage = new Stage();
+    private final Label counts = new Label();
+    private final DebugGuides guides = new DebugGuides();
+    private int alive = -1;
+    private int corpses;
+    private int stains;
+
+    DeveloperWindow(OverlayWindow overlay, ToolCatalog catalog, Equipment equipment,
+                    Consumer<ToolDefinition> onEquip, Runnable clear) {
+        stage.setTitle("Roachopia · 开发工具");
+        stage.setAlwaysOnTop(true);
+        stage.setResizable(false);
+
+        var slots = new GridPane();
+        slots.setHgap(14);
+        slots.setVgap(9);
+        for (var category : ToolCategory.values()) {
+            var choices = catalog.toolsIn(category);
+            var starter = equipment.equipped(category);
+            var picker = new ChoiceBox<String>();
+            picker.setId("dev-" + category.name().toLowerCase(Locale.ROOT));
+            picker.setPrefWidth(210);
+            for (var tool : choices) {
+                if (!equipment.owns(tool.id()) && !equipment.unlock(tool.id())) {
+                    throw new IllegalStateException("Cannot unlock " + tool.id());
+                }
+                picker.getItems().add("Lv." + tool.level() + "   " + ToolMessages.name(tool.id()));
+            }
+            // Unlocking normally equips each upgrade. Restore the original selection.
+            equipment.equip(starter.id());
+            picker.getSelectionModel().select(choices.indexOf(starter));
+            picker.setOnAction(event -> {
+                int index = picker.getSelectionModel().getSelectedIndex();
+                if (index >= 0 && equipment.equip(choices.get(index).id())) {
+                    onEquip.accept(choices.get(index));
+                }
+            });
+            var label = new Label(ToolMessages.categoryName(category));
+            label.setLabelFor(picker);
+            slots.addRow(slots.getRowCount(), label, picker);
+        }
+
+        counts.setId("dev-counts");
+        var actions = new HBox(7);
+        for (int amount : new int[]{1, 10, 50}) {
+            Button spawn = new Button("+" + amount);
+            spawn.setId("dev-spawn-" + amount);
+            spawn.disableProperty().bind(overlay.showingProperty().not()
+                    .or(overlay.populationProperty().greaterThanOrEqualTo(overlay.maxRoaches())));
+            spawn.setOnAction(event -> overlay.spawnRoaches(amount));
+            actions.getChildren().add(spawn);
+            HBox.setHgrow(spawn, Priority.ALWAYS);
+            spawn.setMaxWidth(Double.MAX_VALUE);
+        }
+        Button reset = new Button("清空桌面");
+        reset.setId("dev-clear");
+        reset.getStyleClass().add("clear");
+        reset.setOnAction(event -> clear.run());
+        actions.getChildren().add(reset);
+
+        var options = new GridPane();
+        options.setHgap(20);
+        options.setVgap(10);
+        int index = 0;
+        for (var guide : DebugGuides.Guide.values()) {
+            var option = new CheckBox(guide.label);
+            option.setId("dev-" + guide.name().toLowerCase(Locale.ROOT));
+            option.setOnAction(event -> guides.set(guide, option.isSelected()));
+            options.add(option, index % 2, index / 2);
+            index++;
+        }
+        var poison = new CheckBox("中毒进度（待接入杀虫剂）");
+        poison.setDisable(true);
+        options.add(poison, 0, 2, 2, 1);
+
+        var root = new VBox(11, heading("装备切换"), slots, heading("桌面状态"), counts,
+                actions, heading("判定显示"), options);
+        root.setId("developer-tools");
+        var scene = new Scene(root);
+        scene.getStylesheets().add(getClass().getResource("/styles/developer.css").toExternalForm());
+        stage.setScene(scene);
+    }
+
+    private static Label heading(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("heading");
+        return label;
+    }
+
+    Scene scene() {
+        return stage.getScene();
+    }
+
+    DebugGuides guides() {
+        return guides;
+    }
+
+    void refresh(GameWorld world) {
+        int nextAlive = world.roaches().size();
+        int nextCorpses = world.corpses().size();
+        int nextStains = world.stains().size();
+        if (alive != nextAlive || corpses != nextCorpses || stains != nextStains) {
+            alive = nextAlive;
+            corpses = nextCorpses;
+            stains = nextStains;
+            counts.setText("存活  " + alive + " / " + world.config().maxRoaches()
+                    + "     尸体  " + corpses + "     污渍  " + stains);
+        }
+    }
+
+    void toggle() {
+        if (stage.isShowing()) {
+            stage.hide();
+        } else {
+            stage.show();
+        }
+    }
+
+    void close() {
+        stage.close();
+    }
+}

@@ -65,10 +65,12 @@ class SettingsStoreTest {
     }
 
     @Test
-    void developerProfileHasIndependentStorageAndReservesF3() throws IOException {
+    void developerProfileHasIndependentStorageAndReservesDeveloperKeys() throws IOException {
         var normal = new SettingsStore(gameRoot, false);
         var developer = new SettingsStore(gameRoot, true);
         normal.save(normal.current().withBinding(CANCEL_TOOL, "F3"));
+        assertThrows(IllegalArgumentException.class, () -> developer.save(normal.current()));
+        normal.save(normal.current().withBinding(CANCEL_TOOL, "F4"));
         assertThrows(IllegalArgumentException.class, () -> developer.save(normal.current()));
         developer.save(developer.current().withBinding(CANCEL_TOOL, "ALT+Q"));
         assertTrue(Files.isRegularFile(gameRoot.resolve("config/dev/settings.json")));

@@ -71,9 +71,17 @@ final class PreviewTimeline extends VBox {
     }
 
     void setCycle(String name, double seconds, boolean restart) {
+        setCycle(name, seconds, restart, false);
+    }
+
+    /** Tool tuning should hold the inspected instant even when an effect changes duration. */
+    void setCycle(String name, double seconds, boolean restart, boolean preserveTime) {
+        double previous = playback.seconds();
         playback.setDuration(seconds);
         if (restart) {
             playback.seek(0);
+        } else if (preserveTime) {
+            playback.seek(previous / seconds);
         }
         duration.setText(String.format(Locale.ROOT, "%s   ·   %.2f s / 周期", name, seconds));
         ticks.getChildren().clear();

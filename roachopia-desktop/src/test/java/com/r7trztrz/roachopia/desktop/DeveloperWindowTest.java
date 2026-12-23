@@ -1,0 +1,114 @@
+package com.r7trztrz.roachopia.desktop;
+
+import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
+import javafx.application.Platform;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Label;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Verifies developer controls in isolated sessions with real JavaFX stages.
+ *
+ * @author Simon Tian
+ */
+@EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
+@ExtendWith(JavaFxExtension.class)
+class DeveloperWindowTest {
+    @Test
+    void normalModeHasNoDeveloperControls(@TempDir Path root) throws Exception {
+        run(root, false, main -> {
+            assertFalse(main.getScene().getAccelerators().containsKey(new KeyCodeCombination(KeyCode.F4)));
+            assertFalse(main.getScene().getRoot().lookupAll(".button").stream()
+                    .anyMatch(node -> ((Button) node).getText().contains("F4")));
+            pressF4(main);
+            assertTrue(Window.getWindows().stream().noneMatch(w -> w.getScene().lookup("#developer-tools") != null));
+        });
+    }
+
+    @Test
+    void switchesAllSlotsAndRespectsPopulationLimit(@TempDir Path root) throws Exception {
+        run(root, true, main -> {
+            pressF4(main);
+            Stage debug = find("#developer-tools");
+            assertTrue(((Button) debug.getScene().lookup("#dev-spawn-10")).isDisabled());
+            button(main, "显示覆盖层").fire();
+            var overlay = find("#floating-toolbar");
+            for (String slot : new String[]{"combat", "cleaning", "collection"}) {
+                var picker = (ChoiceBox<?>) debug.getScene().lookup("#dev-" + slot);
+                var tool = (Button) overlay.getScene().lookup("#toolbar-" + slot);
+                assertEquals(5, picker.getItems().size());
+                assertEquals(0, picker.getSelectionModel().getSelectedIndex());
+                for (int level = 1; level <= 5; level++) {
+                    picker.getSelectionModel().select(level - 1);
+                    assertTrue(tool.getTooltip().getText().contains("Lv." + level));
+                    assertNotNull(((ImageView) tool.lookup(".image-view")).getImage());
+                }
+            }
+            assertTrue(debug.getScene().getRoot().lookupAll(".check-box").stream()
+                    .noneMatch(node -> ((CheckBox) node).isSelected()));
+            var spawn = (Button) debug.getScene().lookup("#dev-spawn-50");
+            spawn.fire();
+            spawn.fire();
+            assertTrue(spawn.isDisabled());
+            assertTrue(((Label) main.getScene().lookup("#population")).getText().contains("100 / 100"));
+            ((Button) debug.getScene().lookup("#dev-clear")).fire();
+            assertFalse(spawn.isDisabled());
+            assertTrue(((Label) debug.getScene().lookup("#dev-counts")).getText().contains("0 / 100"));
+            assertTrue(((Button) overlay.getScene().lookup("#toolbar-combat")).getTooltip().getText().contains("Lv.5"));
+            pressF4(debug);
+            assertFalse(debug.isShowing());
+            pressF4(overlay);
+            assertTrue(debug.isShowing());
+            main.close();
+            assertFalse(debug.isShowing());
+        });
+    }
+
+    private void run(Path root, boolean developer, java.util.function.Consumer<Stage> check) throws Exception {
+        var store = new SettingsStore(root, developer);
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            var main = new Stage();
+            try {
+                new RoachopiaApplication().start(main, store);
+                check.accept(main);
+            } finally {
+                main.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    private Stage find(String selector) {
+        return Window.getWindows().stream().filter(Stage.class::isInstance).map(Stage.class::cast)
+                .filter(stage -> stage.getScene().lookup(selector) != null).findFirst().orElseThrow();
+    }
+
+    private Button button(Stage main, String text) {
+        return main.getScene().getRoot().lookupAll(".button").stream().map(Button.class::cast)
+                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private void pressF4(Stage stage) {
+        stage.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
+                "", "", KeyCode.F4, false, false, false, false));
+    }
+}

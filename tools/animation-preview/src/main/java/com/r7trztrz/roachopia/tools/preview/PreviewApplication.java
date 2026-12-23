@@ -9,7 +9,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 /**
- * Opens the developer workspace without creating the game world or overlay.
+ * Opens the developer workspace without launching the game overlay or loading player data.
  *
  * @author Simon Tian
  */

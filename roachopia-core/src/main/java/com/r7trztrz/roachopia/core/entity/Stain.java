@@ -20,7 +20,7 @@ public final class Stain implements WorldEntity {
      * @author Simon Tian
      */
     public enum Shape {
-        ROUND, OVAL, STARBURST, SCATTERED
+        ROUND, OVAL, STARBURST, SCATTERED, DRIPPING
     }
 
     private static final Shape[] SHAPES = Shape.values();
@@ -30,12 +30,19 @@ public final class Stain implements WorldEntity {
     private final double y;
     private final Shape shape;
     private final double rotation;
+    private final double createdAtSeconds;
     private final double size;
     private final int maxDurability;
     private int durability;
 
     /** Creates a full-strength stain, allowing variants to specify their size and durability. */
     public Stain(UUID id, double x, double y, Shape shape, double rotation, double size, int maxDurability) {
+        this(id, x, y, shape, rotation, size, maxDurability, 0);
+    }
+
+    private Stain(UUID id, double x, double y, Shape shape, double rotation, double size,
+                  int maxDurability, double createdAtSeconds) {
+        this.createdAtSeconds = createdAtSeconds;
         this.id = Objects.requireNonNull(id, "id");
         this.shape = Objects.requireNonNull(shape, "shape");
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
@@ -63,7 +70,7 @@ public final class Stain implements WorldEntity {
             throw new IllegalArgumentException("A non-splattering kill cannot create a stain");
         }
         return new Stain(UUID.randomUUID(), corpse.x(), corpse.y(), SHAPES[random.nextInt(SHAPES.length)],
-                random.nextDouble(360.0), DEFAULT_SIZE, DEFAULT_DURABILITY);
+                random.nextDouble(360.0), DEFAULT_SIZE, DEFAULT_DURABILITY, corpse.deathTimeSeconds());
     }
 
     @Override
@@ -87,6 +94,11 @@ public final class Stain implements WorldEntity {
 
     public double rotation() {
         return rotation;
+    }
+
+    /** Independent of the corpse, which may later be collected. */
+    public double createdAtSeconds() {
+        return createdAtSeconds;
     }
 
     public double size() {

@@ -5,6 +5,7 @@ import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -29,6 +30,16 @@ public final class ToolController {
     public record Action(ToolDefinition tool, double x, double y, double dueSeconds) {
     }
 
+    /**
+     * A drag segment captured between simulation frames, including the final move before release.
+     *
+     * @author Simon Tian
+     */
+    public record WipeMotion(long gesture, ToolSpec.WipeSpec spec, double x, double y, double endX, double endY) {
+    }
+
+    private final ArrayDeque<WipeMotion> motions = new ArrayDeque<>();
+    private long gesture;
     private final Equipment equipment;
     private final GameWorld world;
     private final EnumMap<ToolId, Double> readyAt = new EnumMap<>(ToolId.class);
@@ -73,8 +84,21 @@ public final class ToolController {
         }
         // Drop temporary cargo at its last position before accepting new input.
         cancelReplacedPress();
+        if (continuous != null && continuous.spec() instanceof ToolSpec.WipeSpec wipe
+                && (this.x != x || this.y != y)) {
+            motions.add(new WipeMotion(gesture, wipe, this.x, this.y, x, y));
+        }
         this.x = x;
         this.y = y;
+    }
+
+    /** Distinguishes a release and a fresh press of the same tool within one frame. */
+    public long gesture() {
+        return gesture;
+    }
+
+    public Optional<WipeMotion> pollWipeMotion() {
+        return Optional.ofNullable(motions.poll());
     }
 
     public double x() {
@@ -106,6 +130,7 @@ public final class ToolController {
         if (remainingCooldown(tool.id()) > 0) {
             return false;
         }
+        gesture++;
         pressed = true;
         pressedRevision = equipment.revision(selected);
         double now = world.gameTimeSeconds();
@@ -133,6 +158,15 @@ public final class ToolController {
         if (pressed && pressedRevision != equipment.revision(selected)) {
             release();
         }
+    }
+
+    /** The timeline owns world updates. This queue only provides its next boundary. */
+    public double secondsUntilNextAction() {
+        var next = pending.peek();
+        if (next == null) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return reached(next.dueSeconds()) ? 0 : next.dueSeconds() - world.gameTimeSeconds();
     }
 
     /** Poll until empty each frame, including frames with no selected tool. */
@@ -204,6 +238,7 @@ public final class ToolController {
     /** Discards pending desktop interactions without emptying equipped vacuum storage. */
     public void clearDesktop() {
         pending.clear();
+        motions.clear();
         carried.clear();
         putAway();
         world.clear();

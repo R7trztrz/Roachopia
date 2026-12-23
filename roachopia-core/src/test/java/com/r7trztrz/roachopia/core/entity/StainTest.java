@@ -25,8 +25,9 @@ class StainTest {
     @Test
     void usesDeathPositionAndIndependentIdentity() {
         Corpse corpse = splatteredCorpse();
-        WorldEntity stain = Stain.from(corpse, new SplittableRandom(1));
+        Stain stain = Stain.from(corpse, new SplittableRandom(1));
 
+        assertEquals(corpse.deathTimeSeconds(), stain.createdAtSeconds());
         assertNotEquals(corpse.id(), stain.id());
         assertEquals(corpse.x(), stain.x());
         assertEquals(corpse.y(), stain.y());

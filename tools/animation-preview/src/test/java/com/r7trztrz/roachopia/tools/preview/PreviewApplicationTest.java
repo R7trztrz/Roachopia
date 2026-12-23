@@ -6,6 +6,7 @@ import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
@@ -102,16 +103,8 @@ class PreviewApplicationTest {
                 checkMotion(scene, canvas);
                 ((Slider) scene.lookup("#seek")).setValue(0.5);
 
-                // Save the workspace next to other build outputs for visual inspection.
-                var snapshot = scene.snapshot(null);
-                int width = (int) snapshot.getWidth();
-                int height = (int) snapshot.getHeight();
-                int[] pixels = new int[width * height];
-                snapshot.getPixelReader().getPixels(0, 0, width, height,
-                        PixelFormat.getIntArgbInstance(), pixels, 0, width);
-                var output = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-                output.setRGB(0, 0, width, height, pixels, 0, width);
-                ImageIO.write(output, "png", new File("target/preview-workspace.png"));
+                checkCombat(scene, canvas);
+                saveWorkspace(scene, "workspace");
             } finally {
                 stage.close();
             }
@@ -123,6 +116,75 @@ class PreviewApplicationTest {
         } finally {
             Platform.exit();
         }
+    }
+
+    private static void saveWorkspace(Scene scene, String name) throws Exception {
+        var snapshot = scene.snapshot(null);
+        int width = (int) snapshot.getWidth();
+        int height = (int) snapshot.getHeight();
+        int[] pixels = new int[width * height];
+        snapshot.getPixelReader().getPixels(0, 0, width, height,
+                PixelFormat.getIntArgbInstance(), pixels, 0, width);
+        var output = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        output.setRGB(0, 0, width, height, pixels, 0, width);
+        ImageIO.write(output, "png", new File("target/preview-" + name + ".png"));
+    }
+
+    private static void checkCombat(Scene scene, Canvas canvas) throws Exception {
+        ((Button) scene.lookup("#combat")).fire();
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+        var seek = (Slider) scene.lookup("#seek");
+        for (var id : new String[]{"SLIPPER", "SWATTER", "ELECTRIC_SWATTER", "INSECTICIDE", "CHAIN_STUN_GUN"}) {
+            ((RadioButton) scene.lookup("#" + id)).fire();
+            seek.setValue(0);
+            scene.getRoot().layout();
+            int[] before = pixels(canvas);
+            seek.setValue(.55);
+            scene.getRoot().layout();
+            assertFalse(Arrays.equals(before, pixels(canvas)), id);
+            if (id.equals("ELECTRIC_SWATTER") || id.equals("INSECTICIDE")) {
+                saveWorkspace(scene, id);
+                var show = (CheckBox) scene.lookup("#show-tool");
+                seek.setValue(.28);
+                var withTool = pixels(canvas);
+                show.fire();
+                assertFalse(Arrays.equals(withTool, pixels(canvas)));
+                show.fire();
+            }
+            seek.setValue(1);
+            int expected = switch (id) {
+                case "ELECTRIC_SWATTER" -> 2;
+                case "CHAIN_STUN_GUN" -> 4;
+                default -> 1;
+            };
+            assertEquals("击杀  " + expected + "  只", ((Label) scene.lookup("#kills")).getText(), id);
+            assertTrue(scene.lookup("#export-tools").isVisible());
+            seek.setValue(0);
+            assertEquals("击杀  0  只", ((Label) scene.lookup("#kills")).getText());
+        }
+        seek.setValue(.30);
+        var slider = (Slider) scene.lookup("#param-arcJitter");
+        scene.getRoot().layout();
+        int[] baseline = pixels(canvas);
+        slider.setValue(.18);
+        scene.getRoot().layout();
+        assertFalse(Arrays.equals(baseline, pixels(canvas)));
+        assertEquals(.30, seek.getValue(), 1e-9);
+        saveWorkspace(scene, "combat");
+        String time = ((Label) scene.lookup("#position")).getText();
+        ((Slider) scene.lookup("#param-arcSeconds")).setValue(.85);
+        assertEquals(time, ((Label) scene.lookup("#position")).getText());
+        ((CheckBox) scene.lookup("#miss")).fire();
+        seek.setValue(.5);
+        assertEquals("击杀  0  只", ((Label) scene.lookup("#kills")).getText());
+        ((Button) scene.lookup("#reset-tools")).fire();
+        assertEquals(.065, ((Slider) scene.lookup("#param-arcJitter")).getValue(), 1e-9);
+        ((Button) scene.lookup("#characters")).fire();
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+        assertTrue(((RadioButton) scene.lookup("#FLY")).isSelected());
+        seek.setValue(.5);
     }
 
     private static void checkTurn(Scene scene, Canvas canvas, Label duration) {

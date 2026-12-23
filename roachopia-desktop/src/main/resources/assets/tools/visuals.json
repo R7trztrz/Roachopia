@@ -5,8 +5,8 @@
       "image": "combat/slipper.png",
       "width": 112,
       "height": 112,
-      "hotspot": { "x": 0.5, "y": 0.5 },
-      "rotationPivot": { "x": 0.5, "y": 0.5 },
+      "hotspot": { "x": 0.60, "y": 0.30 },
+      "rotationPivot": { "x": 0.60, "y": 0.30 },
       "pointerOffset": { "x": 0, "y": 0 },
       "defaultRotation": 0,
       "iconScale": 1
@@ -45,8 +45,8 @@
       "image": "combat/chain-stun-gun.png",
       "width": 112,
       "height": 112,
-      "hotspot": { "x": 0.12, "y": 0.25 },
-      "rotationPivot": { "x": 0.12, "y": 0.25 },
+      "hotspot": { "x": 0.115, "y": 0.51 },
+      "rotationPivot": { "x": 0.115, "y": 0.51 },
       "pointerOffset": { "x": 105, "y": 42 },
       "defaultRotation": 0,
       "iconScale": 1
@@ -95,9 +95,9 @@
       "image": "cleaning/electric-scrubber.png",
       "width": 118,
       "height": 118,
-      "hotspot": { "x": 0.5, "y": 0.5 },
-      "rotationPivot": { "x": 0.5, "y": 0.5 },
-      "pointerOffset": { "x": 20, "y": -29 },
+      "hotspot": { "x": 0.5, "y": 0.65625 },
+      "rotationPivot": { "x": 0.5, "y": 0.65625 },
+      "pointerOffset": { "x": 0, "y": 0 },
       "defaultRotation": 0,
       "iconScale": 1
     },
@@ -153,6 +153,7 @@
     }
   },
   "foreground": {
+    "ELECTRIC_SCRUBBER": "cleaning/electric-scrubber-front.png",
     "TWEEZERS": "collection/tweezers-front.png",
     "TONGS": "collection/tongs-front.png",
     "SCOOP": "collection/scoop-front.png"

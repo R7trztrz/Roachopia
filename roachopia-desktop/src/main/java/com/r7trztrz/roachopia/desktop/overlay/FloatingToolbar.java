@@ -47,6 +47,7 @@ final class FloatingToolbar extends HBox {
     private static final double EDGE = 6;
     private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
     private final EnumMap<ToolCategory, Button> slots = new EnumMap<>(ToolCategory.class);
+    private final ToolAssets assets;
     private final SettingsStore settings;
     private final Runnable putAway;
     private final List<Node> expanded;
@@ -58,6 +59,7 @@ final class FloatingToolbar extends HBox {
 
     FloatingToolbar(ToolAssets assets, Equipment equipment, SettingsStore settings,
                     Consumer<ToolCategory> toggle, Runnable putAway) {
+        this.assets = assets;
         this.settings = settings;
         this.putAway = putAway;
         state = settings.current().toolbar();
@@ -77,9 +79,11 @@ final class FloatingToolbar extends HBox {
         expanded = new ArrayList<>();
         expanded.add(grip);
         for (var slot : ToolCategory.values()) {
-            var button = toolButton(assets, equipment.equipped(slot), settings.current());
+            var button = button(slot.name(), ToolMessages.categoryName(slot));
+            button.getStyleClass().add("tool-slot");
             button.setOnAction(event -> toggle.accept(slot));
             slots.put(slot, button);
+            refreshTool(equipment.equipped(slot));
             expanded.add(button);
         }
         Region divider = new Region();
@@ -217,9 +221,11 @@ final class FloatingToolbar extends HBox {
         dragPosition = null;
     }
 
-    private static Button toolButton(ToolAssets assets, ToolDefinition tool, DesktopSettings settings) {
+    void refreshTool(ToolDefinition tool) {
+        var button = slots.get(tool.category());
+        var bindings = settings.current();
         InputAction action = InputAction.forSlot(tool.category());
-        String shortcut = settings.shortcut(action).getDisplayText();
+        String shortcut = bindings.shortcut(action).getDisplayText();
         var key = new Label(shortcut);
         key.getStyleClass().add("shortcut-key");
         key.setMinWidth(0);
@@ -230,11 +236,11 @@ final class FloatingToolbar extends HBox {
         graphic.setPrefSize(54, 54);
         graphic.setMaxSize(54, 54);
         graphic.setMouseTransparent(true);
-        var button = button(tool.category().name(), ToolMessages.tooltip(tool, shortcut,
-                settings.shortcut(InputAction.EJECT_CANISTER).getDisplayText()));
-        button.getStyleClass().add("tool-slot");
+        String text = ToolMessages.tooltip(tool, shortcut,
+                bindings.shortcut(InputAction.EJECT_CANISTER).getDisplayText());
+        button.setAccessibleText(text);
+        button.getTooltip().setText(text);
         button.setGraphic(graphic);
-        return button;
     }
 
     private static Button iconButton(ToolAssets assets, Icon icon, double size) {

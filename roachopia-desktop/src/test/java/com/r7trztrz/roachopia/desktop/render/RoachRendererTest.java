@@ -1,5 +1,8 @@
 package com.r7trztrz.roachopia.desktop.render;
 
+import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.entity.Stain;
+import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.JavaFxExtension;
@@ -21,7 +24,11 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -234,6 +241,82 @@ class RoachRendererTest {
             world.update(0.12);
             roach.reposition(128, 128, 0);
             assertFalse(Arrays.equals(breathing, renderPixels(renderer, world, canvas)));
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void deathSettlesAtPickupAndStainOutlivesCorpse() throws Exception {
+        var scenario = new FutureTask<Void>(() -> {
+            var canvas = new Canvas(420, 144);
+            var renderer = new GameRenderer(canvas, new RoachAssets());
+            var world = new GameWorld(420, 144);
+            var tools = new ToolId[]{ToolId.SLIPPER, ToolId.INSECTICIDE, ToolId.CHAIN_STUN_GUN};
+            for (int i = 0; i < tools.length; i++) {
+                var roach = world.spawnRoach().orElseThrow();
+                roach.reposition(70 + i * 140, 72, 154);
+                world.killRoach(roach.id(), tools[i], i == 0).orElseThrow();
+            }
+            int[] impact = renderPixels(renderer, world, canvas);
+            world.update(.06);
+            int[] moving = renderPixels(renderer, world, canvas);
+            assertFalse(Arrays.equals(impact, moving));
+            world.update(Corpse.DEATH_DURATION_SECONDS - .06);
+            int[] settled = renderPixels(renderer, world, canvas);
+            assertFalse(Arrays.equals(moving, settled));
+            writePreview(snapshot(canvas), "deaths");
+            for (int x : new int[]{70, 210, 350}) {
+                assertNotEquals(0, settled[72 * 420 + x]);
+            }
+            assertNotEquals(settled[72 * 420 + 210], settled[72 * 420 + 350]);
+            world.update(10);
+            assertArrayEquals(settled, renderPixels(renderer, world, canvas));
+            for (var corpse : List.copyOf(world.corpses())) {
+                assertTrue(world.collectCorpse(corpse.id()).isPresent());
+            }
+            int[] stain = renderPixels(renderer, world, canvas);
+            int center = 72 * 420 + 70;
+            assertNotEquals(settled[center], stain[center]);
+            assertEquals(255, stain[center] >>> 24);
+            world.cleanStains(s -> true, 3);
+            int alpha = renderPixels(renderer, world, canvas)[center] >>> 24;
+            assertTrue(alpha > 0 && alpha < 255);
+            world.clear();
+            assertArrayEquals(new int[impact.length], renderPixels(renderer, world, canvas));
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void rendersFiveDistinctSlimeSilhouettes() throws Exception {
+        var scenario = new FutureTask<Void>(() -> {
+            var assets = new RoachAssets();
+            var renderer = new DeathRenderer(new RoachRenderer(assets, RoachAssets.COMMON),
+                    assets.rig().forwardAngle());
+            var canvas = new Canvas(640, 128);
+            var silhouettes = new HashSet<BitSet>();
+            for (var shape : Stain.Shape.values()) {
+                var stain = new Stain(UUID.randomUUID(), 64 + shape.ordinal() * 128, 64, shape, 0, 128, 5);
+                renderer.drawStain(canvas.getGraphicsContext2D(), stain, 1);
+            }
+            var image = snapshot(canvas);
+            writePreview(image, "slime");
+            for (int i = 0; i < 5; i++) {
+                var mask = new BitSet(128 * 128);
+                for (int y = 0; y < 128; y++) {
+                    for (int x = 0; x < 128; x++) {
+                        if ((image.getPixelReader().getArgb(i * 128 + x, y) >>> 24) > 127) {
+                            mask.set(y * 128 + x);
+                        }
+                    }
+                }
+                assertTrue(mask.cardinality() > 2500);
+                assertTrue(silhouettes.add(mask));
+            }
             return null;
         });
         Platform.runLater(scenario);

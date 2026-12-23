@@ -45,7 +45,8 @@ class ToolPointerTest {
             var equipment = new Equipment(catalog);
             var tools = new ToolController(equipment, new GameWorld(500, 300));
             var canvas = new Canvas(500, 300);
-            var pointer = new ToolPointer(canvas, assets);
+            var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
             var graphics = canvas.getGraphicsContext2D();
             for (var slot : ToolCategory.values()) {
                 tools.toggle(slot);
@@ -54,8 +55,8 @@ class ToolPointerTest {
                         assertTrue(equipment.unlock(tool.id()));
                     }
                     graphics.clearRect(0, 0, 500, 300);
-                    pointer.update(tools, new Point2D(180, 150), false);
-                    pointer.render();
+                    input.update(new Point2D(180, 150), false);
+                    renderer.render(input.frame());
                     assertSame(Cursor.NONE, canvas.getCursor());
                     assertEquals(180, tools.x());
                     assertEquals(150, tools.y());
@@ -94,31 +95,33 @@ class ToolPointerTest {
             toolbar.resizeRelocate(100, 220, 300, 60);
             var close = new Region();
             close.resizeRelocate(440, 12, 32, 32);
-            var pointer = new ToolPointer(canvas, new ToolAssets(), toolbar, close);
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
             var center = new Point2D(250, 150);
-            pointer.update(tools, center, false);
+            input.update(center, false);
             assertNull(canvas.getCursor());
             tools.toggle(ToolCategory.COMBAT);
             for (var point : new Point2D[]{new Point2D(250, 235), new Point2D(455, 20),
                     new Point2D(-1, 0), new Point2D(500, 200), new Point2D(10, 300), null}) {
-                pointer.update(tools, center, false);
+                input.update(center, false);
                 assertSame(Cursor.NONE, canvas.getCursor());
-                pointer.update(tools, point, false);
+                input.update(point, false);
                 assertNull(canvas.getCursor());
-                pointer.render();
+                renderer.render(input.frame());
                 assertEquals(0, snapshot(canvas).getPixelReader().getArgb(250, 150));
             }
-            pointer.update(tools, center, true);
+            input.update(center, true);
             assertNull(canvas.getCursor());
-            pointer.update(tools, Point2D.ZERO, false);
-            pointer.render();
+            input.update(Point2D.ZERO, false);
+            renderer.render(input.frame());
             var pixels = snapshot(canvas).getPixelReader();
             assertTrue((pixels.getArgb(0, 0) >>> 24) > 0);
             assertEquals(0, pixels.getArgb(56, 56));
             assertEquals(0, tools.x());
             assertEquals(0, tools.y());
             tools.putAway();
-            pointer.update(tools, center, false);
+            input.update(center, false);
             assertNull(canvas.getCursor());
             return null;
         });
@@ -133,7 +136,9 @@ class ToolPointerTest {
             var equipment = new Equipment(catalog);
             var tools = new ToolController(equipment, new GameWorld(500, 300));
             var canvas = new Canvas(500, 300);
-            var pointer = new ToolPointer(canvas, new ToolAssets());
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
             var missing = new ArrayList<String>();
             for (var slot : ToolCategory.values()) {
                 tools.toggle(slot);
@@ -144,8 +149,8 @@ class ToolPointerTest {
                     for (var point : new Point2D[]{Point2D.ZERO, new Point2D(499, 0),
                             new Point2D(0, 299), new Point2D(499, 299)}) {
                         canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
-                        pointer.update(tools, point, false);
-                        pointer.render();
+                        input.update(point, false);
+                        renderer.render(input.frame());
                         assertEquals(point.getX(), tools.x());
                         assertEquals(point.getY(), tools.y());
                         assertSame(Cursor.NONE, canvas.getCursor());
@@ -180,16 +185,19 @@ class ToolPointerTest {
             var world = new GameWorld(500, 300);
             var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), world);
             var canvas = new Canvas(500, 300);
-            var pointer = new ToolPointer(canvas, new ToolAssets());
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
             var next = new Point2D(400, 150);
-            assertFalse(pointer.press(tools, 100, 150, 0));
+            assertFalse(input.press(100, 150, 0));
             tools.toggle(ToolCategory.COMBAT);
-            assertTrue(pointer.press(tools, 100, 150, 0));
-            tools.release();
-            assertFalse(pointer.press(tools, 400, 150, 0));
-            pointer.advanceStrike(.04);
-            pointer.update(tools, next, false);
-            pointer.render();
+            assertTrue(input.press(100, 150, 0));
+            input.release();
+            assertFalse(input.press(400, 150, 0));
+            input.advance(.04);
+            renderer.advance(.04);
+            input.update(next, false);
+            renderer.render(input.frame());
             assertSame(Cursor.NONE, canvas.getCursor());
             var lifted = snapshot(canvas).getPixelReader();
             assertTrue((lifted.getArgb(100, 127) >>> 24) > 0);
@@ -197,17 +205,21 @@ class ToolPointerTest {
             assertEquals(100, tools.x());
             tools.toggle(ToolCategory.CLEANING);
             canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
-            pointer.advanceStrike(.08);
-            pointer.update(tools, next, false);
-            pointer.render();
+            input.advance(.08);
+            renderer.advance(.08);
+            input.update(next, false);
+            renderer.render(input.frame());
             var switched = snapshot(canvas).getPixelReader();
             assertTrue((switched.getArgb(100, 150) >>> 24) > 0);
             assertTrue((switched.getArgb(400, 150) >>> 24) > 0);
             tools.toggle(ToolCategory.COMBAT);
-            pointer.advanceStrike(.18);
-            pointer.update(tools, next, false);
+            input.update(next, false);
+            assertEquals(100, tools.x());
+            input.advance(.18);
+            renderer.advance(.18);
+            assertEquals(400, tools.x());
             canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
-            pointer.render();
+            renderer.render(input.frame());
             var recovered = snapshot(canvas).getPixelReader();
             assertEquals(0, recovered.getArgb(100, 150));
             assertTrue((recovered.getArgb(400, 150) >>> 24) > 0);
@@ -224,25 +236,28 @@ class ToolPointerTest {
             var equipment = new Equipment(ToolCatalogLoader.load());
             var tools = new ToolController(equipment, world);
             var canvas = new Canvas(500, 300);
-            var pointer = new ToolPointer(canvas, new ToolAssets());
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
             for (int x : new int[]{140, 450, 455, 325}) {
                 world.spawnRoach().orElseThrow().reposition(x, 150, 0);
             }
 
             tools.toggle(ToolCategory.COMBAT);
             assertTrue(equipment.unlock(ToolId.SWATTER));
-            assertTrue(pointer.press(tools, 100, 150, 0));
-            tools.release();
+            assertTrue(input.press(100, 150, 0));
+            input.release();
             assertTrue(equipment.unlock(ToolId.ELECTRIC_SWATTER));
-            assertTrue(pointer.press(tools, 400, 150, 0));
+            assertTrue(input.press(400, 150, 0));
             tools.putAway();
             assertEquals(.28, tools.remainingCooldown(ToolId.SWATTER), 1e-9);
             assertEquals(.22, tools.remainingCooldown(ToolId.ELECTRIC_SWATTER), 1e-9);
-            var timeline = new CombatTimeline(world, tools, new Random(1), pointer::showImpact);
+            var timeline = new CombatTimeline(world, tools, new Random(1), renderer::showImpact);
             timeline.advance(.02);
             assertTrue(world.corpses().isEmpty());
-            pointer.advanceStrike(world.gameTimeSeconds());
-            pointer.render();
+            input.advance(world.gameTimeSeconds());
+            renderer.advance(world.gameTimeSeconds());
+            renderer.render(input.frame());
             assertBothSidesVisible(canvas);
 
             // The faster second strike lands first. Each victim gets its own splatter roll.
@@ -259,12 +274,14 @@ class ToolPointerTest {
 
             // Both heads have recovered, leaving only the two fading contact effects.
             canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
-            pointer.advanceStrike(.171);
-            pointer.render();
+            input.advance(.171);
+            renderer.advance(.171);
+            renderer.render(input.frame());
             assertBothSidesVisible(canvas);
             canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
-            pointer.advanceStrike(.30);
-            pointer.render();
+            input.advance(.30);
+            renderer.advance(.30);
+            renderer.render(input.frame());
             assertFalse(hasVisiblePixels(snapshot(canvas)));
             return null;
         });
@@ -292,26 +309,88 @@ class ToolPointerTest {
             var canvas = new Canvas(500, 300);
             var toolbar = new Region();
             toolbar.resizeRelocate(200, 100, 100, 100);
-            var pointer = new ToolPointer(canvas, new ToolAssets(), toolbar);
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas, toolbar), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
             for (int x : new int[]{100, 420}) {
                 var aim = new Point2D(x, 150);
-                assertTrue(pointer.press(tools, x, 150, 0));
-                pointer.update(tools, aim, false);
-                pointer.render();
+                assertTrue(input.press(x, 150, 0));
+                input.update(aim, false);
+                renderer.render(input.frame());
                 var image = snapshot(canvas);
                 assertTrue(hasVisiblePixels(new WritableImage(image.getPixelReader(), x - 24, 126, 48, 48)));
-                tools.release();
+                input.release();
                 canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
-                pointer.update(tools, aim, false);
-                pointer.render();
+                input.update(aim, false);
+                renderer.render(input.frame());
                 var idle = snapshot(canvas);
                 assertFalse(hasVisiblePixels(new WritableImage(idle.getPixelReader(), x - 24, 126, 48, 48)));
                 canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
             }
-            assertTrue(pointer.press(tools, 100, 150, 0));
-            pointer.update(tools, new Point2D(250, 150), false);
-            assertFalse(pointer.isVisible());
+            assertTrue(input.press(100, 150, 0));
+            input.update(new Point2D(250, 150), false);
+            assertFalse(input.isVisible());
             assertTrue(tools.activeContinuousTool().isEmpty());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void blockedPressCannotStartCooldownOrQueueAnAttack() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(500, 300);
+            var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), world);
+            var canvas = new Canvas(500, 300);
+            var toolbar = new Region();
+            toolbar.resizeRelocate(200, 100, 100, 100);
+            var input = new ToolInput(tools, new ToolPointer(canvas, toolbar), new ToolAssets().animations());
+            tools.toggle(ToolCategory.COMBAT);
+            assertFalse(input.press(250, 150, 0));
+            assertFalse(input.press(-1, 100, 0));
+            assertFalse(input.press(500, 100, 0));
+            assertEquals(0, tools.remainingCooldown(ToolId.SLIPPER));
+            assertEquals(Double.POSITIVE_INFINITY, tools.secondsUntilNextAction());
+            assertTrue(input.frame().strikes().isEmpty());
+            assertTrue(input.press(100, 150, 0));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void repaintingSavedFrameDoesNotRestoreCancelledInputOrAdvanceTime() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(500, 300);
+            var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), world);
+            var canvas = new Canvas(500, 300);
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
+            tools.toggle(ToolCategory.COMBAT);
+            input.update(new Point2D(100, 150), false);
+            assertTrue(input.press(100, 150, 0));
+            var saved = input.frame();
+            assertThrows(UnsupportedOperationException.class, saved.strikes()::clear);
+            input.clearDesktop();
+            tools.clearDesktop();
+            renderer.clear();
+            assertTrue(input.frame().strikes().isEmpty());
+            for (int i = 0; i < 2; i++) {
+                canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+                renderer.render(saved);
+                assertTrue(hasVisiblePixels(snapshot(canvas)));
+                assertTrue(canvas.getGraphicsContext2D().getTransform().isIdentity());
+            }
+            assertNull(canvas.getCursor());
+            assertTrue(tools.selectedTool().isEmpty());
+            assertEquals(Double.POSITIVE_INFINITY, tools.secondsUntilNextAction());
+            assertEquals(0, world.gameTimeSeconds());
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            renderer.render(input.frame());
+            assertFalse(hasVisiblePixels(snapshot(canvas)));
             return null;
         });
         Platform.runLater(task);

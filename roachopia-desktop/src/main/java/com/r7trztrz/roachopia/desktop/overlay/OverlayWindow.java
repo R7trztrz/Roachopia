@@ -66,7 +66,8 @@ public final class OverlayWindow {
     private final GameWorld world;
     private final ToolController tools;
     private final CombatTimeline timeline;
-    private final ToolPointer pointer;
+    private final ToolInput toolInput;
+    private final ToolRenderer toolRenderer;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -96,8 +97,9 @@ public final class OverlayWindow {
         ToolAssets toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         Button close = createCloseButton();
-        pointer = new ToolPointer(canvas, toolAssets, toolbar, close);
-        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(), pointer::showImpact);
+        toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
+        toolRenderer = new ToolRenderer(canvas, toolAssets);
+        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(), toolRenderer::showImpact);
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
         developer = settings.developer() ? new DeveloperWindow(this, catalog, equipment, tool -> {
@@ -113,9 +115,10 @@ public final class OverlayWindow {
             var position = canvas.screenToLocal(mouse.getMousePosition());
             double previousX = tools.x();
             double previousY = tools.y();
-            pointer.update(tools, position, toolbar.isDragging());
+            toolInput.update(position, toolbar.isDragging());
             timeline.advance(deltaSeconds, previousX, previousY);
-            pointer.advanceStrike(world.gameTimeSeconds());
+            toolInput.advance(world.gameTimeSeconds());
+            toolRenderer.advance(world.gameTimeSeconds());
             if (position == null) {
                 world.clearMouse();
             } else {
@@ -126,9 +129,9 @@ public final class OverlayWindow {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
-            pointer.render();
+            toolRenderer.render(toolInput.frame());
             if (developer != null) {
-                developer.guides().draw(canvas.getGraphicsContext2D(), world, tools, pointer.isVisible());
+                developer.guides().draw(canvas.getGraphicsContext2D(), world, tools, toolInput.isVisible());
                 developer.refresh(world);
             }
             if (metrics != null) {
@@ -234,13 +237,13 @@ public final class OverlayWindow {
         // The shared canvas sits below all controls, so UI clicks cannot start a strike.
         canvas.addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
             if (event.getButton() == MouseButton.PRIMARY && !toolbar.isDragging()
-                    && pointer.press(tools, event.getX(), event.getY(), world.gameTimeSeconds())) {
+                    && toolInput.press(event.getX(), event.getY(), world.gameTimeSeconds())) {
                 event.consume();
             }
         });
         scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
             if (event.getButton() == MouseButton.PRIMARY) {
-                tools.release();
+                toolInput.release();
             }
         });
         scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
@@ -278,9 +281,9 @@ public final class OverlayWindow {
         toolbar.showSelection(selected.map(ToolDefinition::category).orElse(null));
         stage.getScene().setFill(selected.isPresent() ? CAPTURE_FILL : Color.TRANSPARENT);
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
-        if (selected.isEmpty() && pointer.clear()) {
+        if (selected.isEmpty() && toolInput.clear()) {
             renderer.render(world);
-            pointer.render();
+            toolRenderer.render(toolInput.frame());
         }
     }
 
@@ -307,7 +310,8 @@ public final class OverlayWindow {
     }
 
     private void clearDesktop() {
-        pointer.cancelStrike();
+        toolInput.clearDesktop();
+        toolRenderer.clear();
         timeline.clearDesktop();
         clearToolInput();
         population.set(0);

@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.asset;
 
+import com.r7trztrz.roachopia.core.combat.LaserSight;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
 import com.r7trztrz.roachopia.desktop.config.JsonConfig;
@@ -21,6 +22,7 @@ public final class ToolAssets {
     private static final String ROOT = "/assets/tools/";
     private final ToolVisuals visuals;
     private final ToolAnimations animations;
+    private final LaserSight laserSight;
     private final Map<String, Image> textures = new HashMap<>();
 
     public ToolAssets() throws IOException {
@@ -30,6 +32,9 @@ public final class ToolAssets {
     ToolAssets(Function<String, InputStream> resources) throws IOException {
         visuals = JsonConfig.read(resources, ROOT + "visuals.json", ToolVisuals.class);
         animations = JsonConfig.read(resources, ROOT + "animation.json", ToolAnimations.class);
+        var gun = visual(ToolId.CHAIN_STUN_GUN);
+        laserSight = new LaserSight(gun.pointerOffset().x(), gun.pointerOffset().y(),
+                gun.width() * (1 - gun.hotspot().x()));
         for (var visual : visuals.tools().values()) {
             load(resources, visual.image());
         }
@@ -56,6 +61,10 @@ public final class ToolAssets {
             }
             textures.put(name, image);
         }
+    }
+
+    public LaserSight laserSight() {
+        return laserSight;
     }
 
     public ToolAnimations animations() {

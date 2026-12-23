@@ -12,6 +12,14 @@ public sealed interface CombatEvent {
     double timeSeconds();
 
     /**
+     * A fixed beam segment. Index zero denotes the initial shot, including misses.
+     *
+     * @author Simon Tian
+     */
+    record Beam(double x, double y, double endX, double endY, int bounce, double timeSeconds)
+            implements CombatEvent {}
+
+    /**
      * Every strike lands, including misses. The action retains the locked target and tool.
      *
      * @author Simon Tian

@@ -81,7 +81,7 @@ class CombatSystemTest {
         tools.release();
         tools.toggle(ToolCategory.COLLECTION);
         tools.moveTo(300, 300);
-        var timeline = new CombatTimeline(world, tools, new Random(1), events -> {});
+        var timeline = new CombatTimeline(world, tools, new Random(1), events -> {}, ToolFixtures.SIGHT);
         for (int i = 0; i < fps; i++) {
             timeline.advance(1.0 / fps);
         }
@@ -103,7 +103,7 @@ class CombatSystemTest {
         assertTrue(controller.press(20, 20));
         var times = new ArrayList<Double>();
         new CombatTimeline(world, controller, new Random(1),
-                events -> times.add(events.get(0).timeSeconds())).advance(.1);
+                events -> times.add(events.get(0).timeSeconds()), ToolFixtures.SIGHT).advance(.1);
         assertEquals(List.of(.06, .08), times);
         assertEquals(.1, world.gameTimeSeconds(), 1e-12);
     }
@@ -112,11 +112,10 @@ class CombatSystemTest {
     void routesImmediateActionsToSeparateHandlersBeforeDelayedStrike() {
         var equipment = new Equipment(catalog);
         var controller = new ToolController(equipment, world);
-        var lightning = new ArrayList<ToolController.Action>();
         var cleaning = new ArrayList<ToolController.Action>();
         var impacts = new ArrayList<CombatEvent>();
         var timeline = new CombatTimeline(world, controller, new Random(1),
-                impacts::addAll, lightning::add, cleaning::add);
+                impacts::addAll, ToolFixtures.SIGHT, cleaning::add);
         controller.toggle(ToolCategory.COMBAT);
         assertTrue(controller.press(10, 20));
         controller.release();
@@ -133,15 +132,13 @@ class CombatSystemTest {
         controller.putAway();
 
         timeline.advance(0);
-        assertEquals(List.of(new ToolController.Action(catalog.get(ToolId.CHAIN_STUN_GUN),
-                30, 40, 0)), lightning);
+        assertInstanceOf(CombatEvent.Beam.class, impacts.get(0));
         assertEquals(List.of(new ToolController.Action(catalog.get(ToolId.CLEANING_SPRAY),
                 50, 60, 0)), cleaning);
-        assertTrue(impacts.isEmpty());
-        timeline.advance(.1);
         assertEquals(1, impacts.size());
-        assertEquals(.08, impacts.get(0).timeSeconds(), 1e-12);
-        assertEquals(1, lightning.size());
+        timeline.advance(.1);
+        assertEquals(2, impacts.size());
+        assertEquals(.08, impacts.get(1).timeSeconds(), 1e-12);
         assertEquals(1, cleaning.size());
     }
 

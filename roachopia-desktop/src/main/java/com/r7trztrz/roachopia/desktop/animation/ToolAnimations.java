@@ -10,13 +10,52 @@ import java.util.Set;
  *
  * @author Simon Tian
  */
-public record ToolAnimations(int schemaVersion, double impactSeconds, Spray spray,
+public record ToolAnimations(int schemaVersion, double impactSeconds, Impact impact, Spray spray, Laser laser,
                              Map<ToolId, Strike> strikes) {
     public ToolAnimations {
         strikes = Map.copyOf(strikes);
-        if (schemaVersion != 1 || spray == null || !Double.isFinite(impactSeconds) || impactSeconds <= 0
+        if (schemaVersion != 1 || impact == null || spray == null || laser == null
+                || !Double.isFinite(impactSeconds) || impactSeconds <= 0
                 || !strikes.keySet().equals(Set.of(ToolId.SLIPPER, ToolId.SWATTER, ToolId.ELECTRIC_SWATTER))) {
             throw new IllegalArgumentException("Invalid tool animation manifest");
+        }
+    }
+
+    /**
+     * Shared spark and electric strike geometry, independent of the damage radius.
+     *
+     * @author Simon Tian
+     */
+    public record Impact(int sparks, double startRadius, double expansion, double sparkLength,
+                         int arcs, double arcRadius, double flickerSeconds) {
+        public Impact {
+            if (sparks < 1 || sparks > 128 || arcs < 1 || arcs > 128 || !positive(startRadius)
+                    || !positive(expansion) || !positive(sparkLength) || !positive(arcRadius)
+                    || !positive(flickerSeconds)) {
+                throw new IllegalArgumentException("Invalid impact animation");
+            }
+        }
+    }
+
+    private static boolean positive(double value) {
+        return Double.isFinite(value) && value > 0;
+    }
+
+    /**
+     * Beam and recoil timings are visual only. Bounce timing belongs to the tool catalog.
+     *
+     * @author Simon Tian
+     */
+    public record Laser(double beamSeconds, double arcSeconds, double flashSeconds, double recoilSeconds,
+                        double recoilDistance, double recoilDegrees, double barrelDegrees,
+                        double flashRadius, double flickerSeconds, double arcJitter) {
+        public Laser {
+            if (!positive(flashRadius) || !positive(flickerSeconds) || !positive(arcJitter)
+                    || !positive(beamSeconds) || !positive(arcSeconds) || !positive(flashSeconds)
+                    || !positive(recoilSeconds) || !Double.isFinite(recoilDistance) || recoilDistance < 0
+                    || !Double.isFinite(recoilDegrees) || !Double.isFinite(barrelDegrees)) {
+                throw new IllegalArgumentException("Invalid laser animation");
+            }
         }
     }
 
@@ -25,9 +64,11 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Spray spra
      *
      * @author Simon Tian
      */
-    public record Spray(int particles, double travelSeconds, double spread, double shakeDegrees) {
+    public record Spray(int particles, double travelSeconds, double spread, double shakeDegrees,
+                        double shakeRate, double initialRadius, double growth) {
         public Spray {
-            if (particles <= 0 || !Double.isFinite(travelSeconds) || travelSeconds <= 0
+            if (particles <= 0 || particles > 1000 || !positive(initialRadius) || !positive(growth)
+                    || !positive(shakeRate) || !Double.isFinite(travelSeconds) || travelSeconds <= 0
                     || !Double.isFinite(spread) || spread < 0
                     || !Double.isFinite(shakeDegrees) || shakeDegrees < 0) {
                 throw new IllegalArgumentException("Invalid spray animation");

@@ -1,11 +1,35 @@
 {
   "schemaVersion": 1,
   "impactSeconds": 0.24,
+  "impact": {
+    "sparks": 9,
+    "startRadius": 35,
+    "expansion": 32,
+    "sparkLength": 12,
+    "arcs": 5,
+    "arcRadius": 40,
+    "flickerSeconds": 0.036
+  },
+  "laser": {
+    "beamSeconds": 0.165,
+    "arcSeconds": 0.36,
+    "flashSeconds": 0.09,
+    "recoilSeconds": 0.11,
+    "recoilDistance": 12,
+    "recoilDegrees": 10,
+    "barrelDegrees": 22,
+    "flashRadius": 23,
+    "flickerSeconds": 0.036,
+    "arcJitter": 0.065
+  },
   "spray": {
     "particles": 46,
     "travelSeconds": 0.38,
     "spread": 58,
-    "shakeDegrees": 3
+    "shakeDegrees": 3,
+    "shakeRate": 44,
+    "initialRadius": 2,
+    "growth": 13
   },
   "strikes": {
     "SLIPPER": {

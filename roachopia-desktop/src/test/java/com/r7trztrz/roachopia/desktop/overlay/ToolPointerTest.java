@@ -8,8 +8,10 @@ import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.JavaFxExtension;
+import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
+import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import javafx.application.Platform;
 import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
@@ -22,6 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Random;
 import java.util.concurrent.FutureTask;
@@ -70,6 +75,9 @@ class ToolPointerTest {
                     int opaque = 0;
                     for (int y = 0; y < image.getHeight(); y++) {
                         for (int x = 0; x < image.getWidth(); x++) {
+                            if (tool.id() == ToolId.CHAIN_STUN_GUN && Math.hypot(x - 180, y - 150) <= 12) {
+                                continue;
+                            }
                             if ((pixels.getArgb(x, y) >>> 24) > 128) {
                                 assertTrue(x >= left - 1 && x <= left + visual.width() + 1
                                         && y >= top - 1 && y <= top + visual.height() + 1, tool.id()::name);
@@ -252,7 +260,7 @@ class ToolPointerTest {
             tools.putAway();
             assertEquals(.28, tools.remainingCooldown(ToolId.SWATTER), 1e-9);
             assertEquals(.22, tools.remainingCooldown(ToolId.ELECTRIC_SWATTER), 1e-9);
-            var timeline = new CombatTimeline(world, tools, new Random(1), renderer::showImpact);
+            var timeline = new CombatTimeline(world, tools, new Random(1), renderer::onCombatEvents, assets.laserSight());
             timeline.advance(.02);
             assertTrue(world.corpses().isEmpty());
             input.advance(world.gameTimeSeconds());
@@ -389,6 +397,66 @@ class ToolPointerTest {
             assertEquals(Double.POSITIVE_INFINITY, tools.secondsUntilNextAction());
             assertEquals(0, world.gameTimeSeconds());
             canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            renderer.render(input.frame());
+            assertFalse(hasVisiblePixels(snapshot(canvas)));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void laserUsesSightOnlyUntilFiredAndPersistsAfterSwitching() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(640, 320);
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            for (var id : new ToolId[]{ToolId.SWATTER, ToolId.ELECTRIC_SWATTER,
+                    ToolId.INSECTICIDE, ToolId.CHAIN_STUN_GUN}) {
+                assertTrue(equipment.unlock(id));
+            }
+            var tools = new ToolController(equipment, world);
+            var canvas = new Canvas(640, 320);
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
+            var timeline = new CombatTimeline(world, tools, new Random(1),
+                    renderer::onCombatEvents, assets.laserSight());
+            tools.toggle(ToolCategory.COMBAT);
+            var aim = new Point2D(350, 160);
+            input.update(aim, false);
+            renderer.render(input.frame());
+            var idle = snapshot(canvas).getPixelReader();
+            assertEquals(Color.WHITE, idle.getColor(350, 160));
+            assertEquals(0, idle.getArgb(300, 140));
+            world.spawnRoach().orElseThrow().reposition(200, 100, 0);
+            world.spawnRoach().orElseThrow().reposition(130, 220, 0);
+            world.spawnRoach().orElseThrow().reposition(270, 250, 0);
+            assertTrue(input.press(350, 160, 0));
+            input.release();
+            assertFalse(input.press(350, 160, 0));
+            timeline.advance(.06);
+            assertEquals(3, world.corpses().size());
+            var scene = new GameRenderer(canvas, new RoachAssets());
+            scene.render(world);
+            renderer.advance(world.gameTimeSeconds());
+            renderer.render(input.frame());
+            var image = snapshot(canvas);
+            assertTrue(image.getPixelReader().getColor(300, 140).getOpacity() > .5);
+            assertEquals(0, image.getPixelReader().getArgb(50, 40));
+            var preview = new BufferedImage(640, 320, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 320; y++) {
+                for (int x = 0; x < 640; x++) {
+                    preview.setRGB(x, y, image.getPixelReader().getArgb(x, y));
+                }
+            }
+            ImageIO.write(preview, "png", Path.of("target", "laser-preview.png").toFile());
+            tools.putAway();
+            input.clear();
+            canvas.getGraphicsContext2D().clearRect(0, 0, 640, 320);
+            renderer.render(input.frame());
+            assertTrue(hasVisiblePixels(snapshot(canvas)));
+            canvas.getGraphicsContext2D().clearRect(0, 0, 640, 320);
+            renderer.advance(.5);
             renderer.render(input.frame());
             assertFalse(hasVisiblePixels(snapshot(canvas)));
             return null;

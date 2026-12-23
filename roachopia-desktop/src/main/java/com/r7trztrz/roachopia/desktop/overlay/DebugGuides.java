@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.combat.HitDetection;
+import com.r7trztrz.roachopia.core.combat.LaserSight;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
@@ -40,7 +41,8 @@ final class DebugGuides {
         }
     }
 
-    void draw(GraphicsContext graphics, GameWorld world, ToolController tools, boolean pointerVisible) {
+    void draw(GraphicsContext graphics, GameWorld world, ToolController tools,
+              boolean pointerVisible, LaserSight sight) {
         if (enabled.isEmpty()) {
             return;
         }
@@ -61,7 +63,16 @@ final class DebugGuides {
             double y = tools.y();
             if (enabled.contains(Guide.RANGE)) {
                 graphics.setStroke(Color.SPRINGGREEN);
-                circle(graphics, x, y, radius(spec));
+                if (spec instanceof ToolSpec.ChainLightningSpec chain) {
+                    var muzzle = sight.at(x, y, world.width(), world.height());
+                    var ray = HitDetection.traceRay(world, muzzle.x(), muzzle.y(), x, y);
+                    graphics.setLineDashes(6, 5);
+                    graphics.strokeLine(muzzle.x(), muzzle.y(), ray.x(), ray.y());
+                    graphics.setLineDashes();
+                    ray.target().ifPresent(target -> circle(graphics, target.x(), target.y(), chain.chainRadius()));
+                } else {
+                    circle(graphics, x, y, radius(spec));
+                }
             }
             if (enabled.contains(Guide.STARTLE) && spec instanceof ToolSpec.StrikeSpec strike) {
                 graphics.setStroke(Color.ORANGE);
@@ -92,7 +103,6 @@ final class DebugGuides {
         if (spec instanceof ToolSpec.GrabSpec grab) return grab.radius();
         if (spec instanceof ToolSpec.ScoopSpec scoop) return scoop.radius();
         if (spec instanceof ToolSpec.VacuumSpec vacuum) return vacuum.radius();
-        // Preview the bounce search disk assuming a first hit at the aim point.
-        return ((ToolSpec.ChainLightningSpec) spec).chainRadius();
+        throw new IllegalArgumentException("No circular guide for " + spec);
     }
 }

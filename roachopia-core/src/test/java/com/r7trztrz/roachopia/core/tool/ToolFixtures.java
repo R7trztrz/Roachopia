@@ -1,5 +1,7 @@
 package com.r7trztrz.roachopia.core.tool;
 
+import com.r7trztrz.roachopia.core.combat.LaserSight;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,6 +13,8 @@ import static com.r7trztrz.roachopia.core.tool.ToolId.*;
  * @author Simon Tian
  */
 public final class ToolFixtures {
+    public static final LaserSight SIGHT = new LaserSight(105, 42, 98);
+
     static final List<List<ToolId>> PATHS = List.of(
             List.of(SLIPPER, SWATTER, ELECTRIC_SWATTER, INSECTICIDE, CHAIN_STUN_GUN),
             List.of(TISSUE, SPONGE, BRUSH, CLEANING_SPRAY, ELECTRIC_SCRUBBER),

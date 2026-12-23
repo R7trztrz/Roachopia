@@ -48,3 +48,11 @@
 #position { -fx-font-family: "Consolas"; -fx-font-size: 15px; }
 #seek { -fx-cursor: hand; }
 #speed { -fx-pref-width: 82; }
+.header .button:disabled, #export-tools {
+    -fx-opacity: 1;
+    -fx-background-color: #25735e;
+    -fx-text-fill: white;
+}
+.tuning, .tuning > .viewport { -fx-background-color: transparent; }
+.tuning { -fx-padding: 0; }
+.parameters { -fx-padding: 0 10 0 0; }

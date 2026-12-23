@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
+import com.r7trztrz.roachopia.desktop.overlay.ToolFrame.Strike;
 import javafx.geometry.Point2D;
 
 import java.util.ArrayList;
@@ -23,17 +24,6 @@ final class ToolInput {
     private ToolId visibleTool;
     private boolean spraying;
 
-    /**
-     * A committed press holds the aim point through impact and recovery.
-     *
-     * @author Simon Tian
-     */
-    record Strike(ToolId id, Point2D target, double start, double delay, ToolAnimations.Strike animation) {
-        boolean finished(double now) {
-            return Math.nextUp(now) >= start + delay + animation.recoverySeconds();
-        }
-    }
-
     ToolInput(ToolController tools, ToolPointer pointer, ToolAnimations animations) {
         this.tools = tools;
         this.pointer = pointer;
@@ -46,7 +36,7 @@ final class ToolInput {
         if (tool == null || !pointer.accepts(point)) {
             return false;
         }
-        if (tool.spec() instanceof ToolSpec.SprayAttackSpec) {
+        if (tool.spec() instanceof ToolSpec.SprayAttackSpec || tool.spec() instanceof ToolSpec.ChainLightningSpec) {
             return tools.press(x, y);
         }
         if (!(tool.spec() instanceof ToolSpec.StrikeSpec spec) || !tools.press(x, y)) {
@@ -120,18 +110,7 @@ final class ToolInput {
     }
 
     /** Freeze the requested drawing state so a repaint cannot change or resample input. */
-    Frame frame() {
-        return new Frame(followingTool(), position(), spraying, strikes);
-    }
-
-    /**
-     * One read-only drawing sample. A hidden pointer can still have committed strikes.
-     *
-     * @author Simon Tian
-     */
-    record Frame(ToolId followingTool, Point2D position, boolean spraying, List<Strike> strikes) {
-        Frame {
-            strikes = List.copyOf(strikes);
-        }
+    ToolFrame frame() {
+        return new ToolFrame(followingTool(), position(), spraying, strikes);
     }
 }

@@ -28,7 +28,7 @@ class InsecticideSystemTest {
     private final Equipment equipment = new Equipment(new ToolCatalog(ToolFixtures.definitions()));
     private final ToolController tools = new ToolController(equipment, world);
     private final List<CombatEvent> events = new ArrayList<>();
-    private final CombatTimeline timeline = new CombatTimeline(world, tools, new Random(1), events::addAll);
+    private final CombatTimeline timeline = new CombatTimeline(world, tools, new Random(1), events::addAll, ToolFixtures.SIGHT);
 
     InsecticideSystemTest() {
         equipment.unlock(ToolId.SWATTER);

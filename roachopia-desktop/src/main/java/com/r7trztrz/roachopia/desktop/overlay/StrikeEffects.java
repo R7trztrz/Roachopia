@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.combat.CombatEvent;
 import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineCap;
@@ -16,6 +17,7 @@ import java.util.List;
  */
 final class StrikeEffects {
     private final double duration;
+    private final ToolAnimations.Impact impact;
     private final List<Flash> flashes = new ArrayList<>();
 
     /**
@@ -25,8 +27,9 @@ final class StrikeEffects {
      */
     private record Flash(CombatEvent.Impact impact, List<CombatEvent> events) {}
 
-    StrikeEffects(double duration) {
-        this.duration = duration;
+    StrikeEffects(ToolAnimations animations) {
+        duration = animations.impactSeconds();
+        impact = animations.impact();
     }
 
     void add(List<CombatEvent> events) {
@@ -55,26 +58,26 @@ final class StrikeEffects {
                 g.setLineCap(StrokeLineCap.ROUND);
                 g.beginPath();
                 if (action.tool().id() == ToolId.ELECTRIC_SWATTER) {
-                    int phase = (int) (age / .036);
+                    int phase = (int) (age / impact.flickerSeconds());
                     for (var event : flash.events()) {
                         if (event instanceof CombatEvent.Killed killed) {
                             var corpse = killed.result().corpse();
                             arc(g, corpse.x() - action.x(), corpse.y() - action.y(), phase++);
                         }
                     }
-                    for (int i = 0; i < 5; i++) {
-                        double angle = i * Math.PI * 2 / 5 + .3;
-                        arc(g, 40 * Math.cos(angle), 40 * Math.sin(angle), phase + i);
+                    for (int i = 0; i < impact.arcs(); i++) {
+                        double angle = i * Math.PI * 2 / impact.arcs() + .3;
+                        arc(g, impact.arcRadius() * Math.cos(angle), impact.arcRadius() * Math.sin(angle), phase + i);
                     }
                     stroke(g, Color.DODGERBLUE, Color.LIGHTCYAN);
                 } else {
-                    double radius = 35 + 32 * progress;
-                    for (int i = 0; i < 9; i++) {
-                        double angle = i * Math.PI * 2 / 9;
+                    double radius = impact.startRadius() + impact.expansion() * progress;
+                    for (int i = 0; i < impact.sparks(); i++) {
+                        double angle = i * Math.PI * 2 / impact.sparks();
                         double x = Math.cos(angle);
                         double y = Math.sin(angle);
                         g.moveTo(x * radius, y * radius);
-                        g.lineTo(x * (radius + 12), y * (radius + 12));
+                        g.lineTo(x * (radius + impact.sparkLength()), y * (radius + impact.sparkLength()));
                     }
                     stroke(g, Color.DARKORANGE, Color.LEMONCHIFFON);
                 }

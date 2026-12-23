@@ -19,13 +19,13 @@ final class SprayEffects {
     }
 
     double shake(double gameTime) {
-        return Math.sin(gameTime * 44) * spray.shakeDegrees();
+        return Math.sin(gameTime * spray.shakeRate()) * spray.shakeDegrees();
     }
 
     void render(GraphicsContext g, double gameTime, double offsetX, double offsetY) {
         for (int i = 0; i < spray.particles(); i++) {
             double t = (gameTime / spray.travelSeconds() + i * .618033989) % 1;
-            double radius = 2 + 13 * t;
+            double radius = spray.initialRadius() + spray.growth() * t;
             double dx = -2 * offsetX * t;
             double dy = (-2 * offsetY + Math.sin(i * 41) * spray.spread()) * t;
             g.setFill(i % 3 == 0 ? MIST_GREEN : MIST);

@@ -22,23 +22,23 @@ public final class CombatTimeline {
     private final CombatSystem combat;
     private final InsecticideSystem spray;
     private final Consumer<List<CombatEvent>> events;
-    private final Consumer<Action> lightning;
+    private final ChainLightningSystem lightning;
     private final Consumer<Action> cleaningSpray;
 
     public CombatTimeline(GameWorld world, ToolController tools, RandomGenerator random,
-                          Consumer<List<CombatEvent>> events) {
-        this(world, tools, random, events, CombatTimeline::unavailable, CombatTimeline::unavailable);
+                          Consumer<List<CombatEvent>> events, LaserSight sight) {
+        this(world, tools, random, events, sight, CombatTimeline::unavailable);
     }
 
     public CombatTimeline(GameWorld world, ToolController tools, RandomGenerator random,
-                          Consumer<List<CombatEvent>> events, Consumer<Action> lightning,
+                          Consumer<List<CombatEvent>> events, LaserSight sight,
                           Consumer<Action> cleaningSpray) {
         this.world = Objects.requireNonNull(world);
         this.tools = Objects.requireNonNull(tools);
         this.combat = new CombatSystem(world, random);
         this.spray = new InsecticideSystem(world);
         this.events = Objects.requireNonNull(events);
-        this.lightning = Objects.requireNonNull(lightning);
+        this.lightning = new ChainLightningSystem(world, Objects.requireNonNull(sight));
         this.cleaningSpray = Objects.requireNonNull(cleaningSpray);
     }
 
@@ -53,7 +53,7 @@ public final class CombatTimeline {
         if (spec instanceof ToolSpec.StrikeSpec) {
             events.accept(combat.resolveStrike(action));
         } else if (spec instanceof ToolSpec.ChainLightningSpec) {
-            lightning.accept(action);
+            events.accept(lightning.fire(action));
         } else if (spec instanceof ToolSpec.SprayCleanSpec) {
             cleaningSpray.accept(action);
         } else {
@@ -79,12 +79,21 @@ public final class CombatTimeline {
                 dispatch(ready.get());
                 continue;
             }
+            // A committed action at the same instant takes precedence over a jump.
+            double untilJump = lightning.secondsUntilJump();
+            if (untilJump == 0) {
+                var link = lightning.jump();
+                if (!link.isEmpty()) {
+                    events.accept(link);
+                }
+                continue;
+            }
             if (elapsed >= seconds) {
                 return;
             }
             double fraction = elapsed / seconds;
             double remaining = seconds - elapsed;
-            double step = Math.min(remaining, tools.secondsUntilNextAction());
+            double step = Math.min(remaining, Math.min(untilJump, tools.secondsUntilNextAction()));
             step = spray.beginSlice(tools, fromX + dx * fraction, fromY + dy * fraction, step);
             world.update(step);
             elapsed = step == remaining ? seconds : elapsed + step;
@@ -97,6 +106,7 @@ public final class CombatTimeline {
     }
 
     public void clearDesktop() {
+        lightning.clear();
         spray.clear();
         tools.clearDesktop();
     }

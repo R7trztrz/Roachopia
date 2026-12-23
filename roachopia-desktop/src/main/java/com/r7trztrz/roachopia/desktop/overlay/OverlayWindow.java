@@ -99,7 +99,8 @@ public final class OverlayWindow {
         Button close = createCloseButton();
         toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
         toolRenderer = new ToolRenderer(canvas, toolAssets);
-        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(), toolRenderer::showImpact);
+        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(),
+                toolRenderer::onCombatEvents, toolAssets.laserSight());
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
         developer = settings.developer() ? new DeveloperWindow(this, catalog, equipment, tool -> {
@@ -131,7 +132,8 @@ public final class OverlayWindow {
             renderer.render(world, metrics);
             toolRenderer.render(toolInput.frame());
             if (developer != null) {
-                developer.guides().draw(canvas.getGraphicsContext2D(), world, tools, toolInput.isVisible());
+                developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
+                        toolInput.isVisible(), toolAssets.laserSight());
                 developer.refresh(world);
             }
             if (metrics != null) {

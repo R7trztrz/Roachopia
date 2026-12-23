@@ -2,15 +2,18 @@ package com.r7trztrz.roachopia.tools.preview;
 
 import com.r7trztrz.roachopia.core.behavior.BehaviorProfile;
 import com.r7trztrz.roachopia.core.roach.RoachAttributes;
+import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.animation.AnimationClip;
 import com.r7trztrz.roachopia.desktop.animation.AnimationProfile;
 import com.r7trztrz.roachopia.desktop.animation.RoachAnimator;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
+import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
 import com.r7trztrz.roachopia.desktop.render.RoachRenderer;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
@@ -55,6 +58,14 @@ final class PreviewWorkspace extends BorderPane {
     private final VBox turnControls = new VBox(10);
     private final Label summary = new Label();
     private final PreviewTimeline timeline;
+    private final CombatPreview combat;
+    private final ToolEditor editor;
+    private final Slider toolZoom = slider("tool-zoom", 60, 180);
+    private final CheckBox miss = new CheckBox("模拟未命中");
+    private final CheckBox showTool = new CheckBox("显示工具");
+    private final Label result = label("", "value");
+    private ToolId tool = ToolId.SLIPPER;
+    private boolean toolMode;
     private double progress;
     private double cycleSeconds;
     private AnimationClip clip = AnimationClip.IDLE;
@@ -64,9 +75,17 @@ final class PreviewWorkspace extends BorderPane {
         behavior = BehaviorProfileLoader.loadCommon();
         forward = assets.rig().forwardAngle();
         viewport = new PreviewCanvas(new RoachRenderer(assets, RoachAssets.COMMON));
+        combat = new CombatPreview(viewport.canvas(), assets);
+        editor = new ToolEditor(combat.defaults(), () -> updateCycle(false));
         var animator = new RoachAnimator(profile);
         timeline = new PreviewTimeline(position -> {
             progress = position;
+            if (toolMode) {
+                combat.seek(progress * cycleSeconds);
+                result.setText("击杀  " + combat.kills() + "  只");
+                viewport.requestLayout();
+                return;
+            }
             updateView();
             viewport.setPose(switch (clip) {
                 case TURN -> animator.sampleTurn(signedAngle(), progress);
@@ -80,13 +99,21 @@ final class PreviewWorkspace extends BorderPane {
                 return;
             }
             if (event.getCode() == KeyCode.DIGIT0 || event.getCode() == KeyCode.NUMPAD0) {
-                resetView();
+                if (toolMode) {
+                    toolZoom.setValue(100);
+                } else {
+                    resetView();
+                }
                 event.consume();
             } else {
                 timeline.shortcut(event);
             }
         });
-        setTop(row(label("Roachopia", "brand"), label("动画预览", "title"),
+        Button characters = new Button("角色动作");
+        characters.setId("characters");
+        Button tools = new Button("击杀工具");
+        tools.setId("combat");
+        setTop(row(label("Roachopia", "brand"), label("动画预览", "title"), characters, tools,
                 spacer(), label("逐帧参考  ·  60 Hz", "badge")));
         getTop().getStyleClass().add("header");
         // Keep the turn controls reachable at the minimum window height.
@@ -98,9 +125,79 @@ final class PreviewWorkspace extends BorderPane {
         actions.setStyle("-fx-padding: 0; -fx-background-color: transparent;");
         setLeft(actions);
         setCenter(viewport);
-        setRight(properties());
+        var properties = properties();
+        var combatList = new ScrollPane(combatActions());
+        combatList.setFitToHeight(true);
+        combatList.setFitToWidth(true);
+        combatList.setPrefWidth(190);
+        combatList.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        combatList.setStyle("-fx-padding: 0; -fx-background-color: transparent;");
+        characters.setDisable(true);
+        characters.setOnAction(event -> {
+            toolMode = false;
+            characters.setDisable(true);
+            tools.setDisable(false);
+            setLeft(actions);
+            setRight(properties);
+            viewport.showCombat(null);
+            updateCycle(true);
+        });
+        tools.setOnAction(event -> {
+            toolMode = true;
+            tools.setDisable(true);
+            characters.setDisable(false);
+            setLeft(combatList);
+            setRight(editor);
+            editor.select(tool);
+            viewport.showCombat(combat);
+            updateCycle(true);
+        });
+        setRight(properties);
         setBottom(timeline);
         resetView();
+    }
+
+    private VBox combatActions() {
+        var list = new VBox(7, label("击杀工具", "title"));
+        list.getStyleClass().add("panel");
+        var group = new ToggleGroup();
+        for (var id : new ToolId[]{ToolId.SLIPPER, ToolId.SWATTER, ToolId.ELECTRIC_SWATTER,
+                ToolId.INSECTICIDE, ToolId.CHAIN_STUN_GUN}) {
+            var button = new RadioButton(ToolMessages.name(id));
+            button.setId(id.name());
+            button.setToggleGroup(group);
+            button.setMaxWidth(Double.MAX_VALUE);
+            button.setSelected(id == tool);
+            button.setOnAction(event -> {
+                tool = id;
+                editor.select(id);
+                updateCycle(true);
+            });
+            list.getChildren().add(button);
+        }
+        result.setId("kills");
+        miss.setId("miss");
+        miss.setOnAction(event -> updateCycle(true));
+        showTool.setId("show-tool");
+        showTool.setSelected(true);
+        showTool.setOnAction(event -> updateCombatView());
+        toolZoom.setValue(100);
+        var zoomValue = label("", "value");
+        zoomValue.textProperty().bind(toolZoom.valueProperty().asString("%.0f%%"));
+        toolZoom.valueProperty().addListener(observable -> updateCombatView());
+        var background = new ChoiceBox<String>();
+        background.setId("tool-backdrop");
+        background.getItems().setAll(backdrop.getItems());
+        background.setMaxWidth(Double.MAX_VALUE);
+        background.valueProperty().bindBidirectional(backdrop.valueProperty());
+        list.getChildren().addAll(new Separator(), miss, showTool, background, row(new Label("缩放"), spacer(), zoomValue),
+                toolZoom, spacer(), result, label("0.15 s 开始攻击", "muted"));
+        return list;
+    }
+
+    private void updateCombatView() {
+        combat.view(toolZoom.getValue() / 100, showTool.isSelected());
+        viewport.requestLayout();
     }
 
     private VBox actions() {
@@ -201,6 +298,11 @@ final class PreviewWorkspace extends BorderPane {
     }
 
     private void updateCycle(boolean restart) {
+        if (toolMode) {
+            cycleSeconds = combat.configure(tool, editor.current(), miss.isSelected());
+            timeline.setCycle(ToolMessages.name(tool), cycleSeconds, restart, true);
+            return;
+        }
         cycleSeconds = PreviewCycle.seconds(profile, clip, Math.round(size.getValue()),
                 signedAngle(), Math.round(speed.getValue()), behavior);
         timeline.setCycle(name(clip), cycleSeconds, restart);

@@ -14,35 +14,49 @@ import java.util.List;
  *
  * @author Simon Tian
  */
-final class ToolRenderer {
+public final class ToolRenderer {
     private final Canvas canvas;
     private final ToolAssets assets;
     private final StrikeEffects effects;
     private final SprayEffects spray;
+    private final LaserEffects laser;
     private double gameTime;
 
     ToolRenderer(Canvas canvas, ToolAssets assets) {
+        this(canvas, assets, assets.animations());
+    }
+
+    /** A tuning session can replace animation values without reloading textures. */
+    public ToolRenderer(Canvas canvas, ToolAssets assets, ToolAnimations animations) {
         this.canvas = canvas;
         this.assets = assets;
-        effects = new StrikeEffects(assets.animations().impactSeconds());
-        spray = new SprayEffects(assets.animations().spray());
+        effects = new StrikeEffects(animations);
+        spray = new SprayEffects(animations.spray());
+        laser = new LaserEffects(assets, animations.laser());
     }
 
-    void showImpact(List<CombatEvent> events) {
-        effects.add(events);
+    public void onCombatEvents(List<CombatEvent> events) {
+        if (!events.isEmpty() && events.get(0) instanceof CombatEvent.Beam beam) {
+            laser.add(beam, events);
+        } else {
+            effects.add(events);
+        }
     }
 
-    void advance(double now) {
+    public void advance(double now) {
         gameTime = now;
         effects.advance(now);
+        laser.advance(now);
     }
 
-    void clear() {
+    public void clear() {
         effects.clear();
+        laser.clear();
     }
 
-    void render(ToolInput.Frame frame) {
+    public void render(ToolFrame frame) {
         effects.render(canvas.getGraphicsContext2D(), gameTime);
+        laser.render(canvas.getGraphicsContext2D(), gameTime);
         for (var strike : frame.strikes()) {
             double elapsed = gameTime - strike.start();
             // Match the simulation clock tolerance at the impact boundary.
@@ -53,7 +67,9 @@ final class ToolRenderer {
             draw(strike.id(), strike.target().getX(), strike.target().getY(), pose, false);
         }
         var tool = frame.followingTool();
-        if (tool != null) {
+        if (tool == ToolId.CHAIN_STUN_GUN) {
+            laser.drawWeapon(canvas.getGraphicsContext2D(), frame.position(), gameTime);
+        } else if (tool != null) {
             var point = frame.position();
             draw(tool, point.getX(), point.getY(), ToolAnimations.Pose.REST, frame.spraying());
         }

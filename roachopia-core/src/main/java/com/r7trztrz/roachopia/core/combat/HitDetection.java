@@ -48,6 +48,17 @@ public final class HitDetection {
 
     /** Trace from the muzzle through the aim point to the edge of the playfield. */
     public static Optional<Roach> firstOnRay(GameWorld world, double x, double y, double aimX, double aimY) {
+        return traceRay(world, x, y, aimX, aimY).target();
+    }
+
+    /**
+     * The beam stops at first contact or at the boundary on a miss.
+     *
+     * @author Simon Tian
+     */
+    public record RayHit(Optional<Roach> target, double x, double y) {}
+
+    public static RayHit traceRay(GameWorld world, double x, double y, double aimX, double aimY) {
         checkPoint(x, y);
         checkPoint(aimX, aimY);
         double dx = aimX - x;
@@ -78,7 +89,8 @@ public final class HitDetection {
                 best = entry;
             }
         }
-        return Optional.ofNullable(first);
+        double distance = Math.min(best, limit);
+        return new RayHit(Optional.ofNullable(first), x + dx * distance, y + dy * distance);
     }
 
     private static double edgeDistance(double position, double direction, double extent) {

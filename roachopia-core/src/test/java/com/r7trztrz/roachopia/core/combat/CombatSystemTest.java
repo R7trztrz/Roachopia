@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.combat;
 
+import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
@@ -112,7 +113,7 @@ class CombatSystemTest {
     void routesImmediateActionsToSeparateHandlersBeforeDelayedStrike() {
         var equipment = new Equipment(catalog);
         var controller = new ToolController(equipment, world);
-        var cleaning = new ArrayList<ToolController.Action>();
+        var cleaning = new ArrayList<CleaningEvent>();
         var impacts = new ArrayList<CombatEvent>();
         var timeline = new CombatTimeline(world, controller, new Random(1),
                 impacts::addAll, ToolFixtures.SIGHT, cleaning::add);
@@ -133,7 +134,7 @@ class CombatSystemTest {
 
         timeline.advance(0);
         assertInstanceOf(CombatEvent.Beam.class, impacts.get(0));
-        assertEquals(List.of(new ToolController.Action(catalog.get(ToolId.CLEANING_SPRAY),
+        assertEquals(List.of(new CleaningEvent(CleaningEvent.Kind.MIST,
                 50, 60, 0)), cleaning);
         assertEquals(1, impacts.size());
         timeline.advance(.1);

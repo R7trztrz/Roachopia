@@ -69,7 +69,7 @@ class AssetGeneratorTest {
     void exportsTransparentToolsAndRegisteredForegrounds() throws Exception {
         var runtime = ROOT.resolve("roachopia-desktop/src/main/resources/assets/tools");
         Files.copy(runtime.resolve("visuals.json"), temp.resolve("visuals.json"));
-        assertEquals(23, AssetGenerator.generateTools(ROOT.resolve("assets-source/tools"), temp));
+        assertEquals(24, AssetGenerator.generateTools(ROOT.resolve("assets-source/tools"), temp));
         try (var files = Files.walk(temp)) {
             for (Path png : files.filter(file -> file.toString().endsWith(".png")).toList()) {
                 var image = ImageIO.read(png.toFile());

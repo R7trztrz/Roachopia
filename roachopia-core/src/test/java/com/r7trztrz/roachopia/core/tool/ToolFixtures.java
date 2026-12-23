@@ -48,7 +48,7 @@ public final class ToolFixtures {
             case TISSUE -> new ToolSpec.WipeSpec(24, 1, 24);
             case SPONGE -> new ToolSpec.WipeSpec(36, 2, 24);
             case BRUSH -> new ToolSpec.WipeSpec(48, 3, 24);
-            case CLEANING_SPRAY -> new ToolSpec.SprayCleanSpec(64, 4);
+            case CLEANING_SPRAY -> new ToolSpec.SprayCleanSpec(96, 4);
             case ELECTRIC_SCRUBBER -> new ToolSpec.ScrubSpec(96, 5, .32);
             case TWEEZERS -> new ToolSpec.GrabSpec(16, 1);
             case TONGS -> new ToolSpec.GrabSpec(24, 2);

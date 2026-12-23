@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
@@ -22,7 +23,7 @@ final class ToolInput {
     private final ToolAnimations animations;
     private final List<Strike> strikes = new ArrayList<>();
     private ToolId visibleTool;
-    private boolean spraying;
+    private boolean active;
 
     ToolInput(ToolController tools, ToolPointer pointer, ToolAnimations animations) {
         this.tools = tools;
@@ -36,7 +37,8 @@ final class ToolInput {
         if (tool == null || !pointer.accepts(point)) {
             return false;
         }
-        if (tool.spec() instanceof ToolSpec.SprayAttackSpec || tool.spec() instanceof ToolSpec.ChainLightningSpec) {
+        if (tool.category() == ToolCategory.CLEANING || tool.spec() instanceof ToolSpec.SprayAttackSpec
+                || tool.spec() instanceof ToolSpec.ChainLightningSpec) {
             return tools.press(x, y);
         }
         if (!(tool.spec() instanceof ToolSpec.StrikeSpec spec) || !tools.press(x, y)) {
@@ -46,17 +48,25 @@ final class ToolInput {
         return true;
     }
 
+    /** Keep reversals between frames without resampling timed attacks. */
+    void drag(Point2D position, boolean draggingToolbar) {
+        var held = tools.activeContinuousTool().orElse(null);
+        if (held != null && held.spec() instanceof ToolSpec.WipeSpec) {
+            update(position, draggingToolbar);
+        }
+    }
+
     void release() {
         tools.release();
-        spraying = false;
+        active = false;
     }
 
     void update(Point2D position, boolean draggingToolbar) {
         var selected = tools.selectedTool();
-        spraying = tools.activeContinuousTool().filter(tool -> tool.id() == ToolId.INSECTICIDE).isPresent();
+        active = tools.activeContinuousTool().isPresent();
         if (selected.isEmpty() || draggingToolbar || !pointer.accepts(position)) {
             // Require a fresh press after crossing a control or leaving the playfield.
-            if (spraying) {
+            if (active) {
                 release();
             }
             clear();
@@ -88,7 +98,7 @@ final class ToolInput {
 
     boolean clear() {
         visibleTool = null;
-        spraying = false;
+        active = false;
         return pointer.clear();
     }
 
@@ -111,6 +121,6 @@ final class ToolInput {
 
     /** Freeze the requested drawing state so a repaint cannot change or resample input. */
     ToolFrame frame() {
-        return new ToolFrame(followingTool(), position(), spraying, strikes);
+        return new ToolFrame(followingTool(), position(), active, strikes);
     }
 }

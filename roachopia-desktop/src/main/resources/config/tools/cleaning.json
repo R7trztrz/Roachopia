@@ -40,7 +40,7 @@
       "price": 20000,
       "action": "SPRAY_CLEAN",
       "parameters": {
-        "radius": 64,
+        "radius": 96,
         "power": 4
       }
     },

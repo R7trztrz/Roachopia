@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
 import com.r7trztrz.roachopia.core.combat.CombatEvent;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
@@ -20,6 +21,7 @@ public final class ToolRenderer {
     private final StrikeEffects effects;
     private final SprayEffects spray;
     private final LaserEffects laser;
+    private final CleaningEffects cleaning;
     private double gameTime;
 
     ToolRenderer(Canvas canvas, ToolAssets assets) {
@@ -30,6 +32,7 @@ public final class ToolRenderer {
     public ToolRenderer(Canvas canvas, ToolAssets assets, ToolAnimations animations) {
         this.canvas = canvas;
         this.assets = assets;
+        cleaning = new CleaningEffects(animations.cleaning(), assets.visual(ToolId.CLEANING_SPRAY));
         effects = new StrikeEffects(animations);
         spray = new SprayEffects(animations.spray());
         laser = new LaserEffects(assets, animations.laser());
@@ -43,18 +46,25 @@ public final class ToolRenderer {
         }
     }
 
+    public void onCleaningEvent(CleaningEvent event) {
+        cleaning.add(event);
+    }
+
     public void advance(double now) {
+        cleaning.advance(now);
         gameTime = now;
         effects.advance(now);
         laser.advance(now);
     }
 
     public void clear() {
+        cleaning.clear();
         effects.clear();
         laser.clear();
     }
 
     public void render(ToolFrame frame) {
+        cleaning.render(canvas.getGraphicsContext2D(), gameTime);
         effects.render(canvas.getGraphicsContext2D(), gameTime);
         laser.render(canvas.getGraphicsContext2D(), gameTime);
         for (var strike : frame.strikes()) {
@@ -71,11 +81,11 @@ public final class ToolRenderer {
             laser.drawWeapon(canvas.getGraphicsContext2D(), frame.position(), gameTime);
         } else if (tool != null) {
             var point = frame.position();
-            draw(tool, point.getX(), point.getY(), ToolAnimations.Pose.REST, frame.spraying());
+            draw(tool, point.getX(), point.getY(), ToolAnimations.Pose.REST, frame.active());
         }
     }
 
-    private void draw(ToolId id, double x, double y, ToolAnimations.Pose transform, boolean spraying) {
+    private void draw(ToolId id, double x, double y, ToolAnimations.Pose transform, boolean active) {
         var visual = assets.visual(id);
         double width = visual.width();
         double height = visual.height();
@@ -84,10 +94,7 @@ public final class ToolRenderer {
 
         // Side-mounted tools face inward near the right edge. The tweezer tips also
         // straddle the top-right corner when both arms would otherwise be clipped.
-        boolean sideMounted = left >= 0 && x + left + width > canvas.getWidth();
-        boolean tightCorner = x + left > canvas.getWidth() - width / 4
-                && y + top + height < height / 4;
-        boolean mirror = x > canvas.getWidth() / 2 && (sideMounted || tightCorner);
+        boolean mirror = visual.mirrored(x, y, canvas.getWidth());
 
         // Keep a below-target weapon visible without shifting the actual aim point.
         if (top >= 0) {
@@ -102,15 +109,21 @@ public final class ToolRenderer {
             if (mirror) {
                 graphics.scale(-1, 1);
             }
+            cleaning.pose(graphics, id, active, gameTime);
             graphics.translate(left + pivotX, top + pivotY);
             double rotation = visual.defaultRotation() + transform.degrees();
-            if (id == ToolId.INSECTICIDE && spraying) {
+            if (id == ToolId.INSECTICIDE && active) {
                 spray.render(graphics, gameTime, left + pivotX, top + pivotY);
                 rotation += spray.shake(gameTime);
             }
             graphics.rotate(rotation);
             graphics.scale(transform.scale(), transform.scale());
-            graphics.drawImage(assets.image(id), -pivotX, -pivotY, width, height);
+            if (id == ToolId.ELECTRIC_SCRUBBER && active) {
+                cleaning.spinHead(graphics, assets.image(id), width, gameTime);
+                graphics.drawImage(assets.foreground(id).orElseThrow(), -pivotX, -pivotY, width, height);
+            } else {
+                graphics.drawImage(assets.image(id), -pivotX, -pivotY, width, height);
+            }
         } finally {
             graphics.restore();
         }

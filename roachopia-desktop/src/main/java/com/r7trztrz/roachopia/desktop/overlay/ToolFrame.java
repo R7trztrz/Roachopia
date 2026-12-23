@@ -12,7 +12,7 @@ import java.util.List;
  *
  * @author Simon Tian
  */
-public record ToolFrame(ToolId followingTool, Point2D position, boolean spraying, List<Strike> strikes) {
+public record ToolFrame(ToolId followingTool, Point2D position, boolean active, List<Strike> strikes) {
     public ToolFrame {
         strikes = List.copyOf(strikes);
     }

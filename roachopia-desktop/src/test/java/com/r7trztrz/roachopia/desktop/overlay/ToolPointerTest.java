@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
 import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
@@ -459,6 +460,123 @@ class ToolPointerTest {
             renderer.advance(.5);
             renderer.render(input.frame());
             assertFalse(hasVisiblePixels(snapshot(canvas)));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void wipingStopsAtControlsAndFoamExpiresWithoutThePointer() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(500, 300);
+            var roach = world.spawnRoach().orElseThrow();
+            roach.reposition(200, 150, 0);
+            var stain = world.killRoach(roach.id(), ToolId.SLIPPER, true).orElseThrow().stain().orElseThrow();
+            var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), world);
+            var canvas = new Canvas(500, 300);
+            var control = new Region();
+            control.resizeRelocate(280, 130, 40, 40);
+            var assets = new ToolAssets();
+            var input = new ToolInput(tools, new ToolPointer(canvas, control), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
+            var timeline = new CombatTimeline(world, tools, new Random(1),
+                    renderer::onCombatEvents, assets.laserSight(), renderer::onCleaningEvent);
+            tools.toggle(ToolCategory.CLEANING);
+            assertFalse(input.press(300, 150, 0));
+            assertTrue(input.press(150, 150, 0));
+            input.drag(new Point2D(240, 150), false);
+            assertTrue(input.frame().active());
+            input.drag(new Point2D(300, 150), false);
+            assertTrue(tools.activeContinuousTool().isEmpty());
+            input.drag(new Point2D(150, 150), false);
+            input.release();
+            timeline.advance(.01);
+            assertEquals(4, stain.durability());
+            assertFalse(input.isVisible());
+            renderer.advance(world.gameTimeSeconds());
+            renderer.render(input.frame());
+            assertTrue(hasVisiblePixels(snapshot(canvas)));
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            renderer.advance(assets.animations().cleaning().particleSeconds() + .01);
+            renderer.render(input.frame());
+            assertFalse(hasVisiblePixels(snapshot(canvas)));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void mistStartsAtTheNozzleOnEitherSideEvenWithoutFoam() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var canvas = new Canvas(500, 300);
+            var assets = new ToolAssets();
+            var renderer = new ToolRenderer(canvas, assets);
+            var hidden = new ToolFrame(null, null, false, java.util.List.of());
+            for (int x : new int[]{100, 400}) {
+                renderer.onCleaningEvent(new CleaningEvent(CleaningEvent.Kind.MIST, x, 150, 0));
+            }
+            renderer.render(hidden);
+            var pixels = snapshot(canvas).getPixelReader();
+            for (int x : new int[]{185, 315}) {
+                assertTrue((pixels.getArgb(x, 127) >>> 24) > 0);
+            }
+            assertEquals(0, pixels.getArgb(100, 150));
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            renderer.advance(.10);
+            renderer.render(hidden);
+            var jet = snapshot(canvas).getPixelReader();
+            int droplets = 0;
+            for (int x = 120; x < 166; x++) {
+                for (int y = 115; y < 175; y++) {
+                    if ((jet.getArgb(x, y) >>> 24) > 0) {
+                        droplets++;
+                    }
+                }
+            }
+            assertTrue(droplets > 80);
+            // The jet dissipates before the longer-lived foam and sparkle effects.
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            renderer.advance(.75 * assets.animations().cleaning().particleSeconds());
+            renderer.render(hidden);
+            assertFalse(hasVisiblePixels(snapshot(canvas)));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void poweredScrubberRotatesDiskAndArcsBehindStationaryHandle() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var canvas = new Canvas(240, 240);
+            var assets = new ToolAssets();
+            var renderer = new ToolRenderer(canvas, assets);
+            var frame = new ToolFrame(ToolId.ELECTRIC_SCRUBBER, new Point2D(120, 120), true, java.util.List.of());
+            renderer.render(frame);
+            var first = snapshot(canvas).getPixelReader();
+            canvas.getGraphicsContext2D().clearRect(0, 0, 240, 240);
+            renderer.advance(60 / assets.animations().cleaning().scrubDegreesPerSecond());
+            renderer.render(frame);
+            var second = snapshot(canvas).getPixelReader();
+            int changed = 0;
+            int arcs = 0;
+            for (int y = 0; y < 240; y++) {
+                for (int x = 0; x < 240; x++) {
+                    if (first.getArgb(x, y) != second.getArgb(x, y)) {
+                        double gripX = 120 + (120 - y) * Math.tan(Math.toRadians(30));
+                        assertFalse(Math.abs(x - gripX) < 8 && y >= 55 && y <= 120);
+                        if (Math.hypot(x - 120, y - 120) > 42) {
+                            arcs++;
+                        } else {
+                            changed++;
+                        }
+                    }
+                }
+            }
+            assertTrue(changed > 200);
+            assertTrue(arcs > 100);
             return null;
         });
         Platform.runLater(task);

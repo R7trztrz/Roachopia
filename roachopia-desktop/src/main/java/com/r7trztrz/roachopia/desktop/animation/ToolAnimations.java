@@ -11,10 +11,10 @@ import java.util.Set;
  * @author Simon Tian
  */
 public record ToolAnimations(int schemaVersion, double impactSeconds, Impact impact, Spray spray, Laser laser,
-                             Map<ToolId, Strike> strikes) {
+                             Cleaning cleaning, Map<ToolId, Strike> strikes) {
     public ToolAnimations {
         strikes = Map.copyOf(strikes);
-        if (schemaVersion != 1 || impact == null || spray == null || laser == null
+        if (schemaVersion != 1 || impact == null || spray == null || laser == null || cleaning == null
                 || !Double.isFinite(impactSeconds) || impactSeconds <= 0
                 || !strikes.keySet().equals(Set.of(ToolId.SLIPPER, ToolId.SWATTER, ToolId.ELECTRIC_SWATTER))) {
             throw new IllegalArgumentException("Invalid tool animation manifest");
@@ -33,6 +33,19 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Impact imp
                     || !positive(expansion) || !positive(sparkLength) || !positive(arcRadius)
                     || !positive(flickerSeconds)) {
                 throw new IllegalArgumentException("Invalid impact animation");
+            }
+        }
+    }
+
+    /**
+     * Cleaning feedback is independent of stroke thresholds and cleaning power.
+     *
+     * @author Simon Tian
+     */
+    public record Cleaning(double particleSeconds, double recoilSeconds, double scrubDegreesPerSecond) {
+        public Cleaning {
+            if (!positive(particleSeconds) || !positive(recoilSeconds) || !positive(scrubDegreesPerSecond)) {
+                throw new IllegalArgumentException("Invalid cleaning animation");
             }
         }
     }

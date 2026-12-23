@@ -1,6 +1,11 @@
 {
   "schemaVersion": 1,
   "impactSeconds": 0.24,
+  "cleaning": {
+    "particleSeconds": 0.47,
+    "recoilSeconds": 0.175,
+    "scrubDegreesPerSecond": 970
+  },
   "impact": {
     "sparks": 9,
     "startRadius": 35,

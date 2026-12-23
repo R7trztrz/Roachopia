@@ -1,23 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-6 -6 140 140">
-  <title>Power scrubber</title>
-  <g transform="rotate(35 64 64)" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <g id="rim" stroke="#fff7e6" stroke-width="8">
-      <rect x="53" y="1" width="22" height="66" rx="11" fill="#fff7e6"/>
-      <path d="M47 51Q64 36 81 51L97 89H31Z" fill="#fff7e6"/>
-      <circle cx="64" cy="63" r="7" fill="#fff7e6"/>
-      <rect x="28" y="86" width="72" height="28" rx="10" fill="#fff7e6"/>
-      <path d="M41 113V103M56 113V103M72 113V103M87 113V103"/>
-      <rect x="21" y="80" width="86" height="18" rx="9" fill="#fff7e6"/>
-      <path d="M61 14V32"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Rotary power scrubber</title>
+  <g stroke="#292124" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <circle cx="64" cy="84" r="38" fill="#fff7dc" stroke="#fff7e6" stroke-width="9"/>
+    <circle cx="64" cy="84" r="38" fill="#fff7dc"/>
+    <g transform="translate(64 84)" fill="none" stroke-width="3">
+      <path transform="rotate(0)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(22.5)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(45)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(67.5)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(90)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(112.5)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(135)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(157.5)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(180)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(202.5)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(225)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(247.5)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(270)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(292.5)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(315)" d="M0 -37L-2 -30"/>
+      <path transform="rotate(337.5)" d="M0 -37L-2 -30"/>
+      <circle r="24" fill="#4ca899" stroke-width="4"/>
+      <path d="M-17 -6Q-12 -20 3 -18M17 6Q12 20 -3 18" stroke="#baf4db" stroke-width="5"/>
+      <circle r="9" fill="#ffca64"/>
+      <path d="M-3 0H3"/>
     </g>
-    <g id="scrubber" stroke="#231f20" stroke-width="4.4">
-      <rect id="grip" x="53" y="1" width="22" height="66" rx="11" fill="#568f8e"/>
-      <path d="M47 51Q64 36 81 51L97 89H31Z" fill="#a2e0c2"/>
-      <circle cx="64" cy="63" r="7" fill="#ffbd50" stroke-width="3"/>
-      <rect id="brush" x="28" y="86" width="72" height="28" rx="10" fill="#fff7dc"/>
-      <path d="M41 113V103M56 113V103M72 113V103M87 113V103" stroke-width="3"/>
-      <rect x="21" y="80" width="86" height="18" rx="9" fill="#4ca899"/>
-      <path d="M61 14V32" stroke="#bde3d8" stroke-width="4"/>
+    <g data-foreground="true" transform="rotate(30 64 84)">
+      <rect x="51" y="5" width="26" height="68" rx="13" fill="#568f8e" stroke="#fff7e6" stroke-width="9"/>
+      <rect x="51" y="5" width="26" height="68" rx="13" fill="#568f8e"/>
+      <path d="M57 30V19Q57 12 63 12" fill="none" stroke="#bde3d8"/>
+      <path d="M47 72L49 45Q64 36 79 45L81 72Q64 89 47 72Z" fill="#a2e0c2" stroke="#fff7e6" stroke-width="8"/>
+      <path d="M47 72L49 45Q64 36 79 45L81 72Q64 89 47 72Z" fill="#a2e0c2"/>
+      <circle cx="64" cy="55" r="6" fill="#ffbd50" stroke-width="3"/>
+      <circle cx="64" cy="84" r="14" fill="#568f8e"/>
+      <circle cx="64" cy="84" r="6" fill="#ffca64" stroke-width="3"/>
     </g>
   </g>
 </svg>

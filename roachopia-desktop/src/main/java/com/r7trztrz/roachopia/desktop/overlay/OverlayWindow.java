@@ -100,7 +100,7 @@ public final class OverlayWindow {
         toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
         toolRenderer = new ToolRenderer(canvas, toolAssets);
         timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(),
-                toolRenderer::onCombatEvents, toolAssets.laserSight());
+                toolRenderer::onCombatEvents, toolAssets.laserSight(), toolRenderer::onCleaningEvent);
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
         developer = settings.developer() ? new DeveloperWindow(this, catalog, equipment, tool -> {
@@ -243,8 +243,14 @@ public final class OverlayWindow {
                 event.consume();
             }
         });
+        canvas.addEventHandler(MouseEvent.MOUSE_DRAGGED, event -> {
+            if (event.isPrimaryButtonDown()) {
+                toolInput.drag(canvas.sceneToLocal(event.getSceneX(), event.getSceneY()), toolbar.isDragging());
+            }
+        });
         scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
             if (event.getButton() == MouseButton.PRIMARY) {
+                toolInput.drag(canvas.sceneToLocal(event.getSceneX(), event.getSceneY()), toolbar.isDragging());
                 toolInput.release();
             }
         });

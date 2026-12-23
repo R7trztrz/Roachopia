@@ -48,7 +48,7 @@ class ToolCatalogLoaderTest {
         assertEquals(new ToolSpec.SprayAttackSpec(80, .25, .15, .5), catalog.get(ToolId.INSECTICIDE).spec());
         assertEquals(new ToolSpec.ChainLightningSpec(.8, 180, 25, .025), catalog.get(ToolId.CHAIN_STUN_GUN).spec());
         assertEquals(new ToolSpec.WipeSpec(36, 2, 24), catalog.get(ToolId.SPONGE).spec());
-        assertEquals(new ToolSpec.SprayCleanSpec(64, 4), catalog.get(ToolId.CLEANING_SPRAY).spec());
+        assertEquals(new ToolSpec.SprayCleanSpec(96, 4), catalog.get(ToolId.CLEANING_SPRAY).spec());
         assertEquals(new ToolSpec.ScrubSpec(96, 5, .32), catalog.get(ToolId.ELECTRIC_SCRUBBER).spec());
         assertEquals(new ToolSpec.GrabSpec(24, 2), catalog.get(ToolId.TONGS).spec());
         assertEquals(new ToolSpec.ScoopSpec(40, 5), catalog.get(ToolId.SCOOP).spec());

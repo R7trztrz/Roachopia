@@ -95,9 +95,9 @@
       "image": "cleaning/electric-scrubber.png",
       "width": 118,
       "height": 118,
-      "hotspot": { "x": 0.5, "y": 0.5 },
-      "rotationPivot": { "x": 0.5, "y": 0.5 },
-      "pointerOffset": { "x": 20, "y": -29 },
+      "hotspot": { "x": 0.5, "y": 0.65625 },
+      "rotationPivot": { "x": 0.5, "y": 0.65625 },
+      "pointerOffset": { "x": 0, "y": 0 },
       "defaultRotation": 0,
       "iconScale": 1
     },
@@ -153,6 +153,7 @@
     }
   },
   "foreground": {
+    "ELECTRIC_SCRUBBER": "cleaning/electric-scrubber-front.png",
     "TWEEZERS": "collection/tweezers-front.png",
     "TONGS": "collection/tongs-front.png",
     "SCOOP": "collection/scoop-front.png"

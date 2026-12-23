@@ -1,5 +1,7 @@
 package com.r7trztrz.roachopia.core.combat;
 
+import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
+import com.r7trztrz.roachopia.core.cleaning.CleaningSystem;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolController.Action;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
@@ -23,29 +25,23 @@ public final class CombatTimeline {
     private final InsecticideSystem spray;
     private final Consumer<List<CombatEvent>> events;
     private final ChainLightningSystem lightning;
-    private final Consumer<Action> cleaningSpray;
+    private final CleaningSystem cleaning;
 
     public CombatTimeline(GameWorld world, ToolController tools, RandomGenerator random,
                           Consumer<List<CombatEvent>> events, LaserSight sight) {
-        this(world, tools, random, events, sight, CombatTimeline::unavailable);
+        this(world, tools, random, events, sight, event -> {});
     }
 
     public CombatTimeline(GameWorld world, ToolController tools, RandomGenerator random,
                           Consumer<List<CombatEvent>> events, LaserSight sight,
-                          Consumer<Action> cleaningSpray) {
+                          Consumer<CleaningEvent> cleaningEvents) {
         this.world = Objects.requireNonNull(world);
         this.tools = Objects.requireNonNull(tools);
         this.combat = new CombatSystem(world, random);
         this.spray = new InsecticideSystem(world);
         this.events = Objects.requireNonNull(events);
         this.lightning = new ChainLightningSystem(world, Objects.requireNonNull(sight));
-        this.cleaningSpray = Objects.requireNonNull(cleaningSpray);
-    }
-
-    /** The desktop keeps unsupported tools disabled until their handlers are installed. */
-    private static void unavailable(Action action) {
-        System.getLogger(CombatTimeline.class.getName()).log(System.Logger.Level.WARNING,
-                "No handler installed for {0}", action.tool().id());
+        this.cleaning = new CleaningSystem(world, cleaningEvents);
     }
 
     private void dispatch(Action action) {
@@ -54,8 +50,8 @@ public final class CombatTimeline {
             events.accept(combat.resolveStrike(action));
         } else if (spec instanceof ToolSpec.ChainLightningSpec) {
             events.accept(lightning.fire(action));
-        } else if (spec instanceof ToolSpec.SprayCleanSpec) {
-            cleaningSpray.accept(action);
+        } else if (spec instanceof ToolSpec.SprayCleanSpec cleaner) {
+            cleaning.spray(action.x(), action.y(), cleaner);
         } else {
             throw new IllegalArgumentException("Unexpected queued action: " + action.tool().id());
         }
@@ -70,6 +66,8 @@ public final class CombatTimeline {
         if (!Double.isFinite(seconds) || seconds < 0 || !Double.isFinite(fromX) || !Double.isFinite(fromY)) {
             throw new IllegalArgumentException("Invalid frame duration or aim point");
         }
+        cleaning.drainMotion(tools);
+        var held = tools.activeContinuousTool().orElse(null);
         double dx = tools.x() - fromX;
         double dy = tools.y() - fromY;
         double elapsed = 0;
@@ -95,9 +93,14 @@ public final class CombatTimeline {
             double remaining = seconds - elapsed;
             double step = Math.min(remaining, Math.min(untilJump, tools.secondsUntilNextAction()));
             step = spray.beginSlice(tools, fromX + dx * fraction, fromY + dy * fraction, step);
+            double startX = fromX + dx * fraction;
+            double startY = fromY + dy * fraction;
             world.update(step);
             elapsed = step == remaining ? seconds : elapsed + step;
             fraction = elapsed / seconds;
+            if (held != null && held.spec() instanceof ToolSpec.ScrubSpec scrub) {
+                cleaning.scrub(scrub, step, startX, startY, fromX + dx * fraction, fromY + dy * fraction);
+            }
             var deaths = spray.endSlice(fromX + dx * fraction, fromY + dy * fraction);
             if (!deaths.isEmpty()) {
                 events.accept(deaths);
@@ -108,6 +111,7 @@ public final class CombatTimeline {
     public void clearDesktop() {
         lightning.clear();
         spray.clear();
+        cleaning.clear();
         tools.clearDesktop();
     }
 }

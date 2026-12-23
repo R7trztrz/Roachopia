@@ -8,6 +8,7 @@
       "action": "STRIKE",
       "parameters": {
         "radius": 32,
+        "startleRadius": 96,
         "cooldownSeconds": 0.35,
         "impactDelaySeconds": 0.08,
         "splatterProbability": 1
@@ -20,6 +21,7 @@
       "action": "STRIKE",
       "parameters": {
         "radius": 48,
+        "startleRadius": 120,
         "cooldownSeconds": 0.28,
         "impactDelaySeconds": 0.06,
         "splatterProbability": 1
@@ -32,6 +34,7 @@
       "action": "STRIKE",
       "parameters": {
         "radius": 64,
+        "startleRadius": 144,
         "cooldownSeconds": 0.22,
         "impactDelaySeconds": 0.04,
         "splatterProbability": 0.5
@@ -43,7 +46,10 @@
       "price": 25000,
       "action": "SPRAY_ATTACK",
       "parameters": {
-        "radius": 80
+        "radius": 80,
+        "lethalContactSeconds": 0.25,
+        "retentionSeconds": 0.15,
+        "recoveryRate": 0.5
       }
     },
     {

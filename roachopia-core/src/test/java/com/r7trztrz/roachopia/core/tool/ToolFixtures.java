@@ -36,10 +36,10 @@ public final class ToolFixtures {
 
     static ToolSpec specFor(ToolId id) {
         return switch (id) {
-            case SLIPPER -> new ToolSpec.StrikeSpec(32, .35, .08, 1);
-            case SWATTER -> new ToolSpec.StrikeSpec(48, .28, .06, 1);
-            case ELECTRIC_SWATTER -> new ToolSpec.StrikeSpec(64, .22, .04, .5);
-            case INSECTICIDE -> new ToolSpec.SprayAttackSpec(80);
+            case SLIPPER -> new ToolSpec.StrikeSpec(32, .35, .08, 1, 96);
+            case SWATTER -> new ToolSpec.StrikeSpec(48, .28, .06, 1, 120);
+            case ELECTRIC_SWATTER -> new ToolSpec.StrikeSpec(64, .22, .04, .5, 144);
+            case INSECTICIDE -> new ToolSpec.SprayAttackSpec(80, .25, .15, .5);
             case CHAIN_STUN_GUN -> new ToolSpec.ChainLightningSpec(.8, 180, 25, .025);
             case TISSUE -> new ToolSpec.WipeSpec(24, 1, 24);
             case SPONGE -> new ToolSpec.WipeSpec(36, 2, 24);

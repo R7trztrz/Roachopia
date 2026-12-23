@@ -51,7 +51,7 @@ class ToolDefinitionTest {
 
     @Test
     void physicalStrikesCannotProduceInvalidCorpseOutcomes() {
-        var strike = new ToolSpec.StrikeSpec(32, .35, .08, .5);
+        var strike = new ToolSpec.StrikeSpec(32, .35, .08, .5, 96);
         assertThrows(IllegalArgumentException.class, () -> new ToolDefinition(ToolId.SLIPPER, 1, 0, strike));
         assertThrows(IllegalArgumentException.class, () -> new ToolDefinition(ToolId.SWATTER, 2, 500, strike));
     }
@@ -67,21 +67,33 @@ class ToolDefinitionTest {
     }
 
     @Test
-    void validatesStrikeDelayAndProbabilityAtTheirBoundaries() {
-        assertDoesNotThrow(() -> new ToolSpec.StrikeSpec(32, .35, 0, 0));
-        assertDoesNotThrow(() -> new ToolSpec.StrikeSpec(32, .35, .35, 1));
-        for (double invalid : new double[]{-.01, 1.01, Double.NaN, Double.POSITIVE_INFINITY}) {
-            assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, invalid, 1));
-            assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, 0, invalid));
+    void validatesStartleAndExposureParameters() {
+        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, .08, 1, 31));
+        assertDoesNotThrow(() -> new ToolSpec.SprayAttackSpec(80, .25, 0, .5));
+        for (double invalid : new double[]{-1, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, .08, 1, invalid));
+            assertThrows(IllegalArgumentException.class, () -> new ToolSpec.SprayAttackSpec(80, .25, invalid, .5));
         }
-        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, .36, 1));
+    }
+
+    @Test
+    void validatesStrikeDelayAndProbabilityAtTheirBoundaries() {
+        assertDoesNotThrow(() -> new ToolSpec.StrikeSpec(32, .35, 0, 0, 96));
+        assertDoesNotThrow(() -> new ToolSpec.StrikeSpec(32, .35, .35, 1, 96));
+        for (double invalid : new double[]{-.01, 1.01, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, invalid, 1, 96));
+            assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, 0, invalid, 96));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, .35, .36, 1, 96));
     }
 
     @ParameterizedTest
     @ValueSource(doubles = {0, -1, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
     void requiresFinitePositiveDistancesAndIntervals(double invalid) {
-        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, invalid, 0, 1));
-        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.SprayAttackSpec(invalid));
+        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.StrikeSpec(32, invalid, 0, 1, 96));
+        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.SprayAttackSpec(invalid, .25, .15, .5));
+        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.SprayAttackSpec(80, invalid, .15, .5));
+        assertThrows(IllegalArgumentException.class, () -> new ToolSpec.SprayAttackSpec(80, .25, .15, invalid));
         assertThrows(IllegalArgumentException.class, () -> new ToolSpec.ChainLightningSpec(.8, invalid, 25, .025));
         assertThrows(IllegalArgumentException.class, () -> new ToolSpec.ChainLightningSpec(.8, 180, 25, invalid));
         assertThrows(IllegalArgumentException.class, () -> new ToolSpec.WipeSpec(24, 1, invalid));

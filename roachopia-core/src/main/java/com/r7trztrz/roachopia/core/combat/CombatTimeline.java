@@ -66,6 +66,7 @@ public final class CombatTimeline {
         if (!Double.isFinite(seconds) || seconds < 0 || !Double.isFinite(fromX) || !Double.isFinite(fromY)) {
             throw new IllegalArgumentException("Invalid frame duration or aim point");
         }
+        tools.synchronizeEquipment();
         cleaning.drainMotion(tools);
         var held = tools.activeContinuousTool().orElse(null);
         double dx = tools.x() - fromX;

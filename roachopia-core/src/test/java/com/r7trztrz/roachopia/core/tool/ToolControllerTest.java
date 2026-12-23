@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.tool;
 
+import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.world.GameWorld;
@@ -8,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
+import java.util.Random;
 
 import static com.r7trztrz.roachopia.core.tool.ToolCategory.*;
 import static com.r7trztrz.roachopia.core.tool.ToolId.*;
@@ -30,6 +32,47 @@ class ToolControllerTest {
         }
         assertTrue(equipment.equip(id));
         tools.toggle(id.category());
+    }
+
+    @Test
+    void queriesNeverDropCargoAndStationaryUpdateReleasesItExactlyOnce() {
+        var timeline = new CombatTimeline(world, tools, new Random(1), ignored -> {}, ToolFixtures.SIGHT);
+        var corpse = kill();
+        world.update(.25);
+        select(TWEEZERS);
+        assertTrue(tools.press(20, 30));
+        assertTrue(tools.collect(corpse.id()));
+        assertTrue(equipment.unlock(TONGS));
+        assertTrue(equipment.equip(TWEEZERS));
+
+        for (int i = 0; i < 2; i++) {
+            assertTrue(tools.activeContinuousTool().isEmpty());
+            assertEquals(List.of(corpse), tools.carriedCorpses());
+            assertTrue(world.corpses().isEmpty());
+        }
+
+        timeline.advance(0);
+        timeline.advance(0);
+        assertTrue(tools.carriedCorpses().isEmpty());
+        assertEquals(1, world.corpses().size());
+        var dropped = world.corpses().get(0);
+        assertEquals(corpse.id(), dropped.id());
+        assertEquals(20, dropped.x());
+        assertEquals(30, dropped.y());
+        assertTrue(tools.press(40, 50));
+    }
+
+    @Test
+    void clearingDesktopResetsThePressButPreservesToolDeadlines() {
+        select(SLIPPER);
+        assertTrue(tools.press(10, 20));
+        double remaining = tools.remainingCooldown(SLIPPER);
+        tools.clearDesktop();
+        assertEquals(remaining, tools.remainingCooldown(SLIPPER));
+        select(SLIPPER);
+        assertFalse(tools.press(10, 20));
+        world.update(remaining);
+        assertTrue(tools.press(10, 20));
     }
 
     private Corpse kill() {

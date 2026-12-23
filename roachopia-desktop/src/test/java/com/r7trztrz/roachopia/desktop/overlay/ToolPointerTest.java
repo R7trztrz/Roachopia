@@ -170,6 +170,49 @@ class ToolPointerTest {
         return false;
     }
 
+    @Test
+    void committedSlipperLocksUntilRecoveryAndSurvivesASelectionChange() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(500, 300);
+            var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), world);
+            var canvas = new Canvas(500, 300);
+            var pointer = new ToolPointer(canvas, new ToolAssets());
+            var next = new Point2D(400, 150);
+            assertFalse(pointer.press(tools, 100, 150, 0));
+            tools.toggle(ToolCategory.COMBAT);
+            assertTrue(pointer.press(tools, 100, 150, 0));
+            tools.release();
+            assertFalse(pointer.press(tools, 400, 150, 0));
+            pointer.advanceStrike(.04);
+            pointer.update(tools, next, false);
+            pointer.render();
+            assertSame(Cursor.NONE, canvas.getCursor());
+            var lifted = snapshot(canvas).getPixelReader();
+            assertTrue((lifted.getArgb(100, 127) >>> 24) > 0);
+            assertEquals(0, lifted.getArgb(400, 150));
+            assertEquals(100, tools.x());
+            tools.toggle(ToolCategory.CLEANING);
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            pointer.advanceStrike(.08);
+            pointer.update(tools, next, false);
+            pointer.render();
+            var switched = snapshot(canvas).getPixelReader();
+            assertTrue((switched.getArgb(100, 150) >>> 24) > 0);
+            assertTrue((switched.getArgb(400, 150) >>> 24) > 0);
+            tools.toggle(ToolCategory.COMBAT);
+            pointer.advanceStrike(.18);
+            pointer.update(tools, next, false);
+            canvas.getGraphicsContext2D().clearRect(0, 0, 500, 300);
+            pointer.render();
+            var recovered = snapshot(canvas).getPixelReader();
+            assertEquals(0, recovered.getArgb(100, 150));
+            assertTrue((recovered.getArgb(400, 150) >>> 24) > 0);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
     private static WritableImage snapshot(Canvas canvas) {
         var parameters = new SnapshotParameters();
         parameters.setFill(Color.TRANSPARENT);

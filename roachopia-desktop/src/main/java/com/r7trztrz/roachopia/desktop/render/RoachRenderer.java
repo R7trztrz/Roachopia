@@ -52,6 +52,17 @@ public final class RoachRenderer {
     /** Apply one sampled pose to both the outline and the artwork. */
     public void renderAt(GraphicsContext graphics, double x, double y, double size,
                          double headingDegrees, RoachPose pose) {
+        paint(graphics, x, y, size, headingDegrees, pose, false);
+    }
+
+    /** Bake the folded, limp pose once, in the same coordinates as the living rig. */
+    void paintDead(GraphicsContext graphics, double size) {
+        var limp = new RoachPose(1, 0, 0, -7, 0, 0, 0, 0, 0, 1, 36, 0, FlightPose.FOLDED);
+        paint(graphics, size / 2, size / 2, size, rig.forwardAngle(), limp, true);
+    }
+
+    private void paint(GraphicsContext graphics, double x, double y, double size,
+                       double headingDegrees, RoachPose pose, boolean dead) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(headingDegrees)
                 || !Double.isFinite(size) || size <= 0) {
             throw new IllegalArgumentException("Expected finite coordinates and heading and a positive finite size");
@@ -87,8 +98,8 @@ public final class RoachRenderer {
             // Both passes share the same transform, including the procedural strokes.
             graphics.setLineCap(StrokeLineCap.ROUND);
             graphics.setLineJoin(StrokeLineJoin.ROUND);
-            drawPass(graphics, true, pose);
-            drawPass(graphics, false, pose);
+            drawPass(graphics, true, pose, dead);
+            drawPass(graphics, false, pose, dead);
         } finally {
             // JavaFX does not include the current path in its saved graphics state.
             graphics.beginPath();
@@ -121,7 +132,7 @@ public final class RoachRenderer {
         }
     }
 
-    private void drawPass(GraphicsContext graphics, boolean outline, RoachPose pose) {
+    private void drawPass(GraphicsContext graphics, boolean outline, RoachPose pose, boolean dead) {
         double extra = outline ? rig.outline().extraStrokeWidth() : 0;
         graphics.setStroke(outline ? rim : legs);
         graphics.setLineWidth(rig.legs().strokeWidth() + extra);
@@ -159,7 +170,7 @@ public final class RoachRenderer {
             graphics.translate(pivot.x(), pivot.y());
             graphics.rotate(pose.headRotation());
             graphics.translate(-pivot.x(), -pivot.y());
-            drawHead(graphics, outline, pose, extra);
+            drawHead(graphics, outline, pose, extra, dead);
         } finally {
             graphics.restore();
         }
@@ -197,7 +208,7 @@ public final class RoachRenderer {
         }
     }
 
-    private void drawHead(GraphicsContext graphics, boolean outline, RoachPose pose, double extra) {
+    private void drawHead(GraphicsContext graphics, boolean outline, RoachPose pose, double extra, boolean dead) {
         var head = rig.head();
         double u = pose.antennaU();
         double v = pose.antennaV();
@@ -222,7 +233,8 @@ public final class RoachRenderer {
         graphics.stroke();
         drawImage(graphics, outline ? head.outline() : head.texture());
         if (!outline) {
-            var face = pose.startle() > 0.25 ? head.faces().scared() : head.faces().normal();
+            var faces = head.faces();
+            var face = dead ? faces.dead() : (pose.startle() > 0.25 ? faces.scared() : faces.normal());
             if (pose.startle() > 0) {
                 var pivot = head.eyesPivot();
                 graphics.save();

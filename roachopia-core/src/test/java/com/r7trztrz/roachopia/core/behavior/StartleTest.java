@@ -119,6 +119,23 @@ class StartleTest {
         }
     }
 
+    @Test
+    void impactIgnoresMouseProbabilityButCannotInterruptEscapeOrCooldown() {
+        var roach = resident(IDLE, 0, 0);
+        roach.startleFromImpact(450, 400);
+        assertEquals(STARTLED, roach.state());
+        advance(roach, .25);
+        assertEquals(ESCAPING, roach.state());
+        roach.startleFromImpact(550, 400);
+        advance(roach, 1);
+        assertEquals(700, roach.x(), EPSILON);
+        roach.startleFromImpact(650, 400);
+        assertEquals(WALKING, roach.state());
+        advance(roach, 3);
+        roach.startleFromImpact(roach.x() + 10, 400);
+        assertEquals(STARTLED, roach.state());
+    }
+
     private Roach resident(RoachState initial, double probability, double deviation) {
         var interval = new DurationRange(10, 10);
         var walk = new Decisions(1, 0, 0, 0, 0);

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "strikes": {
+    "SLIPPER": {
+      "liftHeight": 23,
+      "liftDegrees": -22,
+      "liftScale": 1.23,
+      "reboundDegrees": 6,
+      "impactScale": 0.84,
+      "recoverySeconds": 0.10
+    }
+  }
+}

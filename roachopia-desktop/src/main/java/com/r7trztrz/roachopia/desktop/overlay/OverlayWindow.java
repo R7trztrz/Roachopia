@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.combat.CombatSystem;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -90,6 +91,7 @@ public final class OverlayWindow {
                 Optional.of(BehaviorProfileLoader.loadCommon()));
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         tools = new ToolController(equipment, world);
+        var combat = new CombatSystem(world, RandomGenerator.getDefault());
         renderer = new GameRenderer(canvas, assets);
         ToolAssets toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
@@ -106,7 +108,9 @@ public final class OverlayWindow {
             if (metrics != null) {
                 metrics.beginFrame();
             }
-            world.update(deltaSeconds);
+            tools.advanceWorld(deltaSeconds, combat::resolveStrike);
+            population.set(world.roaches().size());
+            pointer.advanceStrike(world.gameTimeSeconds());
             // Idle transparent pixels receive no mouse events. Sample once in logical screen
             // coordinates and let JavaFX account for the window origin and display scale.
             var position = canvas.screenToLocal(mouse.getMousePosition());
@@ -225,6 +229,18 @@ public final class OverlayWindow {
         }
         bindToolKey(scene, settings.shortcut(InputAction.CANCEL_TOOL), this::putAwayTool);
         bindToolKey(scene, settings.shortcut(InputAction.EJECT_CANISTER), tools::ejectCanister);
+        // The shared canvas sits below all controls, so UI clicks cannot start a strike.
+        canvas.addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY && !toolbar.isDragging()
+                    && pointer.press(tools, event.getX(), event.getY(), world.gameTimeSeconds())) {
+                event.consume();
+            }
+        });
+        scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY) {
+                tools.release();
+            }
+        });
         scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
         scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             if (event.getButton() == MouseButton.SECONDARY && tools.selectedTool().isPresent()) {
@@ -262,6 +278,7 @@ public final class OverlayWindow {
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
         if (selected.isEmpty() && pointer.clear()) {
             renderer.render(world);
+            pointer.render();
         }
     }
 
@@ -288,6 +305,7 @@ public final class OverlayWindow {
     }
 
     private void clearDesktop() {
+        pointer.cancelStrike();
         tools.clearDesktop();
         clearToolInput();
         population.set(0);

@@ -8,6 +8,8 @@ import com.r7trztrz.roachopia.core.tool.ToolFixtures;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Random;
 
@@ -65,6 +67,41 @@ class CombatSystemTest {
         assertEquals(2, world.stains().size());
         assertFalse(world.corpses().get(0).splattered());
         assertThrows(UnsupportedOperationException.class, events::clear);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 30, 60})
+    void resolvesAtTheDeadlineEvenWhenTheTargetWouldLeaveByFrameEnd(int fps) {
+        var target = world.spawnRoach().orElseThrow();
+        target.reposition(125.5, 100, 0);
+        tools.toggle(ToolCategory.COMBAT);
+        assertTrue(tools.press(100, 100));
+        tools.release();
+        tools.toggle(ToolCategory.COLLECTION);
+        tools.moveTo(300, 300);
+        for (int i = 0; i < fps; i++) {
+            tools.advanceWorld(1.0 / fps, combat::resolveStrike);
+        }
+        assertEquals(1, world.gameTimeSeconds(), 1e-12);
+        assertEquals(1, world.corpses().size());
+        assertEquals(.08, world.corpses().get(0).deathTimeSeconds(), 1e-12);
+        assertEquals(131.9, world.corpses().get(0).x(), 1e-9);
+        assertEquals(1, world.stains().size());
+    }
+
+    @Test
+    void advancesMultipleCommittedStrikesInChronologicalOrder() {
+        var equipment = new Equipment(catalog);
+        var controller = new ToolController(equipment, world);
+        controller.toggle(ToolCategory.COMBAT);
+        assertTrue(controller.press(10, 10));
+        controller.release();
+        assertTrue(equipment.unlock(ToolId.SWATTER));
+        assertTrue(controller.press(20, 20));
+        var times = new java.util.ArrayList<Double>();
+        controller.advanceWorld(.1, action -> times.add(combat.resolveStrike(action).get(0).timeSeconds()));
+        assertEquals(java.util.List.of(.06, .08), times);
+        assertEquals(.1, world.gameTimeSeconds(), 1e-12);
     }
 
     @Test

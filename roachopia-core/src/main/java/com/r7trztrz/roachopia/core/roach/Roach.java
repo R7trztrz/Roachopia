@@ -156,10 +156,24 @@ public final class Roach implements WorldEntity {
         if (behavior != null) {
             behavior.observeMouse(mouseX - x, mouseY - y);
             if (canStartle() && behavior.shouldStartle()) {
-                escapeHeading = behavior.escapeHeading(x - mouseX, y - mouseY);
-                changeState(RoachState.STARTLED);
+                beginStartle(mouseX, mouseY);
             }
         }
+    }
+
+    /** An impact bypasses the mouse probability roll but respects escape immunity and cooldown. */
+    public void startleFromImpact(double impactX, double impactY) {
+        if (!Double.isFinite(impactX) || !Double.isFinite(impactY)) {
+            throw new IllegalArgumentException("Impact coordinates must be finite");
+        }
+        if (behavior != null && canStartle()) {
+            beginStartle(impactX, impactY);
+        }
+    }
+
+    private void beginStartle(double threatX, double threatY) {
+        escapeHeading = behavior.escapeHeading(x - threatX, y - threatY);
+        changeState(RoachState.STARTLED);
     }
 
     private boolean canStartle() {

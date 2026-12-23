@@ -19,6 +19,7 @@ import java.util.List;
 public final class GameRenderer {
     private final Canvas canvas;
     private final RoachRenderer common;
+    private final DeathRenderer deaths;
     private final WorldAnimator animator;
     private final List<RoachPose> poses = new ArrayList<>();
 
@@ -26,6 +27,7 @@ public final class GameRenderer {
         this.canvas = canvas;
         animator = new WorldAnimator(assets.animation());
         common = new RoachRenderer(assets, RoachAssets.COMMON);
+        deaths = new DeathRenderer(common, assets.rig().forwardAngle());
     }
 
     public void render(GameWorld world) {
@@ -44,6 +46,7 @@ public final class GameRenderer {
         var graphics = canvas.getGraphicsContext2D();
         graphics.clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
         double baseSize = world.config().baseSize();
+        deaths.render(graphics, world);
         // All current spawns share the common pack. Later arrivals paint over earlier ones.
         for (int i = 0; i < residents.size(); i++) {
             var roach = residents.get(i);

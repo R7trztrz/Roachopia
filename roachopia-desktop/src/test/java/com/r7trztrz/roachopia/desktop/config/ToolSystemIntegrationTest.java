@@ -1,6 +1,8 @@
 package com.r7trztrz.roachopia.desktop.config;
 
+import com.r7trztrz.roachopia.core.combat.CombatSystem;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.roach.RoachState;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -11,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
+import java.util.Random;
 
 import static com.r7trztrz.roachopia.core.tool.ToolId.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -104,5 +107,26 @@ class ToolSystemIntegrationTest {
         assertFalse(tools.press(1, 2));
         world.update(1.0 / 60);
         assertTrue(tools.press(1, 2));
+    }
+
+    @Test
+    void missedSlipperStrikeStartlesOnlyWithinConfiguredRadius() throws IOException {
+        var profile = BehaviorProfileLoader.loadCommon();
+        var inside = world.spawnRoach().orElseThrow();
+        var outside = world.spawnRoach().orElseThrow();
+        for (var roach : world.roaches()) {
+            roach.reposition(200, 100, 0);
+            roach.enableBehavior(profile, 42);
+        }
+        world.update(.01);
+        inside.reposition(196, 100, 0);
+        outside.reposition(197, 100, 0);
+        var action = new ToolController.Action(equipment.equipped(ToolCategory.COMBAT),
+                100, 100, world.gameTimeSeconds());
+        var events = new CombatSystem(world, new Random(42)).resolveStrike(action);
+
+        assertEquals(1, events.size());
+        assertEquals(RoachState.STARTLED, inside.state());
+        assertEquals(RoachState.WALKING, outside.state());
     }
 }

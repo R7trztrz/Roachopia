@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Coordinates pointer tools on the game thread. The world clock drives both cooldowns
@@ -133,6 +134,32 @@ public final class ToolController {
         if (pressed && pressedRevision != equipment.revision(selected)) {
             release();
         }
+    }
+
+    /**
+     * Advance the world up to each committed impact, dispatch it, then simulate the
+     * remainder of the frame. This replaces a single world update in interactive play.
+     */
+    public void advanceWorld(double seconds, Consumer<Action> dispatch) {
+        Objects.requireNonNull(dispatch, "dispatch");
+        if (!Double.isFinite(seconds) || seconds < 0) {
+            throw new IllegalArgumentException("Frame duration must be finite and non-negative");
+        }
+        double remaining = seconds;
+        while (!pending.isEmpty()) {
+            double due = pending.peek().dueSeconds();
+            if (!reached(due)) {
+                if (remaining == 0) {
+                    break;
+                }
+                double step = Math.min(due - world.gameTimeSeconds(), remaining);
+                world.update(step);
+                remaining -= step;
+                continue;
+            }
+            dispatch.accept(pending.remove());
+        }
+        world.update(remaining);
     }
 
     /** Poll until empty each frame, including frames with no selected tool. */

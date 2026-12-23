@@ -41,6 +41,10 @@ public final class CombatSystem {
             world.killRoach(target.id(), action.tool().id(), splattered)
                     .ifPresent(death -> events.add(new CombatEvent.Killed(death)));
         }
+        // Only survivors react, even if the strike missed every target.
+        for (var survivor : HitDetection.inRange(world, action.x(), action.y(), strike.startleRadius())) {
+            survivor.startleFromImpact(action.x(), action.y());
+        }
         return List.copyOf(events);
     }
 }

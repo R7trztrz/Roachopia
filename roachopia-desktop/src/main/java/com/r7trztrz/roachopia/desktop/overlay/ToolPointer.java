@@ -2,6 +2,8 @@ package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.core.tool.ToolSpec;
+import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
@@ -18,14 +20,61 @@ final class ToolPointer {
     private final Canvas canvas;
     private final ToolAssets assets;
     private final Node[] controls;
-    private ToolId visibleTool;
     private double x;
     private double y;
+    private ToolId visibleTool;
+    private Strike strike;
+    private ToolAnimations.Pose pose;
+
+    /**
+     * The committed animation survives pointer cancellation and tool changes.
+     *
+     * @author Simon Tian
+     */
+    private record Strike(ToolId id, double x, double y, double start, double delay,
+                          ToolAnimations.Strike animation) {
+    }
 
     ToolPointer(Canvas canvas, ToolAssets assets, Node... controls) {
         this.canvas = canvas;
         this.assets = assets;
         this.controls = controls.clone();
+    }
+
+    boolean press(ToolController tools, double x, double y, double now) {
+        var tool = tools.selectedTool().orElse(null);
+        if (tool == null || !(tool.spec() instanceof ToolSpec.StrikeSpec spec)) {
+            return false;
+        }
+        var animation = assets.animations().strikes().get(tool.id());
+        if (animation == null || !tools.press(x, y)) {
+            return false;
+        }
+        strike = new Strike(tool.id(), x, y, now, spec.impactDelaySeconds(), animation);
+        pose = animation.sample(0, spec.impactDelaySeconds());
+        return true;
+    }
+
+    void advanceStrike(double now) {
+        if (strike == null) {
+            return;
+        }
+        double elapsed = now - strike.start();
+        double impact = strike.start() + strike.delay();
+        // Use the same clock tolerance as the action queue at the impact boundary.
+        if (Math.nextUp(now) >= impact) {
+            elapsed = Math.max(elapsed, strike.delay());
+        }
+        if (Math.nextUp(now) >= impact + strike.animation().recoverySeconds()) {
+            cancelStrike();
+        } else {
+            pose = strike.animation().sample(elapsed, strike.delay());
+        }
+    }
+
+    void cancelStrike() {
+        strike = null;
+        pose = null;
     }
 
     /** Use the same sample as the world, including when the pointer has stopped moving. */
@@ -39,7 +88,12 @@ final class ToolPointer {
         }
         x = position.getX();
         y = position.getY();
-        tools.moveTo(x, y);
+        if (strike != null && strike.id() == selected.get().id()) {
+            // Keep diagnostic guides at the locked action point while the mouse moves freely.
+            tools.moveTo(strike.x(), strike.y());
+        } else {
+            tools.moveTo(x, y);
+        }
         Point2D parentPoint = canvas.localToParent(position);
         for (var control : controls) {
             if (control.isVisible() && !control.isMouseTransparent()
@@ -68,10 +122,16 @@ final class ToolPointer {
 
     /** Draw above the world, allowing the texture to clip naturally at the playfield edges. */
     void render() {
-        if (visibleTool == null) {
-            return;
+        if (strike != null) {
+            draw(strike.id(), strike.x(), strike.y(), pose);
         }
-        var visual = assets.visual(visibleTool);
+        if (visibleTool != null && (strike == null || visibleTool != strike.id())) {
+            draw(visibleTool, x, y, ToolAnimations.Pose.REST);
+        }
+    }
+
+    private void draw(ToolId id, double x, double y, ToolAnimations.Pose transform) {
+        var visual = assets.visual(id);
         double width = visual.width();
         double height = visual.height();
         double left = visual.pointerOffset().x() - width * visual.hotspot().x();
@@ -93,13 +153,14 @@ final class ToolPointer {
         var graphics = canvas.getGraphicsContext2D();
         graphics.save();
         try {
-            graphics.translate(x, y);
+            graphics.translate(x, y - transform.lift());
             if (mirror) {
                 graphics.scale(-1, 1);
             }
             graphics.translate(left + pivotX, top + pivotY);
-            graphics.rotate(visual.defaultRotation());
-            graphics.drawImage(assets.image(visibleTool), -pivotX, -pivotY, width, height);
+            graphics.rotate(visual.defaultRotation() + transform.degrees());
+            graphics.scale(transform.scale(), transform.scale());
+            graphics.drawImage(assets.image(id), -pivotX, -pivotY, width, height);
         } finally {
             graphics.restore();
         }

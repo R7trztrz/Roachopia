@@ -142,6 +142,42 @@ class ToolControllerTest {
     }
 
     @Test
+    void sameTimeActionsKeepSubmissionOrderAheadOfAnEarlierSubmittedDelayedStrike() {
+        select(SLIPPER);
+        assertTrue(tools.press(20, 20));
+        tools.putAway();
+        select(CLEANING_SPRAY);
+        for (int x = 1; x <= 5; x++) {
+            assertTrue(tools.press(x, 10));
+            tools.release();
+        }
+        tools.putAway();
+        for (int x = 1; x <= 5; x++) {
+            assertEquals(0, tools.secondsUntilNextAction());
+            assertEquals(x, tools.pollReadyAction().orElseThrow().x());
+        }
+        assertTrue(tools.pollReadyAction().isEmpty());
+        assertEquals(.08, tools.secondsUntilNextAction());
+        world.update(.08);
+        assertEquals(SLIPPER, tools.pollReadyAction().orElseThrow().tool().id());
+        assertEquals(Double.POSITIVE_INFINITY, tools.secondsUntilNextAction());
+    }
+
+    @Test
+    void actionDeadlineToleranceDoesNotChangeTheOrderOfDistinctDeadlines() {
+        var queue = new ToolActionQueue();
+        var tool = equipment.equipped(COMBAT);
+        var later = new ToolAction(tool, 10, 10, Math.nextUp(.08));
+        var earlier = new ToolAction(tool, 20, 20, .08);
+        queue.add(later);
+        queue.add(earlier);
+        assertEquals(0, queue.secondsUntilNext(.08));
+        assertSame(earlier, queue.pollReady(.08).orElseThrow());
+        assertSame(later, queue.pollReady(.08).orElseThrow());
+        assertTrue(queue.pollReady(.08).isEmpty());
+    }
+
+    @Test
     void cleaningSprayRequiresAnotherPressForEachApplication() {
         select(CLEANING_SPRAY);
         assertTrue(tools.press(10, 10));

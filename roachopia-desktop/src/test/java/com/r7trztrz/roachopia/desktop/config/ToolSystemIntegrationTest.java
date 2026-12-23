@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.desktop.config;
 import com.r7trztrz.roachopia.core.combat.CombatSystem;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.roach.RoachState;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -121,7 +122,7 @@ class ToolSystemIntegrationTest {
         world.update(.01);
         inside.reposition(196, 100, 0);
         outside.reposition(197, 100, 0);
-        var action = new ToolController.Action(equipment.equipped(ToolCategory.COMBAT),
+        var action = new ToolAction(equipment.equipped(ToolCategory.COMBAT),
                 100, 100, world.gameTimeSeconds());
         var events = new CombatSystem(world, new Random(42)).resolveStrike(action);
 

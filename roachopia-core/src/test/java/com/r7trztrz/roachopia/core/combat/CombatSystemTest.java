@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.core.combat;
 import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolFixtures;
@@ -62,7 +63,7 @@ class CombatSystemTest {
         for (int i = 0; i < 3; i++) {
             world.spawnRoach().orElseThrow().reposition(100, 100, 0);
         }
-        var action = new ToolController.Action(catalog.get(ToolId.ELECTRIC_SWATTER), 100, 100, 0);
+        var action = new ToolAction(catalog.get(ToolId.ELECTRIC_SWATTER), 100, 100, 0);
         var events = combat.resolveStrike(action);
         assertEquals(4, events.size());
         assertTrue(world.roaches().isEmpty());
@@ -145,7 +146,7 @@ class CombatSystemTest {
 
     @Test
     void missStillPublishesAnImpact() {
-        var action = new ToolController.Action(catalog.get(ToolId.SWATTER), 100, 100, 0);
+        var action = new ToolAction(catalog.get(ToolId.SWATTER), 100, 100, 0);
         assertEquals(List.of(new CombatEvent.Impact(action, 0)), combat.resolveStrike(action));
     }
 
@@ -153,9 +154,9 @@ class CombatSystemTest {
     void rejectsPrematureAndUnrelatedActionsWithoutChangingTheWorld() {
         world.spawnRoach().orElseThrow().reposition(100, 100, 0);
         assertThrows(IllegalArgumentException.class, () -> combat.resolveStrike(
-                new ToolController.Action(catalog.get(ToolId.SLIPPER), 100, 100, .08)));
+                new ToolAction(catalog.get(ToolId.SLIPPER), 100, 100, .08)));
         assertThrows(IllegalArgumentException.class, () -> combat.resolveStrike(
-                new ToolController.Action(catalog.get(ToolId.CLEANING_SPRAY), 100, 100, 0)));
+                new ToolAction(catalog.get(ToolId.CLEANING_SPRAY), 100, 100, 0)));
         assertEquals(1, world.roaches().size());
         assertTrue(world.corpses().isEmpty());
     }

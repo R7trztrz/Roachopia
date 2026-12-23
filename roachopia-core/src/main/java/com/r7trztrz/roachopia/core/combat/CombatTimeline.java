@@ -2,8 +2,8 @@ package com.r7trztrz.roachopia.core.combat;
 
 import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
 import com.r7trztrz.roachopia.core.cleaning.CleaningSystem;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.tool.ToolController;
-import com.r7trztrz.roachopia.core.tool.ToolController.Action;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
@@ -44,7 +44,7 @@ public final class CombatTimeline {
         this.cleaning = new CleaningSystem(world, cleaningEvents);
     }
 
-    private void dispatch(Action action) {
+    private void dispatch(ToolAction action) {
         var spec = action.tool().spec();
         if (spec instanceof ToolSpec.StrikeSpec) {
             events.accept(combat.resolveStrike(action));

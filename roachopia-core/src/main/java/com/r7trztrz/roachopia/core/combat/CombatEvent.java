@@ -1,6 +1,6 @@
 package com.r7trztrz.roachopia.core.combat;
 
-import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.world.DeathResult;
 
 /**
@@ -24,7 +24,7 @@ public sealed interface CombatEvent {
      *
      * @author Simon Tian
      */
-    record Impact(ToolController.Action action, double timeSeconds) implements CombatEvent {
+    record Impact(ToolAction action, double timeSeconds) implements CombatEvent {
     }
 
     /**

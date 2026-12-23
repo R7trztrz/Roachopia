@@ -1,6 +1,6 @@
 package com.r7trztrz.roachopia.core.combat;
 
-import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
@@ -25,7 +25,7 @@ public final class CombatSystem {
     }
 
     /** Resolve one dequeued strike at its original target, then publish events in world order. */
-    public List<CombatEvent> resolveStrike(ToolController.Action action) {
+    public List<CombatEvent> resolveStrike(ToolAction action) {
         if (!(action.tool().spec() instanceof ToolSpec.StrikeSpec strike)) {
             throw new IllegalArgumentException("Expected a strike action");
         }

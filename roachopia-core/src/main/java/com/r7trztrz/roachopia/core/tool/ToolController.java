@@ -6,12 +6,10 @@ import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.PriorityQueue;
 import java.util.UUID;
 
 /**
@@ -21,14 +19,6 @@ import java.util.UUID;
  * @author Simon Tian
  */
 public final class ToolController {
-    /**
-     * A one-shot action with its original tool and target, ready for a gameplay handler.
-     *
-     * @author Simon Tian
-     */
-    public record Action(ToolDefinition tool, double x, double y, double dueSeconds) {
-    }
-
     /**
      * A drag segment captured between simulation frames, including the final move before release.
      *
@@ -41,7 +31,7 @@ public final class ToolController {
     private final ToolCooldowns cooldowns = new ToolCooldowns();
     private final Equipment equipment;
     private final GameWorld world;
-    private final PriorityQueue<Action> pending = new PriorityQueue<>(Comparator.comparingDouble(Action::dueSeconds));
+    private final ToolActionQueue pending = new ToolActionQueue();
     private final List<Corpse> carried = new ArrayList<>();
     private final EnumMap<ToolId, List<Corpse>> vacuumLoads = new EnumMap<>(ToolId.class);
     private ToolCategory selected;
@@ -102,11 +92,6 @@ public final class ToolController {
         return cooldowns.remaining(id, world.gameTimeSeconds());
     }
 
-    private boolean reached(double deadline) {
-        // Frame accumulation and deadline addition can round one representable value apart.
-        return deadline <= Math.nextUp(world.gameTimeSeconds());
-    }
-
     /** Accepts one press per release. Even a missed shot consumes its full cooldown. */
     public boolean press(double x, double y) {
         moveTo(x, y);
@@ -121,12 +106,12 @@ public final class ToolController {
         double now = world.gameTimeSeconds();
         if (tool.spec() instanceof ToolSpec.StrikeSpec strike) {
             cooldowns.start(tool.id(), now, strike.cooldownSeconds());
-            pending.add(new Action(tool, x, y, now + strike.impactDelaySeconds()));
+            pending.add(new ToolAction(tool, x, y, now + strike.impactDelaySeconds()));
         } else if (tool.spec() instanceof ToolSpec.ChainLightningSpec lightning) {
             cooldowns.start(tool.id(), now, lightning.cooldownSeconds());
-            pending.add(new Action(tool, x, y, now));
+            pending.add(new ToolAction(tool, x, y, now));
         } else if (tool.spec() instanceof ToolSpec.SprayCleanSpec) {
-            pending.add(new Action(tool, x, y, now));
+            pending.add(new ToolAction(tool, x, y, now));
         } else {
             continuous = tool;
         }
@@ -152,20 +137,12 @@ public final class ToolController {
 
     /** The timeline owns world updates. This queue only provides its next boundary. */
     public double secondsUntilNextAction() {
-        var next = pending.peek();
-        if (next == null) {
-            return Double.POSITIVE_INFINITY;
-        }
-        return reached(next.dueSeconds()) ? 0 : next.dueSeconds() - world.gameTimeSeconds();
+        return pending.secondsUntilNext(world.gameTimeSeconds());
     }
 
     /** Poll until empty each frame, including frames with no selected tool. */
-    public Optional<Action> pollReadyAction() {
-        Action first = pending.peek();
-        if (first == null || !reached(first.dueSeconds())) {
-            return Optional.empty();
-        }
-        return Optional.of(pending.remove());
+    public Optional<ToolAction> pollReadyAction() {
+        return pending.pollReady(world.gameTimeSeconds());
     }
 
     /** Transfers a target selected by the pickup handler, respecting its death delay. */

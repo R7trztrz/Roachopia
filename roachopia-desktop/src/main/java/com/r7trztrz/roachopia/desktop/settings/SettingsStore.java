@@ -67,13 +67,19 @@ public final class SettingsStore {
             throw new IllegalArgumentException("Empty settings");
         }
         if (developer) {
-            var reserved = new KeyCodeCombination(KeyCode.F3);
+            var metrics = new KeyCodeCombination(KeyCode.F3);
+            var tools = new KeyCodeCombination(KeyCode.F4);
             for (var action : InputAction.values()) {
-                if (reserved.equals(settings.shortcut(action))) {
-                    throw new IllegalArgumentException("F3 is reserved for developer metrics");
+                var key = settings.shortcut(action);
+                if (metrics.equals(key) || tools.equals(key)) {
+                    throw new IllegalArgumentException("F3 and F4 are reserved for developer controls");
                 }
             }
         }
+    }
+
+    public boolean developer() {
+        return developer;
     }
 
     public DesktopSettings current() {

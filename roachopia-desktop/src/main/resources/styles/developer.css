@@ -1,0 +1,30 @@
+#developer-tools {
+    -fx-background-color: #fff7e6;
+    -fx-padding: 16 22 24;
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 14px;
+    -fx-text-background-color: #392b26;
+    -fx-accent: #25735e;
+}
+
+#developer-tools .heading {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #25735e;
+    -fx-padding: 6 0 0;
+}
+
+#developer-tools .choice-box, #developer-tools .button {
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+    -fx-padding: 4 10;
+    -fx-base: #d7f0df;
+}
+
+#developer-tools .clear {
+    -fx-base: #f9d8bc;
+}
+
+#dev-counts {
+    -fx-text-fill: #614e43;
+}

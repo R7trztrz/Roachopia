@@ -69,7 +69,8 @@ public final class OverlayWindow {
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
-    private final FrameMetrics metrics = Boolean.getBoolean("roachopia.dev") ? new FrameMetrics() : null;
+    private final FrameMetrics metrics;
+    private final DeveloperWindow developer;
     private PerformancePanel panel;
     private int frameLimit = 60;
     private boolean firstShow = true;
@@ -81,7 +82,8 @@ public final class OverlayWindow {
         }
 
         // Resolve the complete pack once, before showing the always-on-top window.
-        Equipment equipment = new Equipment(ToolCatalogLoader.load());
+        var catalog = ToolCatalogLoader.load();
+        Equipment equipment = new Equipment(catalog);
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
         var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
@@ -93,6 +95,12 @@ public final class OverlayWindow {
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         Button close = createCloseButton();
         pointer = new ToolPointer(canvas, toolAssets, toolbar, close);
+        stage = new Stage(StageStyle.TRANSPARENT);
+        metrics = settings.developer() ? new FrameMetrics() : null;
+        developer = settings.developer() ? new DeveloperWindow(this, catalog, equipment, tool -> {
+            putAwayTool();
+            toolbar.refreshTool(tool);
+        }, this::clearDesktop) : null;
         Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
             if (metrics != null) {
@@ -113,6 +121,10 @@ public final class OverlayWindow {
             }
             renderer.render(world, metrics);
             pointer.render();
+            if (developer != null) {
+                developer.guides().draw(canvas.getGraphicsContext2D(), world, tools, pointer.isVisible());
+                developer.refresh(world);
+            }
             if (metrics != null) {
                 metrics.endFrame();
                 if (panel != null) {
@@ -121,7 +133,6 @@ public final class OverlayWindow {
             }
         });
 
-        stage = new Stage(StageStyle.TRANSPARENT);
         stage.setTitle("Roachopia Overlay");
         stage.setResizable(false);
         stage.setAlwaysOnTop(true);
@@ -140,7 +151,10 @@ public final class OverlayWindow {
                 clearToolInput();
             }
         });
-        installPerformanceShortcut(scene);
+        installDeveloperShortcuts(scene);
+        if (developer != null) {
+            installDeveloperShortcuts(developer.scene());
+        }
         stage.setScene(scene);
 
         // All exit paths, including controller shutdown, hide the same stage.
@@ -258,11 +272,27 @@ public final class OverlayWindow {
         putAwayTool();
     }
 
-    /** Register a local accelerator only in developer mode. */
-    public void installPerformanceShortcut(Scene scene) {
-        if (metrics != null) {
+    /** Developer accelerators stay local to the game windows. */
+    public void installDeveloperShortcuts(Scene scene) {
+        if (developer != null) {
+            scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F4), this::toggleDeveloperWindow);
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F3), this::togglePanel);
         }
+    }
+
+    public void toggleDeveloperWindow() {
+        if (developer != null) {
+            developer.refresh(world);
+            developer.toggle();
+        }
+    }
+
+    private void clearDesktop() {
+        tools.clearDesktop();
+        clearToolInput();
+        population.set(0);
+        renderer.render(world);
+        developer.refresh(world);
     }
 
     private void togglePanel() {
@@ -336,8 +366,19 @@ public final class OverlayWindow {
 
     /** Both automatic and manual arrivals use the world's population limit. */
     public void spawnRoach() {
-        if (stage.isShowing() && world.spawnRoach().isPresent()) {
-            population.set(world.roaches().size());
+        spawnRoaches(1);
+    }
+
+    void spawnRoaches(int count) {
+        if (!stage.isShowing()) {
+            return;
+        }
+        for (int i = 0; i < count && world.canSpawn(); i++) {
+            world.spawnRoach();
+        }
+        population.set(world.roaches().size());
+        if (developer != null) {
+            developer.refresh(world);
         }
     }
 
@@ -366,6 +407,9 @@ public final class OverlayWindow {
     }
 
     public void close() {
+        if (developer != null) {
+            developer.close();
+        }
         stage.close();
     }
 }

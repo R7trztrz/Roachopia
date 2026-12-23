@@ -52,6 +52,10 @@ final class ToolPointer {
         canvas.setCursor(Cursor.NONE);
     }
 
+    boolean isVisible() {
+        return visibleTool != null;
+    }
+
     /** Report whether a paused canvas needs repainting to remove the last tool image. */
     boolean clear() {
         if (visibleTool == null) {

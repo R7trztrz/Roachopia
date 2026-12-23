@@ -1,0 +1,73 @@
+package com.r7trztrz.roachopia.core.collection;
+
+import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.entity.DustCanister;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
+import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.core.tool.ToolSpec;
+import com.r7trztrz.roachopia.core.world.GameWorld;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Coordinates transfers between the desktop and tool storage on the simulation thread.
+ * The controller supplies the active tool and the last accepted pointer position.
+ *
+ * @author Simon Tian
+ */
+public final class CollectionSystem {
+    private final GameWorld world;
+    private final CollectionState state = new CollectionState();
+
+    public CollectionSystem(GameWorld world) {
+        this.world = Objects.requireNonNull(world, "world");
+    }
+
+    /** Check capacity before asking the world to relinquish a settled corpse. */
+    public boolean collect(ToolDefinition tool, UUID id, double x, double y) {
+        if (!state.canAccept(tool)) {
+            return false;
+        }
+        var corpse = world.collectCorpse(id);
+        if (corpse.isEmpty()) {
+            return false;
+        }
+        if (state.store(tool, corpse.get())) {
+            ejectCanister(tool, x, y);
+        }
+        return true;
+    }
+
+    public boolean ejectCanister(ToolDefinition tool, double x, double y) {
+        if (!(tool.spec() instanceof ToolSpec.VacuumSpec vacuum) || !vacuum.autoEject()) {
+            return false;
+        }
+        var load = state.vacuumLoad(tool.id());
+        if (load.isEmpty()) {
+            return false;
+        }
+        world.addCanister(DustCanister.eject(x, y, load));
+        state.clearLoad(tool.id());
+        return true;
+    }
+
+    /** Preserve draw order and release each item only after the world accepts it. */
+    public void dropCarried(double x, double y) {
+        state.transferCarried(corpse -> world.dropCorpse(corpse, x, y));
+    }
+
+    /** Clearing the desktop discards temporary cargo but preserves internal vacuum loads. */
+    public void discardCarried() {
+        state.discardCarried();
+    }
+
+    public List<Corpse> carriedCorpses() {
+        return state.carriedCorpses();
+    }
+
+    public List<Corpse> vacuumLoad(ToolId id) {
+        return state.vacuumLoad(id);
+    }
+}

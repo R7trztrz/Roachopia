@@ -1,12 +1,10 @@
 package com.r7trztrz.roachopia.core.tool;
 
+import com.r7trztrz.roachopia.core.collection.CollectionSystem;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.Corpse;
-import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
-import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,13 +30,13 @@ public final class ToolController {
     private final Equipment equipment;
     private final GameWorld world;
     private final ToolActionQueue pending = new ToolActionQueue();
-    private final List<Corpse> carried = new ArrayList<>();
-    private final EnumMap<ToolId, List<Corpse>> vacuumLoads = new EnumMap<>(ToolId.class);
+    private final CollectionSystem collection;
     private ToolCategory selected;
 
     public ToolController(Equipment equipment, GameWorld world) {
         this.equipment = Objects.requireNonNull(equipment, "equipment");
         this.world = Objects.requireNonNull(world, "world");
+        this.collection = new CollectionSystem(world);
     }
 
     public Optional<ToolDefinition> selectedTool() {
@@ -149,74 +147,35 @@ public final class ToolController {
     public boolean collect(UUID id) {
         Objects.requireNonNull(id, "id");
         synchronizeEquipment();
-        var continuous = input.continuousTool().orElse(null);
-        if (continuous == null) {
-            return false;
-        }
-        List<Corpse> destination = carried;
-        int capacity;
-        if (continuous.spec() instanceof ToolSpec.GrabSpec grab) {
-            capacity = grab.capacity();
-        } else if (continuous.spec() instanceof ToolSpec.ScoopSpec scoop) {
-            capacity = scoop.capacity();
-        } else if (continuous.spec() instanceof ToolSpec.VacuumSpec vacuum) {
-            capacity = vacuum.capacity();
-            destination = vacuumLoads.computeIfAbsent(continuous.id(), key -> new ArrayList<>());
-        } else {
-            return false;
-        }
-        if (destination.size() >= capacity) {
-            return false;
-        }
-        Optional<Corpse> corpse = world.collectCorpse(id);
-        if (corpse.isEmpty()) {
-            return false;
-        }
-        destination.add(corpse.get());
-        if (continuous.spec() instanceof ToolSpec.VacuumSpec vacuum && vacuum.autoEject()
-                && destination.size() == capacity) {
-            ejectCanister();
-        }
-        return true;
+        var tool = input.continuousTool().orElse(null);
+        return tool != null && collection.collect(tool, id, x(), y());
     }
 
     public List<Corpse> carriedCorpses() {
-        return List.copyOf(carried);
+        return collection.carriedCorpses();
     }
 
     public List<Corpse> vacuumLoad(ToolId id) {
-        return List.copyOf(vacuumLoads.getOrDefault(Objects.requireNonNull(id, "id"), List.of()));
+        return collection.vacuumLoad(id);
     }
 
     /** Ejects the current power vacuum's load, including when the trigger is released. */
     public boolean ejectCanister() {
-        ToolDefinition tool = selectedTool().orElse(null);
-        if (tool == null || !(tool.spec() instanceof ToolSpec.VacuumSpec vacuum) || !vacuum.autoEject()) {
-            return false;
-        }
-        List<Corpse> load = vacuumLoads.get(tool.id());
-        if (load == null || load.isEmpty()) {
-            return false;
-        }
-        world.addCanister(DustCanister.eject(x(), y(), load));
-        load.clear();
-        return true;
+        var tool = selectedTool().orElse(null);
+        return tool != null && collection.ejectCanister(tool, x(), y());
     }
 
     /** Discards pending desktop interactions without emptying equipped vacuum storage. */
     public void clearDesktop() {
         pending.clear();
         input.clear();
-        carried.clear();
+        collection.discardCarried();
         selected = null;
         world.clear();
     }
 
     public void release() {
         input.release();
-        for (Corpse corpse : carried) {
-            world.dropCorpse(corpse, x(), y());
-        }
-        carried.clear();
+        collection.dropCarried(x(), y());
     }
 }

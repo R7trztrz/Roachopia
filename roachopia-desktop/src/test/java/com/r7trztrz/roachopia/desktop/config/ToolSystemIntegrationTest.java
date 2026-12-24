@@ -112,8 +112,12 @@ class ToolSystemIntegrationTest {
         assertTrue(tools.press(1, 2));
     }
 
-    @Test
-    void tweezersPreferTheTopBodyThenStartleOnlyTheClosestLiveRoach() throws IOException {
+    @ParameterizedTest
+    @EnumSource(value = ToolId.class, names = {"TWEEZERS", "TONGS"})
+    void grabToolsPreferBodiesThenStartleOnlyTheClosestLiveRoach(ToolId id) throws IOException {
+        if (id == TONGS) {
+            assertTrue(equipment.unlock(TONGS));
+        }
         var profile = BehaviorProfileLoader.loadCommon();
         for (int i = 0; i < 2; i++) {
             var target = world.spawnRoach().orElseThrow();
@@ -131,9 +135,11 @@ class ToolSystemIntegrationTest {
         nearest.reposition(205, 200, 0);
         other.reposition(210, 200, 0);
         tools.toggle(ToolCategory.COLLECTION);
-        for (int i = 0; i < 2; i++) {
+        int capacity = id == TONGS ? 2 : 1;
+        for (int i = 0; i < 2; i += capacity) {
             var top = world.corpses().get(1 - i);
             assertTrue(tools.press(200, 200));
+            assertEquals(capacity, tools.carriedCorpses().size());
             assertSame(top, tools.carriedCorpses().get(0));
             assertEquals(RoachState.WALKING, nearest.state());
             tools.moveTo(500, 400);

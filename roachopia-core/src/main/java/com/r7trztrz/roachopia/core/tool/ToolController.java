@@ -122,7 +122,7 @@ public final class ToolController {
             continuous = tool;
         }
         input.press(equipment.revision(selected), continuous);
-        if (tool.id() == ToolId.TWEEZERS) {
+        if (tool.spec() instanceof ToolSpec.GrabSpec) {
             collection.grab(tool, x, y);
         }
         return true;
@@ -160,7 +160,7 @@ public final class ToolController {
         synchronizeEquipment();
         var tool = input.continuousTool().orElse(null);
         // A missed grab cannot pick up another body later during the same drag.
-        return tool != null && tool.id() != ToolId.TWEEZERS && collection.collect(tool, id, x(), y());
+        return tool != null && !(tool.spec() instanceof ToolSpec.GrabSpec) && collection.collect(tool, id, x(), y());
     }
 
     /** End a successful handoff before a later mouse release can drop the same bodies. */

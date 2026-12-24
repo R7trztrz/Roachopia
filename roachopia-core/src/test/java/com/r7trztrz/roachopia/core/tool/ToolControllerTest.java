@@ -77,7 +77,12 @@ class ToolControllerTest {
     }
 
     private Corpse kill() {
+        return killAt(200, 200);
+    }
+
+    private Corpse killAt(double x, double y) {
         var roach = world.spawnRoach().orElseThrow();
+        roach.reposition(x, y, 0);
         return world.killRoach(roach.id(), SLIPPER, true).orElseThrow().corpse();
     }
 
@@ -220,16 +225,16 @@ class ToolControllerTest {
 
     @Test
     void switchingDropsOnlyCollectedBodiesAtTheLatestPointerPosition() {
-        var first = kill();
-        var second = kill();
         var third = kill();
+        var second = kill();
+        var first = kill();
         select(TONGS);
-        tools.press(20, 30);
-        assertFalse(tools.collect(first.id()));
+        assertTrue(tools.press(200, 200));
+        assertTrue(tools.carriedCorpses().isEmpty());
         world.update(.25);
-        assertTrue(tools.collect(first.id()));
-        assertFalse(tools.collect(first.id()));
-        assertTrue(tools.collect(second.id()));
+        assertTrue(tools.carriedCorpses().isEmpty());
+        tools.release();
+        assertTrue(tools.press(200, 200));
         assertFalse(tools.collect(third.id()));
         assertEquals(List.of(first, second), tools.carriedCorpses());
         tools.moveTo(120, 240);
@@ -243,6 +248,30 @@ class ToolControllerTest {
         assertEquals(first.deathTimeSeconds(), dropped.deathTimeSeconds());
         assertEquals(first.saleValue(), dropped.saleValue());
         assertThrows(IllegalArgumentException.class, () -> world.dropCorpse(second, 0, 0));
+    }
+
+    @Test
+    void tongsNeverRefillDuringADragEvenWithOneFreeSlot() {
+        var first = killAt(240, 200);
+        var second = killAt(400, 200);
+        world.update(.25);
+        select(TONGS);
+        assertTrue(tools.press(200, 200));
+        tools.moveTo(400, 200);
+        assertFalse(tools.press(400, 200));
+        assertFalse(tools.collect(second.id()));
+        assertEquals(List.of(first), tools.carriedCorpses());
+        assertEquals(List.of(second), world.corpses());
+        tools.release();
+        assertTrue(tools.press(400, 200));
+        assertEquals(List.of(first.id(), second.id()), tools.carriedCorpses().stream().map(Corpse::id).toList());
+        assertEquals(400, tools.carriedCorpses().get(0).x());
+        tools.moveTo(500, 300);
+        tools.release();
+        tools.release();
+        assertEquals(2, world.corpses().size());
+        assertTrue(world.corpses().stream().allMatch(body -> body.x() == 500 && body.y() == 300));
+        assertEquals(2, world.stains().size());
     }
 
     @Test

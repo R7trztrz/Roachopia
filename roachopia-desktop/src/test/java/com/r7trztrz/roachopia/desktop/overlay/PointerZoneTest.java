@@ -7,8 +7,10 @@ import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.JavaFxExtension;
+import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
+import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.application.Platform;
 import javafx.geometry.Point2D;
@@ -23,6 +25,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -37,6 +41,92 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
 @ExtendWith(JavaFxExtension.class)
 class PointerZoneTest {
+    @Test
+    void tongsCarryTwoBodiesAcrossTheToolbarAndSellOnce(@TempDir Path root) throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var canvas = new Canvas(600, 300);
+            var assets = new ToolAssets();
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            var world = new GameWorld(600, 300);
+            var wallet = new Wallet();
+            var tools = new ToolController(equipment, world, wallet);
+            assertTrue(equipment.unlock(ToolId.TONGS));
+            tools.toggle(ToolCategory.COLLECTION);
+            var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
+                    tools::toggle, tools::putAway);
+            var renderer = new GameRenderer(canvas, new RoachAssets());
+            var grip = new GrabView(assets, renderer);
+            var pane = new Pane(canvas, bar, grip);
+            new Scene(pane, 600, 300);
+            pane.applyCss();
+            pane.layout();
+            bar.relocate(130, 205);
+            var input = new ToolInput(tools, new ToolPointer(canvas, bar), assets.animations());
+            var sprites = new ToolRenderer(canvas, assets);
+            for (int i = 0; i < 2; i++) {
+                var target = world.spawnRoach().orElseThrow();
+                target.reposition(100 + 30 * i, 125, 25);
+                world.killRoach(target.id(), i == 0 ? ToolId.CHAIN_STUN_GUN : ToolId.SLIPPER, i == 1);
+            }
+            world.update(.25);
+            assertTrue(input.press(100, 125, .25));
+            input.drag(new Point2D(310, 140), false);
+            assertEquals(2, input.frame().carried().size());
+            assertTrue(world.corpses().isEmpty());
+            renderer.render(world);
+            sprites.advance(.35);
+            sprites.render(input.frame(), grip);
+            assertTrue(grip.isVisible());
+            var snapshot = pane.snapshot(null, null);
+            var preview = new BufferedImage(600, 300, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 300; y++) {
+                for (int x = 0; x < 600; x++) {
+                    preview.setRGB(x, y, snapshot.getPixelReader().getArgb(x, y));
+                }
+            }
+            ImageIO.write(preview, "png", Path.of("target", "tongs-preview.png").toFile());
+            var slot = (Button) bar.lookup("#toolbar-combat");
+            input.drag(slot.localToScene(slot.getWidth() / 2, slot.getHeight() / 2), false);
+            assertEquals(2, tools.carriedCorpses().size());
+            var shop = (Button) bar.lookup("#toolbar-shop");
+            var point = shop.localToScene(shop.getWidth() / 2, shop.getHeight() / 2);
+            input.drag(point, false);
+            assertEquals(10, wallet.balance());
+            input.update(point, false);
+            input.release();
+            sprites.render(input.frame(), grip);
+            assertFalse(grip.isVisible());
+            assertEquals(10, wallet.balance());
+            assertTrue(tools.carriedCorpses().isEmpty());
+            assertTrue(world.corpses().isEmpty());
+            assertEquals(1, world.stains().size());
+
+            // Reuse the same foreground across full, empty and single-body gestures.
+            assertTrue(input.press(300, 150, .35));
+            sprites.render(input.frame(), grip);
+            assertEquals(2, grip.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
+            input.release();
+            assertTrue(equipment.equip(ToolId.TWEEZERS));
+            var last = world.spawnRoach().orElseThrow();
+            last.reposition(300, 150, 0);
+            world.killRoach(last.id(), ToolId.SLIPPER, true).orElseThrow();
+            world.update(.25);
+            assertTrue(input.press(300, 150, .50));
+            sprites.render(input.frame(), grip);
+            assertEquals(3, grip.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
+            input.release();
+            assertTrue(equipment.equip(ToolId.TONGS));
+            assertTrue(input.press(300, 150, .50));
+            sprites.render(input.frame(), grip);
+            assertEquals(3, grip.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
+            input.release();
+            assertEquals(1, world.corpses().size());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
     @Test
     void shopFollowsToolbarAndCarriedBodiesSurviveCrossingControls(@TempDir Path root) throws Exception {
         var task = new FutureTask<Void>(() -> {

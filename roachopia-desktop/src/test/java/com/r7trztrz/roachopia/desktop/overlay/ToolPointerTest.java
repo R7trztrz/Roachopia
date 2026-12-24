@@ -478,7 +478,7 @@ class ToolPointerTest {
             var assets = new ToolAssets();
             var canvas = new Canvas(460, 240);
             var scene = new GameRenderer(canvas, new RoachAssets());
-            var grip = new TweezersView(assets, scene);
+            var grip = new GrabView(assets, scene);
             var control = new Region();
             control.resizeRelocate(200, 130, 180, 55);
             control.setStyle("-fx-background-color: #fff7e6;");

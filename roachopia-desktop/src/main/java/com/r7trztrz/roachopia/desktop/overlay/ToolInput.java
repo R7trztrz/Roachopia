@@ -43,7 +43,7 @@ final class ToolInput {
         if (tool == null || pointer.zoneAt(point) != PointerZone.PLAYFIELD) {
             return false;
         }
-        if (tool.id() == ToolId.TWEEZERS) {
+        if (tool.spec() instanceof ToolSpec.GrabSpec) {
             if (!tools.press(x, y)) {
                 return false;
             }
@@ -65,7 +65,7 @@ final class ToolInput {
     /** Keep wipe reversals and final drop coordinates even between simulation frames. */
     void drag(Point2D position, boolean draggingToolbar) {
         var held = tools.activeContinuousTool().orElse(null);
-        if (held != null && (held.spec() instanceof ToolSpec.WipeSpec || held.id() == ToolId.TWEEZERS)) {
+        if (held != null && (held.spec() instanceof ToolSpec.WipeSpec || held.spec() instanceof ToolSpec.GrabSpec)) {
             update(position, draggingToolbar);
         }
     }

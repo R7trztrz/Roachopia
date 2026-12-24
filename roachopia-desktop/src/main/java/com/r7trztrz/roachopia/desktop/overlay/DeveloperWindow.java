@@ -3,7 +3,9 @@ package com.r7trztrz.roachopia.desktop.overlay;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
+import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
 import javafx.scene.Scene;
@@ -32,6 +34,8 @@ final class DeveloperWindow {
     private final Label balance = new Label();
     private long lastBalance = -1;
     private PointerZone lastZone;
+    private int lastCount;
+    private int lastCapacity;
     private final DebugGuides guides = new DebugGuides();
     private int alive = -1;
     private int corpses;
@@ -128,10 +132,16 @@ final class DeveloperWindow {
         return guides;
     }
 
-    void showZone(PointerZone zone) {
-        if (zone != lastZone) {
+    void showPointer(PointerZone zone, ToolController tools) {
+        var selected = tools.selectedTool().orElse(null);
+        int capacity = selected != null && selected.spec() instanceof ToolSpec.GrabSpec grab ? grab.capacity() : 0;
+        int count = capacity == 0 ? 0 : tools.carriedCorpses().size();
+        if (zone != lastZone || capacity != lastCapacity || count != lastCount) {
             lastZone = zone;
-            pointer.setText("鼠标区域  " + zone.label);
+            lastCount = count;
+            lastCapacity = capacity;
+            String cargo = capacity == 0 ? "" : "     夹持  " + count + " / " + capacity;
+            pointer.setText("鼠标区域  " + zone.label + cargo);
         }
     }
 

@@ -37,6 +37,17 @@ public final class CollectionSystem {
         targets.startleTarget().ifPresent(roach -> roach.startleFromImpact(x, y));
     }
 
+    /** Resolve the swept segment once, before any later release or shop handoff. */
+    public void scoop(ToolDefinition tool, double x, double y, double endX, double endY) {
+        if (!(tool.spec() instanceof ToolSpec.ScoopSpec spec)) {
+            throw new IllegalArgumentException("Expected a scoop");
+        }
+        var targets = CollectionTargeting.scoop(world, spec, state.carriedCount(), x, y, endX, endY);
+        for (var target : targets) {
+            collect(tool, target.id(), endX, endY);
+        }
+    }
+
     /** Check capacity before asking the world to relinquish a settled corpse. */
     public boolean collect(ToolDefinition tool, UUID id, double x, double y) {
         if (!state.canAccept(tool)) {

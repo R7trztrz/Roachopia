@@ -68,11 +68,22 @@ public final class ToolController {
     }
 
     public void moveTo(double x, double y) {
+        moveTo(x, y, true);
+    }
+
+    /** Control surfaces can reposition held cargo without sweeping the ground underneath. */
+    public void moveTo(double x, double y, boolean sweepGround) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
             throw new IllegalArgumentException("Pointer coordinates must be finite");
         }
         // Drop temporary cargo at its last position before accepting new input.
         synchronizeEquipment();
+        if (sweepGround && (x != x() || y != y())) {
+            var tool = input.continuousTool().orElse(null);
+            if (tool != null && tool.spec() instanceof ToolSpec.ScoopSpec) {
+                collection.scoop(tool, x(), y(), x, y);
+            }
+        }
         input.moveTo(x, y);
     }
 
@@ -124,6 +135,8 @@ public final class ToolController {
         input.press(equipment.revision(selected), continuous);
         if (tool.spec() instanceof ToolSpec.GrabSpec) {
             collection.grab(tool, x, y);
+        } else if (tool.spec() instanceof ToolSpec.ScoopSpec) {
+            collection.scoop(tool, x, y, x, y);
         }
         return true;
     }
@@ -159,8 +172,8 @@ public final class ToolController {
         Objects.requireNonNull(id, "id");
         synchronizeEquipment();
         var tool = input.continuousTool().orElse(null);
-        // A missed grab cannot pick up another body later during the same drag.
-        return tool != null && !(tool.spec() instanceof ToolSpec.GrabSpec) && collection.collect(tool, id, x(), y());
+        // Grab and scoop targets must come from the original press or a swept segment.
+        return tool != null && tool.spec() instanceof ToolSpec.VacuumSpec && collection.collect(tool, id, x(), y());
     }
 
     /** End a successful handoff before a later mouse release can drop the same bodies. */

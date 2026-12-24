@@ -45,6 +45,19 @@ final class ToolPointer {
         return PointerZone.PLAYFIELD;
     }
 
+    /** Locate the playable side of a control boundary to within one logical pixel. */
+    Point2D lastPlayable(Point2D inside, Point2D outside) {
+        while (inside.distance(outside) > 1) {
+            var middle = inside.midpoint(outside);
+            if (zoneAt(middle) == PointerZone.PLAYFIELD) {
+                inside = middle;
+            } else {
+                outside = middle;
+            }
+        }
+        return inside;
+    }
+
     void show(Point2D point) {
         position = point;
         canvas.setCursor(Cursor.NONE);

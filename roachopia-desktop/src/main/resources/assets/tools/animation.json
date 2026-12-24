@@ -1,6 +1,11 @@
 {
   "schemaVersion": 1,
   "impactSeconds": 0.24,
+  "scoop": {
+    "liftSeconds": 0.10,
+    "tiltDegrees": -9,
+    "carriedSize": 39
+  },
   "tongs": {
     "closeSeconds": 0.08,
     "closedWidth": 0.71,

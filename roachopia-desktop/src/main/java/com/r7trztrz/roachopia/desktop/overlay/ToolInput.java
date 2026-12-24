@@ -26,6 +26,11 @@ final class ToolInput {
     private boolean active;
     private double pressedAt;
     private PointerZone zone = PointerZone.OUTSIDE;
+    private DebugGuides guides;
+
+    void setGuides(DebugGuides guides) {
+        this.guides = guides;
+    }
 
     PointerZone zone() {
         return zone;
@@ -43,11 +48,14 @@ final class ToolInput {
         if (tool == null || pointer.zoneAt(point) != PointerZone.PLAYFIELD) {
             return false;
         }
-        if (tool.spec() instanceof ToolSpec.GrabSpec) {
+        if (tool.spec() instanceof ToolSpec.GrabSpec || tool.spec() instanceof ToolSpec.ScoopSpec) {
             if (!tools.press(x, y)) {
                 return false;
             }
             pressedAt = now;
+            if (guides != null) {
+                guides.clearSweep();
+            }
             update(point, false);
             return true;
         }
@@ -65,7 +73,8 @@ final class ToolInput {
     /** Keep wipe reversals and final drop coordinates even between simulation frames. */
     void drag(Point2D position, boolean draggingToolbar) {
         var held = tools.activeContinuousTool().orElse(null);
-        if (held != null && (held.spec() instanceof ToolSpec.WipeSpec || held.spec() instanceof ToolSpec.GrabSpec)) {
+        if (held != null && (held.spec() instanceof ToolSpec.WipeSpec || held.spec() instanceof ToolSpec.GrabSpec
+                || held.spec() instanceof ToolSpec.ScoopSpec)) {
             update(position, draggingToolbar);
         }
     }
@@ -76,9 +85,42 @@ final class ToolInput {
     }
 
     void update(Point2D position, boolean draggingToolbar) {
+        var held = tools.activeContinuousTool().orElse(null);
+        if (!draggingToolbar && held != null && held.spec() instanceof ToolSpec.ScoopSpec
+                && position != null && pointer.zoneAt(position) != PointerZone.OUTSIDE) {
+            // Catch controls crossed entirely between two drag events. Only zone changes
+            // split the exact ground sweep, so long unobstructed drags still scan once.
+            double x = tools.x();
+            double y = tools.y();
+            double dx = position.getX() - x;
+            double dy = position.getY() - y;
+            int steps = (int) Math.ceil(Math.hypot(dx, dy) / 6);
+            for (int i = 1; i < steps; i++) {
+                var sample = new Point2D(x + dx * i / steps, y + dy * i / steps);
+                if (pointer.zoneAt(sample) != zone) {
+                    updateSample(sample, false);
+                    if (!active) {
+                        break;
+                    }
+                }
+            }
+        }
+        updateSample(position, draggingToolbar);
+    }
+
+    private void updateSample(Point2D position, boolean draggingToolbar) {
         var selected = tools.selectedTool();
-        active = tools.activeContinuousTool().isPresent();
+        var held = tools.activeContinuousTool().orElse(null);
+        active = held != null;
+        boolean scooping = active && held.spec() instanceof ToolSpec.ScoopSpec;
+        var previous = zone;
         zone = pointer.zoneAt(position);
+        if (scooping && !draggingToolbar && zone != PointerZone.OUTSIDE && previous == PointerZone.PLAYFIELD
+                && zone != PointerZone.PLAYFIELD) {
+            // Finish the playable portion of a fast drag before settling a shop handoff.
+            var edge = pointer.lastPlayable(new Point2D(tools.x(), tools.y()), position);
+            sweepTo(edge);
+        }
         // Both drag events and frame samples reach this path. A sale ends the gesture immediately.
         if (zone == PointerZone.SHOP && !draggingToolbar && active
                 && selected.orElseThrow().category() == ToolCategory.COLLECTION && tools.sellCarried()) {
@@ -99,7 +141,22 @@ final class ToolInput {
         pointer.show(position);
         var locked = lockedTarget();
         var aim = locked == null ? position : locked;
-        tools.moveTo(aim.getX(), aim.getY());
+        if (scooping && zone == PointerZone.PLAYFIELD && previous == PointerZone.PLAYFIELD) {
+            sweepTo(aim);
+        } else if (scooping && zone == PointerZone.PLAYFIELD) {
+            var edge = pointer.lastPlayable(aim, new Point2D(tools.x(), tools.y()));
+            tools.moveTo(edge.getX(), edge.getY(), false);
+            sweepTo(aim);
+        } else {
+            tools.moveTo(aim.getX(), aim.getY(), !scooping);
+        }
+    }
+
+    private void sweepTo(Point2D end) {
+        if (guides != null) {
+            guides.recordSweep(tools.x(), tools.y(), end.getX(), end.getY());
+        }
+        tools.moveTo(end.getX(), end.getY());
     }
 
     /** Release the diagnostic aim on the same frame as the recovered tool. */
@@ -127,6 +184,9 @@ final class ToolInput {
 
     void clearDesktop() {
         strikes.clear();
+        if (guides != null) {
+            guides.clearSweep();
+        }
         clear();
     }
 

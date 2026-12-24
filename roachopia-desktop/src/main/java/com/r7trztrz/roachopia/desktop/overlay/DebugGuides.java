@@ -25,7 +25,7 @@ final class DebugGuides {
      */
     enum Guide {
         RANGE("工具作用范围"), BODY("蟑螂碰撞圆"), STARTLE("拍击惊吓范围"), POINT("鼠标作用点"),
-        CORPSES("尸体拾取范围"), TARGETS("拾取目标预览");
+        CORPSES("尸体拾取范围"), TARGETS("拾取目标预览"), SWEEP("拾取铲轨迹");
 
         final String label;
 
@@ -36,7 +36,31 @@ final class DebugGuides {
 
     private final EnumSet<Guide> enabled = EnumSet.noneOf(Guide.class);
 
+    // Retain only recent segments, including reversals between two rendered frames.
+    private final double[] sweep = new double[4 * 48];
+    private int nextSegment;
+    private int used;
+
+    void clearSweep() {
+        nextSegment = used = 0;
+    }
+
+    void recordSweep(double x, double y, double endX, double endY) {
+        if (!enabled.contains(Guide.SWEEP) || (x == endX && y == endY)) {
+            return;
+        }
+        sweep[nextSegment] = x;
+        sweep[nextSegment + 1] = y;
+        sweep[nextSegment + 2] = endX;
+        sweep[nextSegment + 3] = endY;
+        nextSegment = (nextSegment + 4) % sweep.length;
+        used = Math.min(used + 4, sweep.length);
+    }
+
     void set(Guide guide, boolean visible) {
+        if (guide == Guide.SWEEP) {
+            clearSweep();
+        }
         if (visible) {
             enabled.add(guide);
         } else {
@@ -70,6 +94,13 @@ final class DebugGuides {
             var spec = tools.selectedTool().orElseThrow().spec();
             double x = tools.x();
             double y = tools.y();
+            if (enabled.contains(Guide.SWEEP) && spec instanceof ToolSpec.ScoopSpec
+                    && tools.activeContinuousTool().isPresent()) {
+                graphics.setStroke(Color.DEEPPINK);
+                for (int i = 0; i < used; i += 4) {
+                    graphics.strokeLine(sweep[i], sweep[i + 1], sweep[i + 2], sweep[i + 3]);
+                }
+            }
             if (enabled.contains(Guide.TARGETS)) {
                 drawTargets(graphics, world, tools, spec, x, y);
             }

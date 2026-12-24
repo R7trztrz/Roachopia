@@ -42,6 +42,95 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(JavaFxExtension.class)
 class PointerZoneTest {
     @Test
+    void scoopSweepsBetweenFramesAndSellsFiveWithoutPickingUpTheSixth(@TempDir Path root) throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var canvas = new Canvas(700, 340);
+            var assets = new ToolAssets();
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            var world = new GameWorld(700, 340);
+            var wallet = new Wallet();
+            var tools = new ToolController(equipment, world, wallet);
+            assertTrue(equipment.unlock(ToolId.TONGS));
+            assertTrue(equipment.unlock(ToolId.SCOOP));
+            tools.toggle(ToolCategory.COLLECTION);
+            var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
+                    tools::toggle, tools::putAway);
+            var renderer = new GameRenderer(canvas, new RoachAssets());
+            var carry = new CarryView(assets, renderer);
+            var pane = new Pane(canvas, bar, carry);
+            new Scene(pane, 700, 340);
+            pane.applyCss();
+            pane.layout();
+            bar.relocate(150, 240);
+            var input = new ToolInput(tools, new ToolPointer(canvas, bar), assets.animations());
+            var sprites = new ToolRenderer(canvas, assets);
+            for (int i = 0; i < 6; i++) {
+                var target = world.spawnRoach().orElseThrow();
+                target.reposition(110 + 95 * i, 100, 45 + 36 * i);
+                world.killRoach(target.id(), i % 2 == 0 ? ToolId.SLIPPER : ToolId.CHAIN_STUN_GUN,
+                        i % 2 == 0).orElseThrow();
+            }
+            world.update(.25);
+            assertTrue(input.press(45, 100, .25));
+            assertTrue(tools.carriedCorpses().isEmpty());
+            input.drag(new Point2D(655, 100), false);
+            input.drag(new Point2D(365, 190), false);
+            assertEquals(5, input.frame().carried().size());
+            assertEquals(1, world.corpses().size());
+            assertEquals(585, world.corpses().get(0).x());
+            renderer.render(world);
+            sprites.advance(.4);
+            sprites.render(input.frame(), carry);
+            assertTrue(carry.isVisible());
+            var tray = assertInstanceOf(javafx.scene.Group.class, carry.getChildren().get(1));
+            var cargo = assertInstanceOf(javafx.scene.Group.class, tray.getChildren().get(1));
+            assertEquals(5, cargo.getChildren().size());
+            var lip = assertInstanceOf(javafx.scene.image.ImageView.class, tray.getChildren().get(2));
+            assertSame(assets.foreground(ToolId.SCOOP).orElseThrow(), lip.getImage());
+            var snapshot = pane.snapshot(null, null);
+            var preview = new BufferedImage(700, 340, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 340; y++) {
+                for (int x = 0; x < 700; x++) {
+                    preview.setRGB(x, y, snapshot.getPixelReader().getArgb(x, y));
+                }
+            }
+            ImageIO.write(preview, "png", Path.of("target", "scoop-preview.png").toFile());
+            var shop = (Button) bar.lookup("#toolbar-shop");
+            input.drag(shop.localToScene(shop.getWidth() / 2, shop.getHeight() / 2), false);
+            assertEquals(25, wallet.balance());
+            input.release();
+            assertEquals(25, wallet.balance());
+            assertEquals(1, world.corpses().size());
+            assertEquals(3, world.stains().size());
+            assertTrue(input.press(585, 100, .4));
+            sprites.render(input.frame(), carry);
+            assertEquals(1, cargo.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
+            input.drag(new Point2D(500, 170), false);
+            input.release();
+            assertEquals(500, world.corpses().get(0).x());
+            assertEquals(170, world.corpses().get(0).y());
+
+            // A single fast drag crosses the whole bar and shop, with both endpoints outside it.
+            var hidden = world.spawnRoach().orElseThrow();
+            hidden.reposition(280, 280, 0);
+            world.killRoach(hidden.id(), ToolId.SLIPPER, true).orElseThrow();
+            var source = world.spawnRoach().orElseThrow();
+            source.reposition(65, 280, 0);
+            world.killRoach(source.id(), ToolId.SLIPPER, true).orElseThrow();
+            world.update(.25);
+            assertTrue(input.press(65, 280, .50));
+            input.drag(new Point2D(665, 280), false);
+            input.release();
+            assertEquals(30, wallet.balance());
+            assertEquals(2, world.corpses().size());
+            assertTrue(world.corpses().stream().anyMatch(body -> body.id().equals(hidden.id())));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
     void tongsCarryTwoBodiesAcrossTheToolbarAndSellOnce(@TempDir Path root) throws Exception {
         var task = new FutureTask<Void>(() -> {
             var canvas = new Canvas(600, 300);
@@ -55,7 +144,8 @@ class PointerZoneTest {
             var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
                     tools::toggle, tools::putAway);
             var renderer = new GameRenderer(canvas, new RoachAssets());
-            var grip = new GrabView(assets, renderer);
+            var grip = new CarryView(assets, renderer);
+            var jaws = assertInstanceOf(GrabView.class, grip.getChildren().get(0));
             var pane = new Pane(canvas, bar, grip);
             new Scene(pane, 600, 300);
             pane.applyCss();
@@ -104,7 +194,7 @@ class PointerZoneTest {
             // Reuse the same foreground across full, empty and single-body gestures.
             assertTrue(input.press(300, 150, .35));
             sprites.render(input.frame(), grip);
-            assertEquals(2, grip.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
+            assertEquals(2, jaws.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
             input.release();
             assertTrue(equipment.equip(ToolId.TWEEZERS));
             var last = world.spawnRoach().orElseThrow();
@@ -113,12 +203,12 @@ class PointerZoneTest {
             world.update(.25);
             assertTrue(input.press(300, 150, .50));
             sprites.render(input.frame(), grip);
-            assertEquals(3, grip.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
+            assertEquals(3, jaws.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
             input.release();
             assertTrue(equipment.equip(ToolId.TONGS));
             assertTrue(input.press(300, 150, .50));
             sprites.render(input.frame(), grip);
-            assertEquals(3, grip.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
+            assertEquals(3, jaws.getChildren().stream().filter(javafx.scene.Node::isVisible).count());
             input.release();
             assertEquals(1, world.corpses().size());
             return null;

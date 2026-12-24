@@ -11,11 +11,12 @@ import java.util.Set;
  * @author Simon Tian
  */
 public record ToolAnimations(int schemaVersion, double impactSeconds, Impact impact, Spray spray, Laser laser,
-                             Cleaning cleaning, Tweezers tweezers, Tongs tongs, Map<ToolId, Strike> strikes) {
+                             Cleaning cleaning, Tweezers tweezers, Tongs tongs, Scoop scoop,
+                             Map<ToolId, Strike> strikes) {
     public ToolAnimations {
         strikes = Map.copyOf(strikes);
         if (schemaVersion != 1 || impact == null || spray == null || laser == null || cleaning == null
-                || tweezers == null || tongs == null
+                || tweezers == null || tongs == null || scoop == null
                 || !Double.isFinite(impactSeconds) || impactSeconds <= 0
                 || !strikes.keySet().equals(Set.of(ToolId.SLIPPER, ToolId.SWATTER, ToolId.ELECTRIC_SWATTER))) {
             throw new IllegalArgumentException("Invalid tool animation manifest");
@@ -76,6 +77,19 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Impact imp
             if (!positive(closeSeconds) || !positive(closedWidth) || closedWidth > 1
                     || !positive(carriedSize) || !positive(spacingX) || !Double.isFinite(spacingY)) {
                 throw new IllegalArgumentException("Invalid tong animation");
+            }
+        }
+    }
+
+    /**
+     * Controls the visual lift and cargo sprite scale independently of pickup reach.
+     *
+     * @author Simon Tian
+     */
+    public record Scoop(double liftSeconds, double tiltDegrees, double carriedSize) {
+        public Scoop {
+            if (!positive(liftSeconds) || !Double.isFinite(tiltDegrees) || !positive(carriedSize)) {
+                throw new IllegalArgumentException("Invalid scoop animation");
             }
         }
     }

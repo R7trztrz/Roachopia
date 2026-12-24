@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.world.GameWorld;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Random;
@@ -272,6 +273,53 @@ class ToolControllerTest {
         assertEquals(2, world.corpses().size());
         assertTrue(world.corpses().stream().allMatch(body -> body.x() == 500 && body.y() == 300));
         assertEquals(2, world.stains().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 30, 60})
+    void scoopCollectsTheFirstFiveContactsRegardlessOfSampleCount(int samples) {
+        var last = killAt(690, 200);
+        var fourth = killAt(480, 200);
+        var fifth = killAt(590, 200);
+        var third = killAt(350, 200);
+        var second = killAt(350, 200);
+        var first = killAt(100, 200);
+        world.update(.25);
+        select(SCOOP);
+        assertTrue(tools.press(100, 200));
+        assertEquals(List.of(first), tools.carriedCorpses());
+        for (int i = 1; i <= samples; i++) {
+            tools.moveTo(100 + 640.0 * i / samples, 200);
+        }
+        assertEquals(List.of(first, second, third, fourth, fifth), tools.carriedCorpses());
+        assertEquals(List.of(last), world.corpses());
+        tools.moveTo(100, 200);
+        tools.release();
+        assertEquals(6, world.corpses().size());
+        assertEquals(6, world.stains().size());
+        assertEquals(6, world.corpses().stream().map(Corpse::id).distinct().count());
+    }
+
+    @Test
+    void scoopIgnoresControlsAndUnsettledBodiesAndKeepsCargoUntilCancelled() {
+        var first = killAt(200, 150);
+        var underControl = killAt(450, 150);
+        world.update(.25);
+        var fresh = killAt(250, 150);
+        var live = world.spawnRoach().orElseThrow();
+        live.reposition(210, 150, 0);
+        var before = live.state();
+        select(SCOOP);
+        assertTrue(tools.press(50, 150));
+        tools.moveTo(300, 150);
+        tools.moveTo(600, 150, false);
+        assertEquals(List.of(first), tools.carriedCorpses());
+        assertEquals(List.of(underControl, fresh), world.corpses());
+        assertEquals(before, live.state());
+        assertFalse(tools.collect(underControl.id()));
+        tools.putAway();
+        assertTrue(tools.carriedCorpses().isEmpty());
+        assertEquals(600, world.corpses().get(2).x());
     }
 
     @Test

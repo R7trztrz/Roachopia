@@ -134,13 +134,15 @@ final class DeveloperWindow {
 
     void showPointer(PointerZone zone, ToolController tools) {
         var selected = tools.selectedTool().orElse(null);
-        int capacity = selected != null && selected.spec() instanceof ToolSpec.GrabSpec grab ? grab.capacity() : 0;
+        var spec = selected == null ? null : selected.spec();
+        int capacity = spec instanceof ToolSpec.GrabSpec grab ? grab.capacity()
+                : spec instanceof ToolSpec.ScoopSpec scoop ? scoop.capacity() : 0;
         int count = capacity == 0 ? 0 : tools.carriedCorpses().size();
         if (zone != lastZone || capacity != lastCapacity || count != lastCount) {
             lastZone = zone;
             lastCount = count;
             lastCapacity = capacity;
-            String cargo = capacity == 0 ? "" : "     夹持  " + count + " / " + capacity;
+            String cargo = capacity == 0 ? "" : "     携带  " + count + " / " + capacity;
             pointer.setText("鼠标区域  " + zone.label + cargo);
         }
     }

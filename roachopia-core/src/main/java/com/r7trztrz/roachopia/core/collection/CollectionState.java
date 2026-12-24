@@ -47,6 +47,10 @@ final class CollectionState {
         return false;
     }
 
+    int carriedCount() {
+        return carried.size();
+    }
+
     List<Corpse> carriedCorpses() {
         return List.copyOf(carried);
     }

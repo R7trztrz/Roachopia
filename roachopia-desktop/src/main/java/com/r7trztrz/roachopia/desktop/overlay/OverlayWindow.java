@@ -70,7 +70,7 @@ public final class OverlayWindow {
     private final GameplayTimeline timeline;
     private final ToolInput toolInput;
     private final ToolRenderer toolRenderer;
-    private final GrabView grabView;
+    private final CarryView carryView;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -102,7 +102,7 @@ public final class OverlayWindow {
         Button close = createCloseButton();
         toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
         toolRenderer = new ToolRenderer(canvas, toolAssets);
-        grabView = new GrabView(toolAssets, renderer);
+        carryView = new CarryView(toolAssets, renderer);
         timeline = new GameplayTimeline(world, tools, RandomGenerator.getDefault(),
                 toolRenderer::onCombatEvents, toolAssets.laserSight(), toolRenderer::onCleaningEvent);
         stage = new Stage(StageStyle.TRANSPARENT);
@@ -111,6 +111,9 @@ public final class OverlayWindow {
             putAwayTool();
             toolbar.refreshTool(tool);
         }, this::clearDesktop) : null;
+        if (developer != null) {
+            toolInput.setGuides(developer.guides());
+        }
         Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
             if (metrics != null) {
@@ -135,7 +138,7 @@ public final class OverlayWindow {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
-            toolRenderer.render(toolInput.frame(), grabView);
+            toolRenderer.render(toolInput.frame(), carryView);
             if (developer != null) {
                 developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
                         toolInput.isVisible() && toolInput.zone() == PointerZone.PLAYFIELD, toolAssets.laserSight());
@@ -157,7 +160,7 @@ public final class OverlayWindow {
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
         root = new OverlayPane(toolbar);
-        root.getChildren().addAll(canvas, toolbar, close, grabView);
+        root.getChildren().addAll(canvas, toolbar, close, carryView);
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
@@ -297,7 +300,7 @@ public final class OverlayWindow {
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
         if (selected.isEmpty() && toolInput.clear()) {
             renderer.render(world);
-            toolRenderer.render(toolInput.frame(), grabView);
+            toolRenderer.render(toolInput.frame(), carryView);
         }
     }
 
@@ -325,7 +328,7 @@ public final class OverlayWindow {
 
     private void clearDesktop() {
         toolInput.clearDesktop();
-        grabView.setVisible(false);
+        carryView.setVisible(false);
         toolRenderer.clear();
         toolbar.clearProceeds(wallet.balance());
         timeline.clearDesktop();

@@ -67,9 +67,9 @@ public final class ToolRenderer {
         render(frame, null);
     }
 
-    void render(ToolFrame frame, GrabView grabView) {
-        if (grabView != null) {
-            grabView.draw(frame, gameTime, canvas.getWidth());
+    void render(ToolFrame frame, CarryView carryView) {
+        if (carryView != null) {
+            carryView.draw(frame, gameTime, canvas.getWidth());
         }
         cleaning.render(canvas.getGraphicsContext2D(), gameTime);
         effects.render(canvas.getGraphicsContext2D(), gameTime);
@@ -84,7 +84,7 @@ public final class ToolRenderer {
             draw(strike.id(), strike.target().getX(), strike.target().getY(), pose, false);
         }
         var tool = frame.followingTool();
-        if (grabView != null && grabView.isVisible()) {
+        if (carryView != null && carryView.isVisible()) {
             return;
         }
         if (tool == ToolId.CHAIN_STUN_GUN) {

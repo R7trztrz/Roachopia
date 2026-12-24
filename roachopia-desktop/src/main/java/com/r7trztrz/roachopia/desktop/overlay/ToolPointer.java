@@ -21,19 +21,28 @@ final class ToolPointer {
         this.controls = controls.clone();
     }
 
-    boolean accepts(Point2D point) {
+    PointerZone zoneAt(Point2D point) {
         if (point == null || !canvas.getLayoutBounds().contains(point)
                 || point.getX() >= canvas.getWidth() || point.getY() >= canvas.getHeight()) {
-            return false;
+            return PointerZone.OUTSIDE;
         }
         var parentPoint = canvas.localToParent(point);
-        for (var control : controls) {
-            if (control.isVisible() && !control.isMouseTransparent()
-                    && control.contains(control.parentToLocal(parentPoint))) {
-                return false;
+        // Controls are supplied in paint order. The topmost visible node wins.
+        for (int i = controls.length - 1; i >= 0; i--) {
+            var control = controls[i];
+            if (!control.isVisible() || control.isMouseTransparent()) {
+                continue;
             }
+            var local = control.parentToLocal(parentPoint);
+            if (local == null || !control.contains(local)) {
+                continue;
+            }
+            if (control instanceof FloatingToolbar toolbar) {
+                return toolbar.shopContains(local) ? PointerZone.SHOP : PointerZone.TOOLBAR;
+            }
+            return PointerZone.CONTROL;
         }
-        return true;
+        return PointerZone.PLAYFIELD;
     }
 
     void show(Point2D point) {

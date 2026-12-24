@@ -76,6 +76,34 @@ class DebugGuidesTest {
     }
 
     @Test
+    void pickupPreviewWaitsForDeathAndLeavesTheWorldUntouched() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(400, 400);
+            var roach = world.spawnRoach().orElseThrow();
+            roach.reposition(200, 200, 0);
+            world.killRoach(roach.id(), ToolId.SLIPPER, true).orElseThrow();
+            var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), world);
+            tools.toggle(ToolCategory.COLLECTION);
+            tools.moveTo(200, 200);
+            var canvas = new Canvas(400, 400);
+            var guides = new DebugGuides();
+            guides.set(DebugGuides.Guide.TARGETS, true);
+            var params = new SnapshotParameters();
+            params.setFill(Color.TRANSPARENT);
+            guides.draw(canvas.getGraphicsContext2D(), world, tools, true, SIGHT);
+            assertEquals(0, canvas.snapshot(params, null).getPixelReader().getArgb(222, 200));
+            world.update(.25);
+            guides.draw(canvas.getGraphicsContext2D(), world, tools, true, SIGHT);
+            assertTrue(canvas.snapshot(params, null).getPixelReader().getColor(222, 200).getRed() > .9);
+            assertEquals(1, world.corpses().size());
+            assertTrue(tools.carriedCorpses().isEmpty());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
     void laserRangeFollowsTheFirstTargetAndDisappearsOnMiss() throws Exception {
         var task = new FutureTask<Void>(() -> {
             var world = new GameWorld(800, 600);

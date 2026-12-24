@@ -133,7 +133,8 @@ public final class OverlayWindow {
             toolRenderer.render(toolInput.frame());
             if (developer != null) {
                 developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
-                        toolInput.isVisible(), toolAssets.laserSight());
+                        toolInput.isVisible() && toolInput.zone() == PointerZone.PLAYFIELD, toolAssets.laserSight());
+                developer.showZone(toolInput.zone());
                 developer.refresh(world);
             }
             if (metrics != null) {

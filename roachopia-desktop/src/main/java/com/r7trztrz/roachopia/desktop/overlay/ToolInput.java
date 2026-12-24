@@ -24,6 +24,11 @@ final class ToolInput {
     private final List<Strike> strikes = new ArrayList<>();
     private ToolId visibleTool;
     private boolean active;
+    private PointerZone zone = PointerZone.OUTSIDE;
+
+    PointerZone zone() {
+        return zone;
+    }
 
     ToolInput(ToolController tools, ToolPointer pointer, ToolAnimations animations) {
         this.tools = tools;
@@ -34,7 +39,7 @@ final class ToolInput {
     boolean press(double x, double y, double now) {
         var tool = tools.selectedTool().orElse(null);
         var point = new Point2D(x, y);
-        if (tool == null || !pointer.accepts(point)) {
+        if (tool == null || pointer.zoneAt(point) != PointerZone.PLAYFIELD) {
             return false;
         }
         if (tool.category() == ToolCategory.CLEANING || tool.spec() instanceof ToolSpec.SprayAttackSpec
@@ -64,8 +69,11 @@ final class ToolInput {
     void update(Point2D position, boolean draggingToolbar) {
         var selected = tools.selectedTool();
         active = tools.activeContinuousTool().isPresent();
-        if (selected.isEmpty() || draggingToolbar || !pointer.accepts(position)) {
-            // Require a fresh press after crossing a control or leaving the playfield.
+        zone = pointer.zoneAt(position);
+        // Cargo can travel across the toolbar to the shop, but cannot start a new pickup there.
+        boolean carryingAcrossControls = active && zone != PointerZone.OUTSIDE && zone != PointerZone.PLAYFIELD
+                && !tools.carriedCorpses().isEmpty();
+        if (selected.isEmpty() || draggingToolbar || (zone != PointerZone.PLAYFIELD && !carryingAcrossControls)) {
             if (active) {
                 release();
             }

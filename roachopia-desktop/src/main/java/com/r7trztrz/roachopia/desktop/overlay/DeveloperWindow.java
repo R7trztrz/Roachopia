@@ -28,6 +28,8 @@ import java.util.function.Consumer;
 final class DeveloperWindow {
     private final Stage stage = new Stage();
     private final Label counts = new Label();
+    private final Label pointer = new Label();
+    private PointerZone lastZone;
     private final DebugGuides guides = new DebugGuides();
     private int alive = -1;
     private int corpses;
@@ -99,9 +101,9 @@ final class DeveloperWindow {
         }
         var poison = new CheckBox("中毒进度（待接入杀虫剂）");
         poison.setDisable(true);
-        options.add(poison, 0, 2, 2, 1);
+        options.add(poison, 0, options.getRowCount(), 2, 1);
 
-        var root = new VBox(11, heading("装备切换"), slots, heading("桌面状态"), counts,
+        var root = new VBox(11, heading("装备切换"), slots, heading("桌面状态"), counts, pointer,
                 actions, heading("判定显示"), options);
         root.setId("developer-tools");
         var scene = new Scene(root);
@@ -121,6 +123,13 @@ final class DeveloperWindow {
 
     DebugGuides guides() {
         return guides;
+    }
+
+    void showZone(PointerZone zone) {
+        if (zone != lastZone) {
+            lastZone = zone;
+            pointer.setText("鼠标区域  " + zone.label);
+        }
     }
 
     void refresh(GameWorld world) {

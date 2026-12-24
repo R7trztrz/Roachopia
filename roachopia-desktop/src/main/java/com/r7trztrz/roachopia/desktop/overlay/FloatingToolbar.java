@@ -52,6 +52,7 @@ final class FloatingToolbar extends HBox {
     private final Runnable putAway;
     private final List<Node> expanded;
     private final Button toolbox;
+    private final Button shop;
     private Toolbar state;
     private Point2D press;
     private Point2D origin;
@@ -88,7 +89,8 @@ final class FloatingToolbar extends HBox {
         }
         Region divider = new Region();
         divider.getStyleClass().add("toolbar-divider");
-        expanded.addAll(List.of(divider, iconButton(assets, Icon.SHOP, 44), fold));
+        shop = iconButton(assets, Icon.SHOP, 44);
+        expanded.addAll(List.of(divider, shop, fold));
         displayState();
     }
 
@@ -106,6 +108,12 @@ final class FloatingToolbar extends HBox {
     /** The controller owns selection. Buttons only reflect it, including the empty state. */
     void showSelection(ToolCategory selected) {
         slots.forEach((slot, button) -> button.pseudoClassStateChanged(SELECTED, slot == selected));
+    }
+
+    /** The shop is a child of the movable toolbar and is detached while folded. */
+    boolean shopContains(Point2D local) {
+        return shop.getParent() == this && shop.isVisible() && !shop.isMouseTransparent()
+                && shop.contains(shop.parentToLocal(local));
     }
 
     private void displayState() {

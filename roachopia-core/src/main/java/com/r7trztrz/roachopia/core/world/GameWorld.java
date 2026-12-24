@@ -130,12 +130,20 @@ public final class GameWorld {
         return Optional.empty();
     }
 
+    /**
+     * Tests the death delay against the simulation clock. Frame accumulation and deadline
+     * addition can round one representable value apart, just as for tool cooldowns.
+     */
+    public boolean isCollectible(Corpse corpse) {
+        return corpse.isCollectible(Math.nextUp(gameTimeSeconds));
+    }
+
     /** Transfers a fully settled corpse to its caller, leaving any stain in place. */
     public Optional<Corpse> collectCorpse(UUID id) {
         Objects.requireNonNull(id, "id");
         for (int i = corpses.size() - 1; i >= 0; i--) {
             Corpse corpse = corpses.get(i);
-            if (corpse.id().equals(id) && corpse.isCollectible(gameTimeSeconds)) {
+            if (corpse.id().equals(id) && isCollectible(corpse)) {
                 return Optional.of(corpses.remove(i));
             }
         }
@@ -156,7 +164,7 @@ public final class GameWorld {
     /** Returns a previously collected corpse to the top of the ground draw order. */
     public void dropCorpse(Corpse corpse, double x, double y) {
         Objects.requireNonNull(corpse, "corpse");
-        if (!corpse.isCollectible(gameTimeSeconds)) {
+        if (!isCollectible(corpse)) {
             throw new IllegalArgumentException("Cannot drop a corpse before its death animation ends");
         }
         requireDetached(Set.of(corpse.id()));

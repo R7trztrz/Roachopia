@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.world;
 
+import com.r7trztrz.roachopia.core.economy.CorpsePricing;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.entity.Stain;
@@ -35,6 +36,7 @@ public final class GameWorld {
     private final List<Stain> stainView = Collections.unmodifiableList(stains);
     private final List<DustCanister> canisterView = Collections.unmodifiableList(canisters);
     private final RandomGenerator random;
+    private final CorpsePricing pricing;
     private double gameTimeSeconds;
     private double timeCompensation;
     private GameWorldConfig config;
@@ -46,6 +48,12 @@ public final class GameWorld {
     }
 
     public GameWorld(double width, double height, GameWorldConfig config, RandomGenerator random) {
+        this(width, height, config, random, CorpsePricing.STANDARD);
+    }
+
+    public GameWorld(double width, double height, GameWorldConfig config, RandomGenerator random,
+                     CorpsePricing pricing) {
+        this.pricing = Objects.requireNonNull(pricing, "pricing");
         this.config = Objects.requireNonNull(config, "config");
         this.random = Objects.requireNonNull(random, "random");
         resize(width, height);
@@ -119,7 +127,7 @@ public final class GameWorld {
         for (int i = 0; i < residents.size(); i++) {
             Roach roach = residents.get(i);
             if (roach.id().equals(id)) {
-                Corpse corpse = Corpse.from(roach, tool, splattered, gameTimeSeconds);
+                Corpse corpse = Corpse.from(roach, tool, splattered, gameTimeSeconds, pricing.evaluate(roach));
                 Optional<Stain> stain = splattered ? Optional.of(Stain.from(corpse, random)) : Optional.empty();
                 residents.remove(i);
                 corpses.add(corpse);

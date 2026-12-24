@@ -69,6 +69,17 @@
     -fx-background-radius: 5;
 }
 
+#shop-proceeds {
+    -fx-background-color: #285b46;
+    -fx-background-radius: 10;
+    -fx-padding: 2 6;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #fff4b5;
+    -fx-graphic-text-gap: 3;
+}
+
 .toolbar-tip {
     -fx-font-family: "Microsoft YaHei";
     -fx-font-size: 13px;

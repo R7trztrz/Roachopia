@@ -43,9 +43,13 @@ public record Corpse(UUID id, double x, double y, double heading, RoachAppearanc
 
     /** Captures the current pose without retaining or mutating the living roach. */
     public static Corpse from(Roach roach, ToolId tool, boolean splattered, double deathTimeSeconds) {
+        return from(roach, tool, splattered, deathTimeSeconds, DEFAULT_SALE_VALUE);
+    }
+
+    public static Corpse from(Roach roach, ToolId tool, boolean splattered, double deathTimeSeconds, long saleValue) {
         Objects.requireNonNull(roach, "roach");
         return new Corpse(roach.id(), roach.x(), roach.y(), roach.heading(), roach.appearance(),
-                tool, splattered, DEFAULT_SALE_VALUE, deathTimeSeconds);
+                tool, splattered, saleValue, deathTimeSeconds);
     }
 
     public DeathCause deathCause() {

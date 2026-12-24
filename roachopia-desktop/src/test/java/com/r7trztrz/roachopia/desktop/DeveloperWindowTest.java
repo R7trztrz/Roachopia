@@ -47,6 +47,7 @@ class DeveloperWindowTest {
         run(root, true, main -> {
             pressF4(main);
             Stage debug = find("#developer-tools");
+            assertEquals("金币余额  0", ((Label) debug.getScene().lookup("#dev-balance")).getText());
             assertTrue(((Button) debug.getScene().lookup("#dev-spawn-10")).isDisabled());
             button(main, "显示覆盖层").fire();
             var overlay = find("#floating-toolbar");

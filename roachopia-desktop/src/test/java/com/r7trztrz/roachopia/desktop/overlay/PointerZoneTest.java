@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.Wallet;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -14,6 +15,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,8 @@ class PointerZoneTest {
             var assets = new ToolAssets();
             var equipment = new Equipment(ToolCatalogLoader.load());
             var world = new GameWorld(900, 600);
-            var tools = new ToolController(equipment, world);
+            var wallet = new Wallet();
+            var tools = new ToolController(equipment, world, wallet);
             var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
                     tools::toggle, tools::putAway);
             var close = new Region();
@@ -84,13 +87,55 @@ class PointerZoneTest {
             input.update(slot.localToScene(slot.getWidth() / 2, slot.getHeight() / 2), false);
             assertEquals(PointerZone.TOOLBAR, input.zone());
             assertTrue(input.isVisible());
-            input.update(moved, false);
-            assertEquals(PointerZone.SHOP, input.zone());
             assertEquals(id, tools.carriedCorpses().get(0).id());
-            assertTrue(world.corpses().isEmpty());
+            assertEquals(0, wallet.balance());
             input.update(null, false);
             assertTrue(tools.carriedCorpses().isEmpty());
             assertEquals(id, world.corpses().get(0).id());
+            assertEquals(0, wallet.balance());
+
+            // Move the bar away from the dropped body before grabbing it again.
+            bar.relocate(100, 200);
+            var dropped = world.corpses().get(0);
+            assertTrue(input.press(dropped.x(), dropped.y(), .25));
+            input.drag(center, false);
+            assertEquals(PointerZone.SHOP, input.zone());
+            assertEquals(5, wallet.balance());
+            assertTrue(tools.carriedCorpses().isEmpty());
+            assertTrue(tools.activeContinuousTool().isEmpty());
+            assertTrue(world.corpses().isEmpty());
+            assertEquals(1, world.stains().size());
+            input.update(center, false);
+            input.release();
+            input.update(Point2D.ZERO, false);
+            input.update(center, false);
+            assertEquals(5, wallet.balance());
+            assertTrue(world.corpses().isEmpty());
+            assertFalse(input.press(center.getX(), center.getY(), .25));
+
+            bar.updateProceeds(wallet.balance(), .25);
+            var receipt = (Label) shop.lookup("#shop-proceeds");
+            assertEquals("+5", receipt.getText());
+            assertTrue(receipt.isVisible());
+            pane.layout();
+            assertEquals(PointerZone.SHOP, pointer.zoneAt(center));
+            bar.updateProceeds(wallet.balance(), 1.1);
+            assertFalse(receipt.isVisible());
+
+            // The next sale comes from a frame sample instead of a drag callback.
+            var next = world.spawnRoach().orElseThrow();
+            next.reposition(100, 100, 0);
+            world.killRoach(next.id(), ToolId.SLIPPER, true).orElseThrow();
+            world.update(1);
+            assertTrue(input.press(100, 100, world.gameTimeSeconds()));
+            input.update(center, false);
+            assertEquals(10, wallet.balance());
+            bar.updateProceeds(wallet.balance(), world.gameTimeSeconds());
+            assertTrue(receipt.isVisible());
+            assertEquals("+5", receipt.getText());
+            input.release();
+            assertTrue(world.corpses().isEmpty());
+            bar.relocate(100, 400);
             ((Button) bar.lookup("#toolbar-fold")).fire();
             pane.layout();
             assertEquals(PointerZone.PLAYFIELD, pointer.zoneAt(moved));

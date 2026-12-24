@@ -2,6 +2,8 @@ package com.r7trztrz.roachopia.core.tool;
 
 import com.r7trztrz.roachopia.core.collection.CollectionSystem;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.SaleService;
+import com.r7trztrz.roachopia.core.economy.Wallet;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
@@ -31,12 +33,18 @@ public final class ToolController {
     private final GameWorld world;
     private final ToolActionQueue pending = new ToolActionQueue();
     private final CollectionSystem collection;
+    private final SaleService sales;
     private ToolCategory selected;
 
     public ToolController(Equipment equipment, GameWorld world) {
+        this(equipment, world, new Wallet());
+    }
+
+    public ToolController(Equipment equipment, GameWorld world, Wallet wallet) {
         this.equipment = Objects.requireNonNull(equipment, "equipment");
         this.world = Objects.requireNonNull(world, "world");
         this.collection = new CollectionSystem(world);
+        this.sales = new SaleService(wallet, collection);
     }
 
     public Optional<ToolDefinition> selectedTool() {
@@ -153,6 +161,16 @@ public final class ToolController {
         var tool = input.continuousTool().orElse(null);
         // A missed grab cannot pick up another body later during the same drag.
         return tool != null && tool.id() != ToolId.TWEEZERS && collection.collect(tool, id, x(), y());
+    }
+
+    /** End a successful handoff before a later mouse release can drop the same bodies. */
+    public boolean sellCarried() {
+        synchronizeEquipment();
+        if (!sales.sellCarried()) {
+            return false;
+        }
+        input.release();
+        return true;
     }
 
     public List<Corpse> carriedCorpses() {

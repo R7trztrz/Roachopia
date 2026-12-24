@@ -29,6 +29,8 @@ final class DeveloperWindow {
     private final Stage stage = new Stage();
     private final Label counts = new Label();
     private final Label pointer = new Label();
+    private final Label balance = new Label();
+    private long lastBalance = -1;
     private PointerZone lastZone;
     private final DebugGuides guides = new DebugGuides();
     private int alive = -1;
@@ -71,6 +73,7 @@ final class DeveloperWindow {
         }
 
         counts.setId("dev-counts");
+        balance.setId("dev-balance");
         var actions = new HBox(7);
         for (int amount : new int[]{1, 10, 50}) {
             Button spawn = new Button("+" + amount);
@@ -103,7 +106,7 @@ final class DeveloperWindow {
         poison.setDisable(true);
         options.add(poison, 0, options.getRowCount(), 2, 1);
 
-        var root = new VBox(11, heading("装备切换"), slots, heading("桌面状态"), counts, pointer,
+        var root = new VBox(11, heading("装备切换"), slots, heading("桌面状态"), counts, balance, pointer,
                 actions, heading("判定显示"), options);
         root.setId("developer-tools");
         var scene = new Scene(root);
@@ -132,7 +135,11 @@ final class DeveloperWindow {
         }
     }
 
-    void refresh(GameWorld world) {
+    void refresh(GameWorld world, long coins) {
+        if (coins != lastBalance) {
+            balance.setText("金币余额  " + coins);
+            lastBalance = coins;
+        }
         int nextAlive = world.roaches().size();
         int nextCorpses = world.corpses().size();
         int nextStains = world.stains().size();

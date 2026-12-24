@@ -79,6 +79,12 @@ final class ToolInput {
         var selected = tools.selectedTool();
         active = tools.activeContinuousTool().isPresent();
         zone = pointer.zoneAt(position);
+        // Both drag events and frame samples reach this path. A sale ends the gesture immediately.
+        if (zone == PointerZone.SHOP && !draggingToolbar && active
+                && selected.orElseThrow().category() == ToolCategory.COLLECTION && tools.sellCarried()) {
+            clear();
+            return;
+        }
         // Cargo can travel across the toolbar to the shop, but cannot start a new pickup there.
         boolean carryingAcrossControls = active && zone != PointerZone.OUTSIDE && zone != PointerZone.PLAYFIELD
                 && !tools.carriedCorpses().isEmpty();

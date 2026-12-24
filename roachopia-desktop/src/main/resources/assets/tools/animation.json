@@ -1,6 +1,12 @@
 {
   "schemaVersion": 1,
   "impactSeconds": 0.24,
+  "tweezers": {
+    "closeSeconds": 0.08,
+    "loadedDegrees": 4.6,
+    "emptyDegrees": 6.7,
+    "carriedSize": 52
+  },
   "cleaning": {
     "particleSeconds": 0.47,
     "recoilSeconds": 0.175,

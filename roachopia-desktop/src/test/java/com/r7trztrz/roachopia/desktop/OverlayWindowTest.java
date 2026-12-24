@@ -78,7 +78,7 @@ class OverlayWindowTest {
                 assertEquals(bounds.getHeight(), overlay.getHeight(), 1);
 
                 var root = overlay.getScene().getRoot();
-                assertEquals(3, root.getChildrenUnmodifiable().size());
+                assertEquals(4, root.getChildrenUnmodifiable().size());
                 var toolbar = assertInstanceOf(javafx.scene.layout.HBox.class, root.lookup("#floating-toolbar"));
                 assertEquals(80, toolbar.getHeight(), 1);
                 assertEquals(bounds.getWidth() / 2, toolbar.getLayoutX() + toolbar.getWidth() / 2, 1);
@@ -94,6 +94,11 @@ class OverlayWindowTest {
                 assertEquals(16, close.getLayoutY(), 1);
                 assertEquals(16, overlay.getScene().getWidth() - close.getLayoutX() - close.getWidth(), 1);
                 Canvas canvas = assertInstanceOf(Canvas.class, root.getChildrenUnmodifiable().get(0));
+                assertEquals(1, root.getChildrenUnmodifiable().stream().filter(Canvas.class::isInstance).count());
+                var grip = assertInstanceOf(javafx.scene.Group.class, root.getChildrenUnmodifiable().get(3));
+                assertFalse(grip.isManaged());
+                assertFalse(grip.isVisible());
+                assertTrue(grip.isMouseTransparent());
                 assertEquals(bounds.getWidth(), canvas.getWidth(), 1);
                 assertEquals(bounds.getHeight(), canvas.getHeight(), 1);
                 double centerX = canvas.getWidth() / 2;
@@ -514,7 +519,7 @@ class OverlayWindowTest {
         assertEquals("— / 60", fps.getText());
         pressF3(overlay);
         assertNull(root.lookup("#performance-panel"));
-        assertEquals(3, root.getChildrenUnmodifiable().size());
+        assertEquals(4, root.getChildrenUnmodifiable().size());
     }
 
     private void pressF3(Stage window) {

@@ -73,12 +73,14 @@ class PointerZoneTest {
             assertFalse(input.press(moved.getX(), moved.getY(), 0));
             assertTrue(tools.pollReadyAction().isEmpty());
 
-            var id = world.spawnRoach().orElseThrow().id();
+            var target = world.spawnRoach().orElseThrow();
+            target.reposition(100, 100, 0);
+            var id = target.id();
             world.killRoach(id, ToolId.SLIPPER, true).orElseThrow();
             world.update(.25);
             tools.toggle(ToolCategory.COLLECTION);
-            assertTrue(tools.press(100, 100));
-            assertTrue(tools.collect(id));
+            assertTrue(input.press(100, 100, world.gameTimeSeconds()));
+            assertEquals(id, input.frame().carried().get(0).id());
             input.update(slot.localToScene(slot.getWidth() / 2, slot.getHeight() / 2), false);
             assertEquals(PointerZone.TOOLBAR, input.zone());
             assertTrue(input.isVisible());

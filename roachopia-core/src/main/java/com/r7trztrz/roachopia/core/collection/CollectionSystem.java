@@ -25,6 +25,18 @@ public final class CollectionSystem {
         this.world = Objects.requireNonNull(world, "world");
     }
 
+    /** Resolve one press synchronously, including clicks entirely between simulation frames. */
+    public void grab(ToolDefinition tool, double x, double y) {
+        if (!(tool.spec() instanceof ToolSpec.GrabSpec spec)) {
+            throw new IllegalArgumentException("Expected a grab tool");
+        }
+        var targets = CollectionTargeting.grab(world, spec, x, y);
+        for (var body : targets.bodies()) {
+            collect(tool, body.id(), x, y);
+        }
+        targets.startleTarget().ifPresent(roach -> roach.startleFromImpact(x, y));
+    }
+
     /** Check capacity before asking the world to relinquish a settled corpse. */
     public boolean collect(ToolDefinition tool, UUID id, double x, double y) {
         if (!state.canAccept(tool)) {

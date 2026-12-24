@@ -24,6 +24,7 @@ final class ToolInput {
     private final List<Strike> strikes = new ArrayList<>();
     private ToolId visibleTool;
     private boolean active;
+    private double pressedAt;
     private PointerZone zone = PointerZone.OUTSIDE;
 
     PointerZone zone() {
@@ -42,6 +43,14 @@ final class ToolInput {
         if (tool == null || pointer.zoneAt(point) != PointerZone.PLAYFIELD) {
             return false;
         }
+        if (tool.id() == ToolId.TWEEZERS) {
+            if (!tools.press(x, y)) {
+                return false;
+            }
+            pressedAt = now;
+            update(point, false);
+            return true;
+        }
         if (tool.category() == ToolCategory.CLEANING || tool.spec() instanceof ToolSpec.SprayAttackSpec
                 || tool.spec() instanceof ToolSpec.ChainLightningSpec) {
             return tools.press(x, y);
@@ -53,10 +62,10 @@ final class ToolInput {
         return true;
     }
 
-    /** Keep reversals between frames without resampling timed attacks. */
+    /** Keep wipe reversals and final drop coordinates even between simulation frames. */
     void drag(Point2D position, boolean draggingToolbar) {
         var held = tools.activeContinuousTool().orElse(null);
-        if (held != null && held.spec() instanceof ToolSpec.WipeSpec) {
+        if (held != null && (held.spec() instanceof ToolSpec.WipeSpec || held.id() == ToolId.TWEEZERS)) {
             update(position, draggingToolbar);
         }
     }
@@ -129,6 +138,6 @@ final class ToolInput {
 
     /** Freeze the requested drawing state so a repaint cannot change or resample input. */
     ToolFrame frame() {
-        return new ToolFrame(followingTool(), position(), active, strikes);
+        return new ToolFrame(followingTool(), position(), active, strikes, pressedAt, tools.carriedCorpses());
     }
 }

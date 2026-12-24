@@ -70,8 +70,9 @@ class ToolSystemIntegrationTest {
         world.killRoach(id, SLIPPER, true).orElseThrow();
         world.update(.25);
         tools.toggle(ToolCategory.COLLECTION);
-        assertTrue(tools.press(10, 20));
-        assertTrue(tools.collect(id));
+        var body = world.corpses().get(0);
+        assertTrue(tools.press(body.x(), body.y()));
+        assertEquals(id, tools.carriedCorpses().get(0).id());
         tools.moveTo(30, 40);
         assertTrue(equipment.unlock(TONGS));
         assertTrue(tools.press(90, 100));
@@ -109,6 +110,42 @@ class ToolSystemIntegrationTest {
         assertFalse(tools.press(1, 2));
         world.update(1.0 / 60);
         assertTrue(tools.press(1, 2));
+    }
+
+    @Test
+    void tweezersPreferTheTopBodyThenStartleOnlyTheClosestLiveRoach() throws IOException {
+        var profile = BehaviorProfileLoader.loadCommon();
+        for (int i = 0; i < 2; i++) {
+            var target = world.spawnRoach().orElseThrow();
+            target.reposition(200, 200, 0);
+            world.killRoach(target.id(), SLIPPER, true).orElseThrow();
+        }
+        world.update(.25);
+        var nearest = world.spawnRoach().orElseThrow();
+        var other = world.spawnRoach().orElseThrow();
+        for (var roach : world.roaches()) {
+            roach.reposition(200, 200, 0);
+            roach.enableBehavior(profile, 42);
+        }
+        world.update(.01);
+        nearest.reposition(205, 200, 0);
+        other.reposition(210, 200, 0);
+        tools.toggle(ToolCategory.COLLECTION);
+        for (int i = 0; i < 2; i++) {
+            var top = world.corpses().get(1 - i);
+            assertTrue(tools.press(200, 200));
+            assertSame(top, tools.carriedCorpses().get(0));
+            assertEquals(RoachState.WALKING, nearest.state());
+            tools.moveTo(500, 400);
+            tools.release();
+        }
+        assertTrue(tools.press(200, 200));
+        assertTrue(tools.carriedCorpses().isEmpty());
+        assertEquals(RoachState.STARTLED, nearest.state());
+        assertEquals(RoachState.WALKING, other.state());
+        tools.release();
+        assertTrue(tools.press(200, 200));
+        assertEquals(RoachState.WALKING, other.state());
     }
 
     @Test

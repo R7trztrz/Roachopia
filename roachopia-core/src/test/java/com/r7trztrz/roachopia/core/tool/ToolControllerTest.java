@@ -40,8 +40,9 @@ class ToolControllerTest {
         var corpse = kill();
         world.update(.25);
         select(TWEEZERS);
-        assertTrue(tools.press(20, 30));
-        assertTrue(tools.collect(corpse.id()));
+        assertTrue(tools.press(corpse.x(), corpse.y()));
+        assertEquals(List.of(corpse), tools.carriedCorpses());
+        tools.moveTo(20, 30);
         assertTrue(equipment.unlock(TONGS));
         assertTrue(equipment.equip(TWEEZERS));
 
@@ -293,14 +294,34 @@ class ToolControllerTest {
         select(SLIPPER);
         tools.press(10, 20);
         tools.toggle(COLLECTION);
-        tools.press(10, 20);
-        assertTrue(tools.collect(corpse.id()));
+        assertTrue(tools.press(corpse.x(), corpse.y()));
+        assertEquals(List.of(corpse), tools.carriedCorpses());
         tools.clearDesktop();
         world.update(1);
         assertTrue(tools.pollReadyAction().isEmpty());
         assertTrue(tools.selectedTool().isEmpty());
         assertTrue(tools.carriedCorpses().isEmpty());
         assertTrue(world.corpses().isEmpty());
+    }
+
+    @Test
+    void tweezersDoNotRetryWhenDeathFinishesDuringTheDrag() {
+        var target = kill();
+        select(TWEEZERS);
+        assertTrue(tools.press(target.x(), target.y()));
+        world.update(.25);
+        assertFalse(tools.press(target.x(), target.y()));
+        assertFalse(tools.collect(target.id()));
+        assertTrue(tools.carriedCorpses().isEmpty());
+        tools.release();
+        assertTrue(tools.press(target.x(), target.y()));
+        assertEquals(List.of(target), tools.carriedCorpses());
+        tools.moveTo(300, 200);
+        tools.release();
+        assertEquals(1, world.corpses().size());
+        assertEquals(target.id(), world.corpses().get(0).id());
+        assertEquals(300, world.corpses().get(0).x());
+        assertEquals(1, world.stains().size());
     }
 
     @Test

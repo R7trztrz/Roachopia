@@ -64,6 +64,13 @@ public final class ToolRenderer {
     }
 
     public void render(ToolFrame frame) {
+        render(frame, null);
+    }
+
+    void render(ToolFrame frame, TweezersView tweezers) {
+        if (tweezers != null) {
+            tweezers.draw(frame, gameTime, canvas.getWidth());
+        }
         cleaning.render(canvas.getGraphicsContext2D(), gameTime);
         effects.render(canvas.getGraphicsContext2D(), gameTime);
         laser.render(canvas.getGraphicsContext2D(), gameTime);
@@ -77,6 +84,9 @@ public final class ToolRenderer {
             draw(strike.id(), strike.target().getX(), strike.target().getY(), pose, false);
         }
         var tool = frame.followingTool();
+        if (tweezers != null && tweezers.isVisible()) {
+            return;
+        }
         if (tool == ToolId.CHAIN_STUN_GUN) {
             laser.drawWeapon(canvas.getGraphicsContext2D(), frame.position(), gameTime);
         } else if (tool != null) {

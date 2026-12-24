@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
 import javafx.geometry.Point2D;
@@ -12,9 +13,15 @@ import java.util.List;
  *
  * @author Simon Tian
  */
-public record ToolFrame(ToolId followingTool, Point2D position, boolean active, List<Strike> strikes) {
+public record ToolFrame(ToolId followingTool, Point2D position, boolean active, List<Strike> strikes,
+                        double pressedAt, List<Corpse> carried) {
+    public ToolFrame(ToolId followingTool, Point2D position, boolean active, List<Strike> strikes) {
+        this(followingTool, position, active, strikes, 0, List.of());
+    }
+
     public ToolFrame {
         strikes = List.copyOf(strikes);
+        carried = List.copyOf(carried);
     }
 
     /**

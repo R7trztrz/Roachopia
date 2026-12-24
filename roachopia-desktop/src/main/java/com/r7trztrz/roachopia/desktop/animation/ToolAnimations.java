@@ -11,10 +11,11 @@ import java.util.Set;
  * @author Simon Tian
  */
 public record ToolAnimations(int schemaVersion, double impactSeconds, Impact impact, Spray spray, Laser laser,
-                             Cleaning cleaning, Map<ToolId, Strike> strikes) {
+                             Cleaning cleaning, Tweezers tweezers, Map<ToolId, Strike> strikes) {
     public ToolAnimations {
         strikes = Map.copyOf(strikes);
         if (schemaVersion != 1 || impact == null || spray == null || laser == null || cleaning == null
+                || tweezers == null
                 || !Double.isFinite(impactSeconds) || impactSeconds <= 0
                 || !strikes.keySet().equals(Set.of(ToolId.SLIPPER, ToolId.SWATTER, ToolId.ELECTRIC_SWATTER))) {
             throw new IllegalArgumentException("Invalid tool animation manifest");
@@ -46,6 +47,20 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Impact imp
         public Cleaning {
             if (!positive(particleSeconds) || !positive(recoilSeconds) || !positive(scrubDegreesPerSecond)) {
                 throw new IllegalArgumentException("Invalid cleaning animation");
+            }
+        }
+    }
+
+    /**
+     * Jaw closure is visual only. The pickup decision occurs on the press.
+     *
+     * @author Simon Tian
+     */
+    public record Tweezers(double closeSeconds, double loadedDegrees, double emptyDegrees, double carriedSize) {
+        public Tweezers {
+            if (!positive(closeSeconds) || !positive(loadedDegrees) || !positive(emptyDegrees)
+                    || loadedDegrees > emptyDegrees || !positive(carriedSize)) {
+                throw new IllegalArgumentException("Invalid tweezer animation");
             }
         }
     }

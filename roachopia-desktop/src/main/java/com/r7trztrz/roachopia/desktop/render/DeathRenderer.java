@@ -60,19 +60,27 @@ final class DeathRenderer {
         g.restore();
     }
 
+    Image texture(Corpse corpse) {
+        return corpse.corpseAppearance() == CorpseAppearance.CHARRED ? charred : dead;
+    }
+
+    double rotation(Corpse corpse) {
+        return corpse.heading() - forwardAngle;
+    }
+
     private void drawCorpse(GraphicsContext g, Corpse corpse, double now, double size) {
         double t = progress(now, corpse.deathTimeSeconds());
         double pulse = Math.sin(Math.PI * t) * (1 - t);
         var appearance = corpse.corpseAppearance();
         g.save();
         g.translate(corpse.x(), corpse.y());
-        g.rotate(corpse.heading() - forwardAngle);
+        g.rotate(rotation(corpse));
         switch (appearance) {
             case FLATTENED -> g.scale(1.16 + 0.32 * pulse, 0.71 - 0.35 * pulse);
             case NORMAL -> g.rotate(23 * pulse);
             case CHARRED -> g.rotate(9 * Math.sin(8 * Math.PI * t) * (1 - t));
         }
-        g.drawImage(appearance == CorpseAppearance.CHARRED ? charred : dead,
+        g.drawImage(texture(corpse),
                 -size / 2, -size / 2, size, size);
         g.restore();
     }

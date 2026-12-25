@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
+import javafx.geometry.Point2D;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 
@@ -25,7 +26,7 @@ final class DebugGuides {
      */
     enum Guide {
         RANGE("工具作用范围"), BODY("蟑螂碰撞圆"), STARTLE("拍击惊吓范围"), POINT("鼠标作用点"),
-        CORPSES("尸体拾取范围"), TARGETS("拾取目标预览"), SWEEP("拾取铲轨迹");
+        CORPSES("尸体拾取范围"), TARGETS("拾取目标预览"), SWEEP("拾取铲轨迹"), CANISTERS("集尘罐拖动范围");
 
         final String label;
 
@@ -69,7 +70,7 @@ final class DebugGuides {
     }
 
     void draw(GraphicsContext graphics, GameWorld world, ToolController tools,
-              boolean pointerVisible, LaserSight sight) {
+              Point2D playfield, LaserSight sight, double ejectSeconds) {
         if (enabled.isEmpty()) {
             return;
         }
@@ -88,10 +89,33 @@ final class DebugGuides {
                     circle(graphics, body.x(), body.y(), CollectionTargeting.PICKUP_RADIUS);
                 }
             }
-            if (!pointerVisible) {
+            if (enabled.contains(Guide.CANISTERS)) {
+                var drag = tools.canisterDrag().orElse(null);
+                graphics.setStroke(Color.AQUA);
+                for (var can : world.canisters()) {
+                    if (can.ageSeconds(world.gameTimeSeconds()) >= ejectSeconds
+                            && (drag == null || !can.id().equals(drag.id()))) {
+                        outline(graphics, can.x(), can.y());
+                    }
+                }
+            }
+            if (playfield == null || tools.draggingCanister()) {
                 return;
             }
-            var spec = tools.selectedTool().orElseThrow().spec();
+            if (enabled.contains(Guide.TARGETS)) {
+                var can = tools.previewCanister(playfield.getX(), playfield.getY(),
+                        CanisterRenderer.HALF_WIDTH, CanisterRenderer.HALF_HEIGHT, ejectSeconds);
+                if (can.isPresent()) {
+                    graphics.setStroke(Color.GOLD);
+                    outline(graphics, can.get().x(), can.get().y());
+                    return;
+                }
+            }
+            var selected = tools.selectedTool().orElse(null);
+            if (selected == null) {
+                return;
+            }
+            var spec = selected.spec();
             double x = tools.x();
             double y = tools.y();
             if (enabled.contains(Guide.SWEEP) && spec instanceof ToolSpec.ScoopSpec
@@ -150,6 +174,12 @@ final class DebugGuides {
                 && tools.vacuumLoad(tools.selectedTool().orElseThrow().id()).size() < vacuum.capacity()) {
             CollectionTargeting.vacuum(world, vacuum, x, y).ifPresent(body -> highlight(g, body));
         }
+    }
+
+    private static void outline(GraphicsContext g, double x, double y) {
+        double w = CanisterRenderer.HALF_WIDTH;
+        double h = CanisterRenderer.HALF_HEIGHT;
+        g.strokeRect(x - w, y - h, 2 * w, 2 * h);
     }
 
     private static void highlight(GraphicsContext g, Corpse body) {

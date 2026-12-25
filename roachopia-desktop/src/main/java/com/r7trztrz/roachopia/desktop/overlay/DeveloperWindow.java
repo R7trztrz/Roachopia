@@ -30,10 +30,14 @@ import java.util.function.Consumer;
 final class DeveloperWindow {
     private final Stage stage = new Stage();
     private final Label counts = new Label();
+    private final CollectionInspector inventory;
+    private double nextInventoryUpdate;
+    private boolean wasDragging;
     private final Label pointer = new Label();
     private final Label balance = new Label();
     private long lastBalance = -1;
     private PointerZone lastZone;
+    private boolean lastVacuum;
     private int lastCount;
     private int lastCapacity;
     private final DebugGuides guides = new DebugGuides();
@@ -106,12 +110,10 @@ final class DeveloperWindow {
             options.add(option, index % 2, index / 2);
             index++;
         }
-        var poison = new CheckBox("中毒进度（待接入杀虫剂）");
-        poison.setDisable(true);
-        options.add(poison, 0, options.getRowCount(), 2, 1);
-
-        var root = new VBox(11, heading("装备切换"), slots, heading("桌面状态"), counts, balance, pointer,
-                actions, heading("判定显示"), options);
+        inventory = new CollectionInspector(catalog);
+        var root = new VBox(7, heading("装备切换"), slots, heading("桌面状态"), counts, balance, pointer,
+                actions, heading("拾取与估值"), inventory, heading("判定显示"), options);
+        root.setPrefWidth(360);
         root.setId("developer-tools");
         var scene = new Scene(root);
         scene.getStylesheets().add(getClass().getResource("/styles/developer.css").toExternalForm());
@@ -132,24 +134,43 @@ final class DeveloperWindow {
         return guides;
     }
 
-    void showPointer(PointerZone zone, ToolController tools) {
-        var selected = tools.selectedTool().orElse(null);
+    void update(GameWorld world, long coins, PointerZone zone, ToolController tools) {
+        if (!stage.isShowing()) {
+            return;
+        }
+        if (world.gameTimeSeconds() >= nextInventoryUpdate || coins != lastBalance
+                || tools.draggingCanister() != wasDragging) {
+            refresh(world, coins, zone, tools);
+        } else {
+            showPointer(zone, tools);
+        }
+    }
+
+    private void showPointer(PointerZone zone, ToolController tools) {
+        var selected = tools.draggingCanister() ? null : tools.selectedTool().orElse(null);
         var spec = selected == null ? null : selected.spec();
         int capacity = spec instanceof ToolSpec.GrabSpec grab ? grab.capacity()
                 : spec instanceof ToolSpec.ScoopSpec scoop ? scoop.capacity()
                 : spec instanceof ToolSpec.VacuumSpec vacuum ? vacuum.capacity() : 0;
         int count = spec instanceof ToolSpec.VacuumSpec ? tools.vacuumLoad(selected.id()).size()
                 : capacity == 0 ? 0 : tools.carriedCorpses().size();
-        if (zone != lastZone || capacity != lastCapacity || count != lastCount) {
+        boolean vacuum = spec instanceof ToolSpec.VacuumSpec;
+        if (zone != lastZone || capacity != lastCapacity || count != lastCount || vacuum != lastVacuum) {
+            lastVacuum = vacuum;
             lastZone = zone;
             lastCount = count;
             lastCapacity = capacity;
-            String cargo = capacity == 0 ? "" : "     携带  " + count + " / " + capacity;
+            String cargo = capacity == 0 ? "" : (vacuum ? "     机内  " : "     携带  ") + count + " / " + capacity;
             pointer.setText("鼠标区域  " + zone.label + cargo);
         }
     }
 
-    void refresh(GameWorld world, long coins) {
+    void refresh(GameWorld world, long coins, PointerZone zone, ToolController tools) {
+        showPointer(zone, tools);
+        // Bound inventory scans on an unlimited desktop independently of the render rate.
+        inventory.refresh(world, tools);
+        wasDragging = tools.draggingCanister();
+        nextInventoryUpdate = world.gameTimeSeconds() + .1;
         if (coins != lastBalance) {
             balance.setText("金币余额  " + coins);
             lastBalance = coins;

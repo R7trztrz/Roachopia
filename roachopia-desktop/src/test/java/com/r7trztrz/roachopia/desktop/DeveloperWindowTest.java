@@ -17,7 +17,9 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import javax.imageio.ImageIO;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -49,6 +51,9 @@ class DeveloperWindowTest {
             Stage debug = find("#developer-tools");
             assertEquals("金币余额  0", ((Label) debug.getScene().lookup("#dev-balance")).getText());
             assertTrue(((Button) debug.getScene().lookup("#dev-spawn-10")).isDisabled());
+            assertNotNull(debug.getScene().lookup("#dev-canisters"));
+            assertTrue(((Label) debug.getScene().lookup("#dev-hand-load")).getText().contains("0 / 10"));
+            assertTrue(((Label) debug.getScene().lookup("#dev-power-load")).getText().contains("0 / 20"));
             button(main, "显示覆盖层").fire();
             var overlay = find("#floating-toolbar");
             for (String slot : new String[]{"combat", "cleaning", "collection"}) {
@@ -68,6 +73,14 @@ class DeveloperWindowTest {
             spawn.fire();
             spawn.fire();
             assertTrue(spawn.isDisabled());
+            var shot = debug.getScene().snapshot(null);
+            var preview = new BufferedImage((int) shot.getWidth(), (int) shot.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < preview.getHeight(); y++) {
+                for (int x = 0; x < preview.getWidth(); x++) {
+                    preview.setRGB(x, y, shot.getPixelReader().getArgb(x, y));
+                }
+            }
+            assertDoesNotThrow(() -> ImageIO.write(preview, "png", Path.of("target", "dev-inventory.png").toFile()));
             assertTrue(((Label) main.getScene().lookup("#population")).getText().contains("100 / 100"));
             ((Button) debug.getScene().lookup("#dev-clear")).fire();
             assertFalse(spawn.isDisabled());

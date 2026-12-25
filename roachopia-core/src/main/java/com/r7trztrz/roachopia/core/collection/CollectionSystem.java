@@ -116,8 +116,25 @@ public final class CollectionSystem {
 
     /** Reverse paint order gives the topmost sealed load priority. */
     public boolean beginDrag(double x, double y, double halfWidth, double halfHeight, double minimumAge) {
-        if (dragged != null || state.carriedCount() != 0) {
+        var target = canisterAt(x, y, halfWidth, halfHeight, minimumAge);
+        if (target == null) {
             return false;
+        }
+        dragged = target;
+        offsetX = target.x() - x;
+        offsetY = target.y() - y;
+        return true;
+    }
+
+    public Optional<CanisterDrag> previewCanister(double x, double y, double halfWidth, double halfHeight,
+                                                  double minimumAge) {
+        return Optional.ofNullable(canisterAt(x, y, halfWidth, halfHeight, minimumAge))
+                .map(can -> new CanisterDrag(can.id(), can.count(), can.x(), can.y()));
+    }
+
+    private DustCanister canisterAt(double x, double y, double halfWidth, double halfHeight, double minimumAge) {
+        if (dragged != null || state.carriedCount() != 0) {
+            return null;
         }
         var cans = world.canisters();
         for (int i = cans.size() - 1; i >= 0; i--) {
@@ -126,13 +143,10 @@ public final class CollectionSystem {
                 continue;
             }
             if (Math.abs(can.x() - x) <= halfWidth && Math.abs(can.y() - y) <= halfHeight) {
-                dragged = can;
-                offsetX = can.x() - x;
-                offsetY = can.y() - y;
-                return true;
+                return can;
             }
         }
-        return false;
+        return null;
     }
 
     public boolean dragging() {

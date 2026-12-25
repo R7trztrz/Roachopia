@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.core.tool;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.Wallet;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.world.GameWorld;
@@ -33,6 +34,55 @@ class ToolControllerTest {
         }
         assertTrue(equipment.equip(id));
         tools.toggle(id.category());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 30, 60, 120})
+    void fiveToolsSettleOneSharedBatchExactlyOnceAcrossResets(int fps) {
+        var wallet = new Wallet();
+        var controller = new ToolController(equipment, world, wallet);
+        var timeline = new GameplayTimeline(world, controller, new Random(1), ignored -> {}, ToolFixtures.SIGHT);
+        for (int i = 0; i < 39; i++) {
+            kill();
+        }
+        timeline.advance(.25);
+        controller.toggle(COLLECTION);
+        for (var id : List.of(TWEEZERS, TONGS, SCOOP, HAND_VACUUM, POWER_VACUUM)) {
+            if (id != TWEEZERS) {
+                assertTrue(equipment.unlock(id));
+            }
+            assertTrue(controller.press(200, 200));
+            for (int frame = 0; frame < 2 * fps; frame++) {
+                timeline.advance(1.0 / fps);
+            }
+            if (id == HAND_VACUUM || id == POWER_VACUUM) {
+                controller.release();
+            } else {
+                assertTrue(controller.sellCarried());
+                assertFalse(controller.sellCarried());
+            }
+        }
+        assertEquals(40, wallet.balance());
+        assertTrue(world.corpses().isEmpty());
+        assertEquals(10, controller.vacuumLoad(HAND_VACUUM).size());
+        assertEquals(1, controller.vacuumLoad(POWER_VACUUM).size());
+        assertEquals(1, world.canisters().size());
+        assertTrue(controller.beginCanisterDrag(200, 200, 23, 29, .36));
+        assertFalse(controller.sellVacuum());
+        controller.putAway();
+        assertFalse(controller.sellCanister());
+        assertTrue(controller.beginCanisterDrag(200, 200, 23, 29, .36));
+        assertTrue(controller.sellCanister());
+        assertFalse(controller.sellCanister());
+        assertEquals(140, wallet.balance());
+        timeline.clearDesktop();
+        controller.toggle(COLLECTION);
+        assertTrue(controller.sellVacuum());
+        assertFalse(controller.sellVacuum());
+        assertTrue(equipment.equip(HAND_VACUUM));
+        assertTrue(controller.sellVacuum());
+        assertFalse(controller.sellVacuum());
+        assertEquals(39 * 5, wallet.balance());
     }
 
     @Test

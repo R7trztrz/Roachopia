@@ -149,9 +149,9 @@ public final class OverlayWindow {
             toolRenderer.render(frame, carryView);
             if (developer != null) {
                 developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
-                        toolInput.isVisible() && toolInput.zone() == PointerZone.PLAYFIELD, toolAssets.laserSight());
-                developer.showPointer(toolInput.zone(), tools);
-                developer.refresh(world, wallet.balance());
+                        toolInput.zone() == PointerZone.PLAYFIELD ? position : null,
+                        toolAssets.laserSight(), toolAssets.animations().vacuum().ejectSeconds());
+                developer.update(world, wallet.balance(), toolInput.zone(), tools);
             }
             if (metrics != null) {
                 metrics.endFrame();
@@ -210,6 +210,9 @@ public final class OverlayWindow {
             Screen.getScreens().removeListener(displays);
             loop.stop();
             clearToolInput();
+            if (developer != null) {
+                developer.refresh(world, wallet.balance(), PointerZone.OUTSIDE, tools);
+            }
             world.clearMouse();
             if (panel != null) {
                 panel.stop();
@@ -333,7 +336,7 @@ public final class OverlayWindow {
 
     public void toggleDeveloperWindow() {
         if (developer != null) {
-            developer.refresh(world, wallet.balance());
+            developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
             developer.toggle();
         }
     }
@@ -349,7 +352,7 @@ public final class OverlayWindow {
         population.set(0);
         renderer.render(world);
         canisters.render(world, null);
-        developer.refresh(world, wallet.balance());
+        developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
     }
 
     private void togglePanel() {
@@ -436,7 +439,7 @@ public final class OverlayWindow {
         }
         population.set(world.roaches().size());
         if (developer != null) {
-            developer.refresh(world, wallet.balance());
+            developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
         }
     }
 

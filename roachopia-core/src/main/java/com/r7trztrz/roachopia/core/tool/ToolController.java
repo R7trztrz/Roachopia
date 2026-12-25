@@ -183,11 +183,21 @@ public final class ToolController {
                 : Double.POSITIVE_INFINITY;
     }
 
+    private boolean canStartDrag() {
+        return !input.pressed() && (selected == null || selected == ToolCategory.COLLECTION);
+    }
+
+    /** Read the same topmost eligible jar without changing the gesture or equipment. */
+    public Optional<CanisterDrag> previewCanister(double x, double y, double halfWidth, double halfHeight,
+                                                  double minimumAge) {
+        return canStartDrag() ? collection.previewCanister(x, y, halfWidth, halfHeight, minimumAge)
+                : Optional.empty();
+    }
+
     /** A fresh pointer press may select a canister before starting a collection tool. */
     public boolean beginCanisterDrag(double x, double y, double halfWidth, double halfHeight, double minimumAge) {
         synchronizeEquipment();
-        if (input.pressed() || (selected != null && selected != ToolCategory.COLLECTION)
-                || !collection.beginDrag(x, y, halfWidth, halfHeight, minimumAge)) {
+        if (!canStartDrag() || !collection.beginDrag(x, y, halfWidth, halfHeight, minimumAge)) {
             return false;
         }
         input.moveTo(x, y);

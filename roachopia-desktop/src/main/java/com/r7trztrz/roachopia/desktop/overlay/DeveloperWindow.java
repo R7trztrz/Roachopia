@@ -136,8 +136,10 @@ final class DeveloperWindow {
         var selected = tools.selectedTool().orElse(null);
         var spec = selected == null ? null : selected.spec();
         int capacity = spec instanceof ToolSpec.GrabSpec grab ? grab.capacity()
-                : spec instanceof ToolSpec.ScoopSpec scoop ? scoop.capacity() : 0;
-        int count = capacity == 0 ? 0 : tools.carriedCorpses().size();
+                : spec instanceof ToolSpec.ScoopSpec scoop ? scoop.capacity()
+                : spec instanceof ToolSpec.VacuumSpec vacuum ? vacuum.capacity() : 0;
+        int count = spec instanceof ToolSpec.VacuumSpec ? tools.vacuumLoad(selected.id()).size()
+                : capacity == 0 ? 0 : tools.carriedCorpses().size();
         if (zone != lastZone || capacity != lastCapacity || count != lastCount) {
             lastZone = zone;
             lastCount = count;

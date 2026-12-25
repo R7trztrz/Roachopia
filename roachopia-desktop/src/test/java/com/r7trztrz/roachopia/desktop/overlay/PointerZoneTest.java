@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.economy.Wallet;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.Random;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -41,6 +43,79 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
 @ExtendWith(JavaFxExtension.class)
 class PointerZoneTest {
+    @Test
+    void handheldVacuumSellsInternalLoadAfterRelease(@TempDir Path root) throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var canvas = new Canvas(460, 310);
+            var assets = new ToolAssets();
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            var world = new GameWorld(460, 310);
+            var wallet = new Wallet();
+            var renderer = new GameRenderer(canvas, new RoachAssets());
+            var vacuum = new VacuumEffects(canvas, renderer, assets.animations().vacuum());
+            var tools = new ToolController(equipment, world, wallet, vacuum::add);
+            assertTrue(equipment.unlock(ToolId.TONGS));
+            assertTrue(equipment.unlock(ToolId.SCOOP));
+            assertTrue(equipment.unlock(ToolId.HAND_VACUUM));
+            tools.toggle(ToolCategory.COLLECTION);
+            var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
+                    tools::toggle, tools::putAway);
+            var pane = new Pane(canvas, bar);
+            new Scene(pane, 460, 310);
+            pane.applyCss();
+            pane.layout();
+            bar.relocate(40, 220);
+            var input = new ToolInput(tools, new ToolPointer(canvas, bar), assets.animations());
+            var sprites = new ToolRenderer(canvas, assets);
+            var timeline = new GameplayTimeline(world, tools, new Random(1),
+                    sprites::onCombatEvents, assets.laserSight(), sprites::onCleaningEvent);
+            var point = new Point2D(210, 115);
+            for (int i = 0; i < 11; i++) {
+                var target = world.spawnRoach().orElseThrow();
+                double angle = i * 2 * Math.PI / 11;
+                target.reposition(210 + 72 * Math.cos(angle), 115 + 72 * Math.sin(angle), i * 30);
+                world.killRoach(target.id(), ToolId.INSECTICIDE, false).orElseThrow();
+            }
+            timeline.advance(.25);
+            input.update(point, false);
+            assertTrue(input.press(210, 115, .25));
+            var preview = new BufferedImage(920, 310, BufferedImage.TYPE_INT_ARGB);
+            for (int i = 0; i < 2; i++) {
+                input.update(point, false);
+                assertTrue(input.frame().active());
+                timeline.advance(i == 0 ? .59 : .8);
+                vacuum.advance(world.gameTimeSeconds());
+                sprites.advance(world.gameTimeSeconds());
+                var frame = input.frame();
+                assertEquals(i == 0 ? 5 : 10, frame.vacuumLoad());
+                assertEquals(10, frame.vacuumCapacity());
+                renderer.render(world);
+                vacuum.render(frame);
+                sprites.render(frame);
+                var pixels = pane.snapshot(null, null).getPixelReader();
+                for (int y = 0; y < 310; y++) {
+                    for (int x = 0; x < 460; x++) {
+                        preview.setRGB(i * 460 + x, y, pixels.getArgb(x, y));
+                    }
+                }
+            }
+            ImageIO.write(preview, "png", Path.of("target", "vacuum-preview.png").toFile());
+            input.release();
+            assertEquals(1, world.corpses().size());
+            assertEquals(10, input.frame().vacuumLoad());
+            assertEquals(0, wallet.balance());
+            var shop = (Button) bar.lookup("#toolbar-shop");
+            var center = shop.localToScene(shop.getWidth() / 2, shop.getHeight() / 2);
+            input.update(center, false);
+            input.update(center, false);
+            assertEquals(50, wallet.balance());
+            assertTrue(tools.vacuumLoad(ToolId.HAND_VACUUM).isEmpty());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
     @Test
     void scoopSweepsBetweenFramesAndSellsFiveWithoutPickingUpTheSixth(@TempDir Path root) throws Exception {
         var task = new FutureTask<Void>(() -> {

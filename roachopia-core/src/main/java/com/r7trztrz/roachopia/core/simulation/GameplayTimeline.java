@@ -85,11 +85,13 @@ public final class GameplayTimeline {
                 publish(combat.resolveNextEvent());
                 continue;
             }
+            double remaining = seconds - elapsed;
+            double untilIntake = tools.advanceVacuum(startX, startY, remaining);
             if (elapsed >= seconds) {
                 return;
             }
-            double remaining = seconds - elapsed;
-            double limit = Math.min(remaining, Math.min(untilCombat, tools.secondsUntilNextAction()));
+            double limit = Math.min(Math.min(remaining, untilIntake),
+                    Math.min(untilCombat, tools.secondsUntilNextAction()));
             double step = combat.beginSlice(tools, startX, startY, limit);
             world.update(step);
             elapsed = step == remaining ? seconds : elapsed + step;

@@ -70,10 +70,19 @@ final class DeathRenderer {
 
     private void drawCorpse(GraphicsContext g, Corpse corpse, double now, double size) {
         double t = progress(now, corpse.deathTimeSeconds());
-        double pulse = Math.sin(Math.PI * t) * (1 - t);
-        var appearance = corpse.corpseAppearance();
         g.save();
         g.translate(corpse.x(), corpse.y());
+        drawPose(g, corpse, size, Math.sin(Math.PI * t) * (1 - t), t);
+        g.restore();
+    }
+
+    void drawSettled(GraphicsContext g, Corpse corpse, double size) {
+        drawPose(g, corpse, size, 0, 1);
+    }
+
+    private void drawPose(GraphicsContext g, Corpse corpse, double size, double pulse, double t) {
+        var appearance = corpse.corpseAppearance();
+        g.save();
         g.rotate(rotation(corpse));
         switch (appearance) {
             case FLATTENED -> g.scale(1.16 + 0.32 * pulse, 0.71 - 0.35 * pulse);

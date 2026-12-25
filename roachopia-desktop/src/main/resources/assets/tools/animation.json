@@ -1,6 +1,12 @@
 {
   "schemaVersion": 1,
   "impactSeconds": 0.24,
+  "vacuum": {
+    "travelSeconds": 0.18,
+    "spinDegrees": 172,
+    "flowSeconds": 0.39,
+    "flowRadius": 54
+  },
   "scoop": {
     "liftSeconds": 0.10,
     "tiltDegrees": -9,

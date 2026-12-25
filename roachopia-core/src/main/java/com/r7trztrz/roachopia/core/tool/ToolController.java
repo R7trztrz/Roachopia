@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.core.tool;
 
 import com.r7trztrz.roachopia.core.collection.CollectionSystem;
+import com.r7trztrz.roachopia.core.collection.Intake;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.economy.SaleService;
 import com.r7trztrz.roachopia.core.economy.Wallet;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Coordinates pointer tools on the game thread. The world clock drives both cooldowns
@@ -41,9 +43,13 @@ public final class ToolController {
     }
 
     public ToolController(Equipment equipment, GameWorld world, Wallet wallet) {
+        this(equipment, world, wallet, ignored -> {});
+    }
+
+    public ToolController(Equipment equipment, GameWorld world, Wallet wallet, Consumer<Intake> intakes) {
         this.equipment = Objects.requireNonNull(equipment, "equipment");
         this.world = Objects.requireNonNull(world, "world");
-        this.collection = new CollectionSystem(world);
+        this.collection = new CollectionSystem(world, intakes);
         this.sales = new SaleService(wallet, collection);
     }
 
@@ -137,6 +143,8 @@ public final class ToolController {
             collection.grab(tool, x, y);
         } else if (tool.spec() instanceof ToolSpec.ScoopSpec) {
             collection.scoop(tool, x, y, x, y);
+        } else if (tool.id() == ToolId.HAND_VACUUM) {
+            collection.vacuum(tool, x, y, x, y, 0);
         }
         return true;
     }
@@ -173,7 +181,25 @@ public final class ToolController {
         synchronizeEquipment();
         var tool = input.continuousTool().orElse(null);
         // Grab and scoop targets must come from the original press or a swept segment.
-        return tool != null && tool.spec() instanceof ToolSpec.VacuumSpec && collection.collect(tool, id, x(), y());
+        return tool != null && tool.id() == ToolId.POWER_VACUUM && collection.collect(tool, id, x(), y());
+    }
+
+    /** Use the interpolated pointer at the current simulation boundary. */
+    public double advanceVacuum(double startX, double startY, double remaining) {
+        var held = input.continuousTool().orElse(null);
+        return held != null && held.id() == ToolId.HAND_VACUUM
+                ? collection.vacuum(held, startX, startY, x(), y(), remaining)
+                : Double.POSITIVE_INFINITY;
+    }
+
+    /** Loaded vacuums can be sold even after the trigger was released. */
+    public boolean sellVacuum() {
+        var tool = selectedTool().orElse(null);
+        if (tool == null || tool.id() != ToolId.HAND_VACUUM || !sales.sellVacuum(tool.id())) {
+            return false;
+        }
+        input.release();
+        return true;
     }
 
     /** End a successful handoff before a later mouse release can drop the same bodies. */

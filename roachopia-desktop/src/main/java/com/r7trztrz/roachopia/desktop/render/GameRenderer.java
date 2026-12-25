@@ -21,6 +21,7 @@ import java.util.List;
  */
 public final class GameRenderer {
     private final Canvas canvas;
+    private final double baseSize;
     private final RoachRenderer common;
     private final DeathRenderer deaths;
     private final WorldAnimator animator;
@@ -28,6 +29,7 @@ public final class GameRenderer {
 
     public GameRenderer(Canvas canvas, RoachAssets assets) throws IOException {
         this.canvas = canvas;
+        baseSize = assets.rig().defaultSize();
         animator = new WorldAnimator(assets.animation());
         common = new RoachRenderer(assets, RoachAssets.COMMON);
         deaths = new DeathRenderer(common, assets.rig().forwardAngle());
@@ -40,6 +42,20 @@ public final class GameRenderer {
         boolean flat = corpse.corpseAppearance() == CorpseAppearance.FLATTENED;
         view.setScaleX(flat ? 1.16 : 1);
         view.setScaleY(flat ? .71 : 1);
+    }
+
+    /** Animate a settled sprite without restoring its original ground ownership. */
+    public void drawIntake(Corpse corpse, double x, double y, double scale, double spin) {
+        var g = canvas.getGraphicsContext2D();
+        g.save();
+        try {
+            g.translate(x, y);
+            g.rotate(spin);
+            g.scale(scale, scale);
+            deaths.drawSettled(g, corpse, baseSize);
+        } finally {
+            g.restore();
+        }
     }
 
     public void render(GameWorld world) {

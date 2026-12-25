@@ -94,6 +94,48 @@ public final class CollectionTargeting {
         return contacts.stream().limit(spec.capacity() - carried).map(Contact::body).toList();
     }
 
+    /** Find the first instant a stationary body is both settled and within the moving nozzle's reach. */
+    static double nextContact(GameWorld world, ToolSpec.VacuumSpec spec, double x, double y,
+                              double endX, double endY, double remaining) {
+        if (remaining <= 0) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double dx = endX - x;
+        double dy = endY - y;
+        double length = Math.hypot(dx, dy);
+        double reach = spec.radius() + PICKUP_RADIUS;
+        double earliest = Double.POSITIVE_INFINITY;
+        for (var body : world.corpses()) {
+            double ox = body.x() - x;
+            double oy = body.y() - y;
+            double delay = Math.max(0, body.deathTimeSeconds() + Corpse.DEATH_DURATION_SECONDS - world.gameTimeSeconds());
+            if (delay > remaining) {
+                continue;
+            }
+            if (length == 0) {
+                if (Math.hypot(ox, oy) > reach) {
+                    continue;
+                }
+            } else {
+                double side = (ox * dy - oy * dx) / length;
+                if (Math.abs(side) > reach) {
+                    continue;
+                }
+                double along = (ox * dx + oy * dy) / length;
+                double half = Math.sqrt(reach * reach - side * side);
+                delay = Math.max(delay, (along - half) / length * remaining);
+                if (delay > (along + half) / length * remaining) {
+                    continue;
+                }
+            }
+            // Move past a rounded entry point instead of scheduling a zero-length slice.
+            if (delay <= remaining) {
+                earliest = Math.min(earliest, Math.max(1e-10, delay));
+            }
+        }
+        return earliest;
+    }
+
     public static Optional<Corpse> vacuum(GameWorld world, ToolSpec.VacuumSpec spec, double x, double y) {
         Corpse nearest = null;
         double best = spec.radius() + PICKUP_RADIUS;

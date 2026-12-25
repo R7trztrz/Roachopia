@@ -71,6 +71,7 @@ public final class OverlayWindow {
     private final ToolInput toolInput;
     private final ToolRenderer toolRenderer;
     private final CarryView carryView;
+    private final VacuumEffects vacuum;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -95,9 +96,10 @@ public final class OverlayWindow {
         var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
                 Optional.of(BehaviorProfileLoader.loadCommon()));
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
-        tools = new ToolController(equipment, world, wallet);
         renderer = new GameRenderer(canvas, assets);
         ToolAssets toolAssets = new ToolAssets();
+        vacuum = new VacuumEffects(canvas, renderer, toolAssets.animations().vacuum());
+        tools = new ToolController(equipment, world, wallet, vacuum::add);
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         Button close = createCloseButton();
         toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
@@ -127,6 +129,7 @@ public final class OverlayWindow {
             timeline.advance(deltaSeconds, previousX, previousY);
             toolInput.advance(world.gameTimeSeconds());
             toolRenderer.advance(world.gameTimeSeconds());
+            vacuum.advance(world.gameTimeSeconds());
             toolbar.updateProceeds(wallet.balance(), world.gameTimeSeconds());
             if (position == null) {
                 world.clearMouse();
@@ -138,7 +141,9 @@ public final class OverlayWindow {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
-            toolRenderer.render(toolInput.frame(), carryView);
+            var frame = toolInput.frame();
+            vacuum.render(frame);
+            toolRenderer.render(frame, carryView);
             if (developer != null) {
                 developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
                         toolInput.isVisible() && toolInput.zone() == PointerZone.PLAYFIELD, toolAssets.laserSight());
@@ -300,7 +305,9 @@ public final class OverlayWindow {
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
         if (selected.isEmpty() && toolInput.clear()) {
             renderer.render(world);
-            toolRenderer.render(toolInput.frame(), carryView);
+            var frame = toolInput.frame();
+            vacuum.render(frame);
+            toolRenderer.render(frame, carryView);
         }
     }
 
@@ -330,6 +337,7 @@ public final class OverlayWindow {
         toolInput.clearDesktop();
         carryView.setVisible(false);
         toolRenderer.clear();
+        vacuum.clear();
         toolbar.clearProceeds(wallet.balance());
         timeline.clearDesktop();
         clearToolInput();

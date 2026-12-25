@@ -329,10 +329,8 @@ class ToolControllerTest {
         }
         world.update(.25);
         select(HAND_VACUUM);
-        tools.press(4, 5);
-        for (var corpse : List.copyOf(world.corpses())) {
-            tools.collect(corpse.id());
-        }
+        tools.press(200, 200);
+        new GameplayTimeline(world, tools, new Random(1), ignored -> {}, ToolFixtures.SIGHT).advance(1.5);
         assertEquals(1, world.corpses().size());
         assertFalse(tools.ejectCanister());
         tools.putAway();

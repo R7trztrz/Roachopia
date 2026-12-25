@@ -7,9 +7,11 @@ import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Coordinates transfers between the desktop and tool storage on the simulation thread.
@@ -21,8 +23,16 @@ public final class CollectionSystem {
     private final GameWorld world;
     private final CollectionState state = new CollectionState();
 
+    private final EnumMap<ToolId, Double> nextIntake = new EnumMap<>(ToolId.class);
+    private final Consumer<Intake> intakes;
+
     public CollectionSystem(GameWorld world) {
+        this(world, ignored -> {});
+    }
+
+    public CollectionSystem(GameWorld world, Consumer<Intake> intakes) {
         this.world = Objects.requireNonNull(world, "world");
+        this.intakes = Objects.requireNonNull(intakes, "intakes");
     }
 
     /** Resolve one press synchronously, including clicks entirely between simulation frames. */
@@ -61,6 +71,34 @@ public final class CollectionSystem {
             ejectCanister(tool, x, y);
         }
         return true;
+    }
+
+    /** Try one due intake and report the next boundary. Empty space earns no time credit. */
+    public double vacuum(ToolDefinition tool, double x, double y, double endX, double endY, double remaining) {
+        if (!(tool.spec() instanceof ToolSpec.VacuumSpec spec) || !state.canAccept(tool)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double now = world.gameTimeSeconds();
+        double deadline = nextIntake.getOrDefault(tool.id(), 0.0);
+        if (deadline > Math.nextUp(now)) {
+            return deadline - now;
+        }
+        var target = CollectionTargeting.vacuum(world, spec, x, y);
+        if (target.isEmpty()) {
+            return CollectionTargeting.nextContact(world, spec, x, y, endX, endY, remaining);
+        }
+        var body = target.orElseThrow();
+        if (!collect(tool, body.id(), x, y)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        nextIntake.put(tool.id(), now + spec.intakeIntervalSeconds());
+        intakes.accept(new Intake(tool.id(), body, x, y, now));
+        return spec.intakeIntervalSeconds();
+    }
+
+    /** Called only after the wallet accepts the complete sale. */
+    public void clearVacuumLoad(ToolId id) {
+        state.clearLoad(id);
     }
 
     public boolean ejectCanister(ToolDefinition tool, double x, double y) {

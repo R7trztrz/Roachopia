@@ -14,9 +14,9 @@ import java.util.List;
  * @author Simon Tian
  */
 public record ToolFrame(ToolId followingTool, Point2D position, boolean active, List<Strike> strikes,
-                        double pressedAt, List<Corpse> carried) {
+                        double pressedAt, List<Corpse> carried, int vacuumLoad, int vacuumCapacity) {
     public ToolFrame(ToolId followingTool, Point2D position, boolean active, List<Strike> strikes) {
-        this(followingTool, position, active, strikes, 0, List.of());
+        this(followingTool, position, active, strikes, 0, List.of(), 0, 0);
     }
 
     public ToolFrame {

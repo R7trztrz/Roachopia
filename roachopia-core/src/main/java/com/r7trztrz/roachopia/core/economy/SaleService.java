@@ -1,7 +1,10 @@
 package com.r7trztrz.roachopia.core.economy;
 
 import com.r7trztrz.roachopia.core.collection.CollectionSystem;
+import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.tool.ToolId;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -21,7 +24,14 @@ public final class SaleService {
 
     /** Check both sums before releasing any cargo. A zero-value batch is still a sale. */
     public boolean sellCarried() {
-        var bodies = collection.carriedCorpses();
+        return settle(collection.carriedCorpses(), collection::discardCarried);
+    }
+
+    public boolean sellVacuum(ToolId id) {
+        return settle(collection.vacuumLoad(id), () -> collection.clearVacuumLoad(id));
+    }
+
+    private boolean settle(List<Corpse> bodies, Runnable release) {
         if (bodies.isEmpty()) {
             return false;
         }
@@ -30,7 +40,7 @@ public final class SaleService {
             proceeds = Math.addExact(proceeds, corpse.saleValue());
         }
         wallet.credit(proceeds);
-        collection.discardCarried();
+        release.run();
         return true;
     }
 }

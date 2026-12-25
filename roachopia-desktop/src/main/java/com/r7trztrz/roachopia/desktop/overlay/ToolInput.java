@@ -59,7 +59,8 @@ final class ToolInput {
             update(point, false);
             return true;
         }
-        if (tool.category() == ToolCategory.CLEANING || tool.spec() instanceof ToolSpec.SprayAttackSpec
+        if (tool.id() == ToolId.HAND_VACUUM || tool.category() == ToolCategory.CLEANING
+                || tool.spec() instanceof ToolSpec.SprayAttackSpec
                 || tool.spec() instanceof ToolSpec.ChainLightningSpec) {
             return tools.press(x, y);
         }
@@ -73,6 +74,12 @@ final class ToolInput {
     /** Keep wipe reversals and final drop coordinates even between simulation frames. */
     void drag(Point2D position, boolean draggingToolbar) {
         var held = tools.activeContinuousTool().orElse(null);
+        // Keep timed movement on frame samples, but stop or sell immediately at controls.
+        if (tools.selectedTool().filter(tool -> tool.id() == ToolId.HAND_VACUUM).isPresent()
+                && pointer.zoneAt(position) != PointerZone.PLAYFIELD) {
+            update(position, draggingToolbar);
+            return;
+        }
         if (held != null && (held.spec() instanceof ToolSpec.WipeSpec || held.spec() instanceof ToolSpec.GrabSpec
                 || held.spec() instanceof ToolSpec.ScoopSpec)) {
             update(position, draggingToolbar);
@@ -120,6 +127,12 @@ final class ToolInput {
             // Finish the playable portion of a fast drag before settling a shop handoff.
             var edge = pointer.lastPlayable(new Point2D(tools.x(), tools.y()), position);
             sweepTo(edge);
+        }
+        // Internal loads survive release and do not depend on a temporary carrying gesture.
+        if (zone == PointerZone.SHOP && !draggingToolbar && previous != PointerZone.SHOP
+                && tools.sellVacuum()) {
+            clear();
+            return;
         }
         // Both drag events and frame samples reach this path. A sale ends the gesture immediately.
         if (zone == PointerZone.SHOP && !draggingToolbar && active
@@ -204,6 +217,11 @@ final class ToolInput {
 
     /** Freeze the requested drawing state so a repaint cannot change or resample input. */
     ToolFrame frame() {
-        return new ToolFrame(followingTool(), position(), active, strikes, pressedAt, tools.carriedCorpses());
+        var selected = tools.selectedTool().orElse(null);
+        int capacity = selected != null && selected.id() == ToolId.HAND_VACUUM
+                && selected.spec() instanceof ToolSpec.VacuumSpec spec ? spec.capacity() : 0;
+        int load = capacity == 0 ? 0 : tools.vacuumLoad(selected.id()).size();
+        return new ToolFrame(followingTool(), position(), active, strikes, pressedAt, tools.carriedCorpses(),
+                load, capacity);
     }
 }

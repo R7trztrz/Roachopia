@@ -16,6 +16,18 @@ public final class Wallet {
         balance = 0;
     }
 
+    /** Refuse overdrafts before subtraction so even maximum-value prices are safe. */
+    boolean tryDebit(long amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Negative debit");
+        }
+        if (amount > balance) {
+            return false;
+        }
+        balance -= amount;
+        return true;
+    }
+
     void credit(long amount) {
         if (amount < 0) {
             throw new IllegalArgumentException("Negative sale proceeds");

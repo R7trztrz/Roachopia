@@ -34,6 +34,9 @@ public final class ToolMessages {
         if (tool.spec() instanceof ToolSpec.ChainLightningSpec lightning) {
             return new MessageFormat(text, MESSAGES.getLocale()).format(new Object[]{lightning.maxBounces()});
         }
+        if (tool.spec() instanceof ToolSpec.GrabSpec grab) {
+            return new MessageFormat(text, MESSAGES.getLocale()).format(new Object[]{grab.capacity()});
+        }
         return text;
     }
 

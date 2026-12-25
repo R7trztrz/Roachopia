@@ -28,7 +28,8 @@ public record ToolDefinition(ToolId id, int level, long price, ToolSpec spec) {
             case TISSUE, SPONGE, BRUSH -> spec instanceof ToolSpec.WipeSpec;
             case CLEANING_SPRAY -> spec instanceof ToolSpec.SprayCleanSpec;
             case ELECTRIC_SCRUBBER -> spec instanceof ToolSpec.ScrubSpec;
-            case TWEEZERS, TONGS -> spec instanceof ToolSpec.GrabSpec;
+            case TWEEZERS -> spec instanceof ToolSpec.GrabSpec grab && grab.capacity() == 1;
+            case TONGS -> spec instanceof ToolSpec.GrabSpec grab && grab.capacity() <= 2;
             case SCOOP -> spec instanceof ToolSpec.ScoopSpec;
             case HAND_VACUUM -> spec instanceof ToolSpec.VacuumSpec vacuum && !vacuum.autoEject();
             case POWER_VACUUM -> spec instanceof ToolSpec.VacuumSpec vacuum && vacuum.autoEject();

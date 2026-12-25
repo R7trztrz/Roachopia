@@ -193,6 +193,32 @@ class SaleServiceTest {
     }
 
     @Test
+    void sandboxResetCannotChangeTheNormalPlayer() {
+        var normal = new PlayerState(catalog);
+        normal.wallet().credit(9);
+        var sandbox = new DeveloperProgress(catalog);
+        var test = sandbox.player();
+        assertEquals(15, test.equipment().ownedTools().size());
+        assertEquals(TWEEZERS, test.equipment().equipped(ToolCategory.COLLECTION).id());
+        test.equipment().equip(POWER_VACUUM);
+        var controller = new ToolController(test, world, ignored -> {});
+        controller.toggle(ToolCategory.COLLECTION);
+        kill(11);
+        world.update(.25);
+        controller.press(200, 200);
+        assertEquals(1, test.vacuums().contents(POWER_VACUUM).size());
+        sandbox.addCoins(1000);
+        sandbox.reset();
+        assertEquals(0, test.wallet().balance());
+        assertTrue(test.vacuums().contents(POWER_VACUUM).isEmpty());
+        assertEquals(3, test.equipment().ownedTools().size());
+        sandbox.unlockAll();
+        assertEquals(15, test.equipment().ownedTools().size());
+        assertEquals(9, normal.wallet().balance());
+        assertEquals(3, normal.equipment().ownedTools().size());
+    }
+
+    @Test
     void onlySuccessfulHandoffCreditsTheSessionWallet() {
         var tools = new ToolController(new Equipment(catalog), world, wallet);
         kill(35);

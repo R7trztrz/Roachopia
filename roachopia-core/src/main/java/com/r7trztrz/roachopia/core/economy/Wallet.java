@@ -12,6 +12,10 @@ public final class Wallet {
         return balance;
     }
 
+    void reset() {
+        balance = 0;
+    }
+
     void credit(long amount) {
         if (amount < 0) {
             throw new IllegalArgumentException("Negative sale proceeds");

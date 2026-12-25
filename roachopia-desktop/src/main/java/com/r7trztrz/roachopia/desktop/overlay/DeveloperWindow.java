@@ -1,10 +1,9 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
-import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.DeveloperProgress;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
-import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
@@ -20,7 +19,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.util.Locale;
-import java.util.function.Consumer;
+import java.util.ArrayList;
 
 /**
  * Session-only controls for testing equipment and world state without a shop or a save file.
@@ -45,8 +44,9 @@ final class DeveloperWindow {
     private int corpses;
     private int stains;
 
-    DeveloperWindow(OverlayWindow overlay, ToolCatalog catalog, Equipment equipment,
-                    Consumer<ToolDefinition> onEquip, Runnable clear) {
+    DeveloperWindow(OverlayWindow overlay, ToolCatalog catalog, DeveloperProgress sandbox, Runnable clear) {
+        var equipment = sandbox.player().equipment();
+        var reload = new ArrayList<Runnable>();
         stage.setTitle("Roachopia · 开发工具");
         stage.setAlwaysOnTop(true);
         stage.setResizable(false);
@@ -56,30 +56,46 @@ final class DeveloperWindow {
         slots.setVgap(9);
         for (var category : ToolCategory.values()) {
             var choices = catalog.toolsIn(category);
-            var starter = equipment.equipped(category);
             var picker = new ChoiceBox<String>();
             picker.setId("dev-" + category.name().toLowerCase(Locale.ROOT));
             picker.setPrefWidth(210);
-            for (var tool : choices) {
-                if (!equipment.owns(tool.id()) && !equipment.unlock(tool.id())) {
-                    throw new IllegalStateException("Cannot unlock " + tool.id());
-                }
-                picker.getItems().add("Lv." + tool.level() + "   " + ToolMessages.name(tool.id()));
-            }
-            // Unlocking normally equips each upgrade. Restore the original selection.
-            equipment.equip(starter.id());
-            picker.getSelectionModel().select(choices.indexOf(starter));
-            picker.setOnAction(event -> {
-                int index = picker.getSelectionModel().getSelectedIndex();
-                if (index >= 0 && equipment.equip(choices.get(index).id())) {
-                    onEquip.accept(choices.get(index));
-                }
+            reload.add(() -> {
+                picker.setOnAction(null);
+                var owned = choices.stream().filter(tool -> equipment.owns(tool.id())).toList();
+                picker.getItems().setAll(owned.stream()
+                        .map(tool -> "Lv." + tool.level() + "   " + ToolMessages.name(tool.id())).toList());
+                picker.getSelectionModel().select(owned.indexOf(equipment.equipped(category)));
+                picker.setOnAction(event -> {
+                    int index = picker.getSelectionModel().getSelectedIndex();
+                    if (index >= 0) {
+                        overlay.applyDeveloperChange(() -> equipment.equip(owned.get(index).id()), false);
+                    }
+                });
             });
             var label = new Label(ToolMessages.categoryName(category));
             label.setLabelFor(picker);
             slots.addRow(slots.getRowCount(), label, picker);
         }
 
+        reload.forEach(Runnable::run);
+        var coins = new Button("+1,000 金币");
+        coins.setId("dev-add-coins");
+        coins.setOnAction(event -> overlay.applyDeveloperChange(() -> sandbox.addCoins(1000), false));
+        var unlock = new Button("全部解锁");
+        unlock.setId("dev-unlock");
+        unlock.setOnAction(event -> {
+            overlay.applyDeveloperChange(sandbox::unlockAll, false);
+            reload.forEach(Runnable::run);
+        });
+        var initial = new Button("重置进度");
+        initial.setId("dev-reset-progress");
+        initial.getStyleClass().add("clear");
+        initial.setTooltip(new javafx.scene.control.Tooltip("仅重置测试金币、装备和机内装载，保留桌面内容"));
+        initial.setOnAction(event -> {
+            overlay.applyDeveloperChange(sandbox::reset, true);
+            reload.forEach(Runnable::run);
+        });
+        var progress = new HBox(6, coins, unlock, initial);
         counts.setId("dev-counts");
         balance.setId("dev-balance");
         var actions = new HBox(7);
@@ -111,7 +127,7 @@ final class DeveloperWindow {
             index++;
         }
         inventory = new CollectionInspector(catalog);
-        var root = new VBox(7, heading("装备切换"), slots, heading("桌面状态"), counts, balance, pointer,
+        var root = new VBox(5, heading("装备切换"), slots, progress, heading("桌面状态"), counts, balance, pointer,
                 actions, heading("拾取与估值"), inventory, heading("判定显示"), options);
         root.setPrefWidth(360);
         root.setId("developer-tools");

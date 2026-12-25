@@ -86,6 +86,16 @@ class DeveloperWindowTest {
             assertFalse(spawn.isDisabled());
             assertTrue(((Label) debug.getScene().lookup("#dev-counts")).getText().contains("0 / 100"));
             assertTrue(((Button) overlay.getScene().lookup("#toolbar-combat")).getTooltip().getText().contains("Lv.5"));
+            var collection = (ChoiceBox<?>) debug.getScene().lookup("#dev-collection");
+            ((Button) debug.getScene().lookup("#dev-add-coins")).fire();
+            assertTrue(((Label) debug.getScene().lookup("#dev-balance")).getText().contains("1000"));
+            ((Button) debug.getScene().lookup("#dev-reset-progress")).fire();
+            assertEquals(1, collection.getItems().size());
+            assertEquals("金币余额  0", ((Label) debug.getScene().lookup("#dev-balance")).getText());
+            assertTrue(((Button) overlay.getScene().lookup("#toolbar-collection")).getTooltip().getText().contains("Lv.1"));
+            ((Button) debug.getScene().lookup("#dev-unlock")).fire();
+            assertEquals(5, collection.getItems().size());
+            assertEquals(0, collection.getSelectionModel().getSelectedIndex());
             pressF4(debug);
             assertFalse(debug.isShowing());
             pressF4(overlay);

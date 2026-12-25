@@ -30,6 +30,11 @@ public final class VacuumStorage {
         return load.size();
     }
 
+    /** Explicit player progress reset, never part of a desktop clear. */
+    public void reset() {
+        loads.clear();
+    }
+
     void clear(ToolId id) {
         loads.remove(id);
     }

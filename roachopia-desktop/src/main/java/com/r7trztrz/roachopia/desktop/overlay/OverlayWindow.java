@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.economy.DeveloperProgress;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.economy.PlayerState;
 import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
@@ -91,7 +92,8 @@ public final class OverlayWindow {
 
         // Resolve the complete pack once, before showing the always-on-top window.
         var catalog = ToolCatalogLoader.load();
-        player = new PlayerState(catalog);
+        var sandbox = settings.developer() ? new DeveloperProgress(catalog) : null;
+        player = sandbox == null ? new PlayerState(catalog) : sandbox.player();
         Equipment equipment = player.equipment();
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
@@ -113,10 +115,7 @@ public final class OverlayWindow {
                 toolRenderer::onCombatEvents, toolAssets.laserSight(), toolRenderer::onCleaningEvent);
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
-        developer = settings.developer() ? new DeveloperWindow(this, catalog, equipment, tool -> {
-            putAwayTool();
-            toolbar.refreshTool(tool);
-        }, this::clearDesktop) : null;
+        developer = sandbox == null ? null : new DeveloperWindow(this, catalog, sandbox, this::clearDesktop);
         if (developer != null) {
             toolInput.setGuides(developer.guides());
         }
@@ -341,6 +340,18 @@ public final class OverlayWindow {
             developer.refresh(world, player.wallet().balance(), toolInput.zone(), tools);
             developer.toggle();
         }
+    }
+
+    void applyDeveloperChange(Runnable change, boolean reset) {
+        putAwayTool();
+        change.run();
+        if (reset) {
+            toolbar.clearProceeds();
+        }
+        for (var slot : ToolCategory.values()) {
+            toolbar.refreshTool(player.equipment().equipped(slot));
+        }
+        developer.refresh(world, player.wallet().balance(), toolInput.zone(), tools);
     }
 
     private void clearDesktop() {

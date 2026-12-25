@@ -79,6 +79,26 @@ class ToolCatalogLoaderTest {
     }
 
     @Test
+    void descriptionsAndLimitsMatchSupportedJawCapacity() throws IOException {
+        var catalog = ToolCatalogLoader.load();
+        assertTrue(ToolMessages.description(catalog.get(ToolId.TONGS)).contains("2 具"));
+        var single = new ToolDefinition(ToolId.TONGS, 2, 600, new ToolSpec.GrabSpec(24, 1));
+        assertTrue(ToolMessages.description(single).contains("1 具"));
+        String file = "/config/tools/collection.json";
+        try (var input = getClass().getResourceAsStream(file)) {
+            String source = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            for (int capacity : new int[]{1, 2}) {
+                String invalid = source.replaceFirst("\"capacity\": " + capacity + "\\b", "\"capacity\": 3");
+                assertNotEquals(source, invalid);
+                var error = assertThrows(IOException.class, () -> ToolCatalogLoader.load(path -> file.equals(path)
+                        ? new ByteArrayInputStream(invalid.getBytes(StandardCharsets.UTF_8))
+                        : getClass().getResourceAsStream(path)));
+                assertTrue(error.getMessage().contains(capacity == 1 ? "TWEEZERS" : "TONGS"));
+            }
+        }
+    }
+
+    @Test
     void reportsMissingFile() {
         var error = assertThrows(IOException.class, () -> ToolCatalogLoader.load(path ->
                 path.endsWith("collection.json") ? null : getClass().getResourceAsStream(path)));

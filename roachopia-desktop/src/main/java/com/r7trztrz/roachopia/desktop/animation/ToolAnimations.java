@@ -44,9 +44,29 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Impact imp
      *
      * @author Simon Tian
      */
-    public record Cleaning(double particleSeconds, double recoilSeconds, double scrubDegreesPerSecond) {
+    public record Cleaning(double particleSeconds, double recoilSeconds, double scrubDegreesPerSecond,
+                           int foamCount, int mistCount, double recoilAmount, int arcCount, double arcDegrees,
+                           Compression tissue, Compression sponge, Compression brush,
+                           double shakeRate, double shakeDistance) {
+        /**
+         * Independent horizontal and vertical pressure scales.
+         *
+         * @author Simon Tian
+         */
+        public record Compression(double scaleX, double scaleY) {
+            public Compression {
+                if (!positive(scaleX) || !positive(scaleY)) {
+                    throw new IllegalArgumentException("Invalid compression");
+                }
+            }
+        }
+
         public Cleaning {
-            if (!positive(particleSeconds) || !positive(recoilSeconds) || !positive(scrubDegreesPerSecond)) {
+            if (!positive(particleSeconds) || !positive(recoilSeconds) || !positive(scrubDegreesPerSecond)
+                    || foamCount < 1 || foamCount > 256 || mistCount < 1 || mistCount > 256
+                    || arcCount < 1 || arcCount > 64 || !positive(arcDegrees) || arcDegrees > 360
+                    || tissue == null || sponge == null || brush == null || !positive(shakeRate)
+                    || !nonNegative(shakeDistance) || !nonNegative(recoilAmount)) {
                 throw new IllegalArgumentException("Invalid cleaning animation");
             }
         }
@@ -108,6 +128,10 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Impact imp
                 throw new IllegalArgumentException("Invalid vacuum animation");
             }
         }
+    }
+
+    private static boolean nonNegative(double value) {
+        return Double.isFinite(value) && value >= 0;
     }
 
     private static boolean positive(double value) {

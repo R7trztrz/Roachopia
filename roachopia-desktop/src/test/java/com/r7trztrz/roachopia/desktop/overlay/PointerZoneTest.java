@@ -507,6 +507,7 @@ class PointerZoneTest {
             var tools = new ToolController(equipment, world, wallet);
             var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
                     tools::toggle, tools::putAway);
+            tools.onSale(bar::recordSale);
             var close = new Region();
             close.setPrefSize(30, 30);
             close.relocate(850, 10);
@@ -572,13 +573,13 @@ class PointerZoneTest {
             assertTrue(world.corpses().isEmpty());
             assertFalse(input.press(center.getX(), center.getY(), .25));
 
-            bar.updateProceeds(wallet.balance(), .25);
+            bar.updateProceeds(.25);
             var receipt = (Label) shop.lookup("#shop-proceeds");
             assertEquals("+5", receipt.getText());
             assertTrue(receipt.isVisible());
             pane.layout();
             assertEquals(PointerZone.SHOP, pointer.zoneAt(center));
-            bar.updateProceeds(wallet.balance(), 1.1);
+            bar.updateProceeds(1.1);
             assertFalse(receipt.isVisible());
 
             // The next sale comes from a frame sample instead of a drag callback.
@@ -589,7 +590,7 @@ class PointerZoneTest {
             assertTrue(input.press(100, 100, world.gameTimeSeconds()));
             input.update(center, false);
             assertEquals(10, wallet.balance());
-            bar.updateProceeds(wallet.balance(), world.gameTimeSeconds());
+            bar.updateProceeds(world.gameTimeSeconds());
             assertTrue(receipt.isVisible());
             assertEquals("+5", receipt.getText());
             input.release();

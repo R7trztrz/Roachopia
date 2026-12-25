@@ -53,7 +53,7 @@ public final class CleaningSystem {
             double dx = motion.endX() - motion.x();
             double dy = motion.endY() - motion.y();
             clean(spec.power(), stain -> {
-                double fraction = coverage(stain, spec.radius(), motion.x(), motion.y(), dx, dy);
+                double fraction = CleaningTargeting.coverage(stain, spec.radius(), motion.x(), motion.y(), dx, dy);
                 return fraction > 0 && strokes.computeIfAbsent(stain.id(), key -> new Stroke())
                         .move(dx * fraction, dy * fraction, spec.minStrokeDistance());
             });
@@ -73,7 +73,7 @@ public final class CleaningSystem {
         double x = action.x();
         double y = action.y();
         events.accept(new CleaningEvent(CleaningEvent.Kind.MIST, x, y, world.gameTimeSeconds()));
-        clean(spec.power(), stain -> inside(stain, spec.radius(), x, y));
+        clean(spec.power(), stain -> CleaningTargeting.inside(stain, spec.radius(), x, y));
     }
 
     /** Credit only the uninterrupted part of this time slice inside each contact circle. */
@@ -81,19 +81,29 @@ public final class CleaningSystem {
         if (activeTool == null || !(activeTool.spec() instanceof ToolSpec.ScrubSpec spec)) {
             return;
         }
-        clean(spec.power(), stain -> {
-            double held = inside(stain, spec.radius(), x, y) ? contact.getOrDefault(stain.id(), 0.0) : 0;
-            held += seconds * coverage(stain, spec.radius(), x, y, endX - x, endY - y);
-            boolean ready = held + 1e-12 >= spec.contactSeconds();
-            if (ready) {
-                held = Math.max(0, held - spec.contactSeconds());
+        world.cleanStains(stain -> {
+            double fraction = CleaningTargeting.coverage(stain, spec.radius(), x, y, endX - x, endY - y);
+            boolean endsInside = CleaningTargeting.inside(stain, spec.radius(), endX, endY);
+            double held = CleaningTargeting.inside(stain, spec.radius(), x, y)
+                    ? contact.getOrDefault(stain.id(), 0.0) : 0;
+            held += seconds * fraction;
+            int damage = 0;
+            double exit = world.gameTimeSeconds();
+            if (!endsInside && fraction > 0) {
+                exit -= seconds * CleaningTargeting.beforeEntry(stain, spec.radius(), endX, endY, x, y);
             }
-            if (held > 0 && inside(stain, spec.radius(), endX, endY)) {
+            // A long slice may contain several complete cycles. Stop exactly at zero durability.
+            while (held + 1e-12 >= spec.contactSeconds() && damage < stain.durability()) {
+                held = Math.max(0, held - spec.contactSeconds());
+                damage += Math.min(spec.power(), stain.durability() - damage);
+                feedback(stain, damage, exit - held);
+            }
+            if (held > 0 && endsInside && damage < stain.durability()) {
                 contact.put(stain.id(), held);
             } else {
                 contact.remove(stain.id());
             }
-            return ready;
+            return damage;
         });
     }
 
@@ -102,36 +112,19 @@ public final class CleaningSystem {
             if (!affected.test(stain)) {
                 return false;
             }
-            boolean finished = stain.durability() <= power;
-            if (finished) {
-                strokes.remove(stain.id());
-                contact.remove(stain.id());
-            }
-            events.accept(new CleaningEvent(finished ? CleaningEvent.Kind.SHINE : CleaningEvent.Kind.FOAM,
-                    stain.x(), stain.y(), world.gameTimeSeconds()));
+            feedback(stain, power, world.gameTimeSeconds());
             return true;
         }, power);
     }
 
-    // The dense center of the artwork spans half its width, excluding scattered droplets.
-    private static boolean inside(Stain stain, double radius, double x, double y) {
-        return Math.hypot(x - stain.x(), y - stain.y()) <= radius + stain.size() / 4;
-    }
-
-    /** Clip the segment to the circle, including sweeps with both endpoints outside. */
-    private static double coverage(Stain stain, double radius, double x, double y, double dx, double dy) {
-        double length = Math.hypot(dx, dy);
-        if (length == 0) {
-            return inside(stain, radius, x, y) ? 1 : 0;
+    private void feedback(Stain stain, int damage, double time) {
+        boolean finished = stain.durability() <= damage;
+        if (finished) {
+            strokes.remove(stain.id());
+            contact.remove(stain.id());
         }
-        double along = ((stain.x() - x) * dx + (stain.y() - y) * dy) / length;
-        double side = ((stain.x() - x) * dy - (stain.y() - y) * dx) / length;
-        double reach = radius + stain.size() / 4;
-        if (Math.abs(side) >= reach) {
-            return 0;
-        }
-        double half = Math.sqrt(reach * reach - side * side);
-        return Math.max(0, Math.min(length, along + half) - Math.max(0, along - half)) / length;
+        events.accept(new CleaningEvent(finished ? CleaningEvent.Kind.SHINE : CleaningEvent.Kind.FOAM,
+                stain.x(), stain.y(), time));
     }
 
     /**
@@ -140,6 +133,7 @@ public final class CleaningSystem {
      * @author Simon Tian
      */
     private static final class Stroke {
+        private static final double REVERSAL_COSINE = -0.5; // cos(120 degrees)
         private double x;
         private double y;
         private double lastX;
@@ -154,7 +148,7 @@ public final class CleaningSystem {
                 x = y = 0;
                 return false;
             }
-            if (distance < minimum || ((lastX != 0 || lastY != 0) && dot > -0.5 * distance)) {
+            if (distance < minimum || ((lastX != 0 || lastY != 0) && dot > REVERSAL_COSINE * distance)) {
                 return false;
             }
             lastX = x / distance;

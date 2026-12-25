@@ -34,6 +34,9 @@ class AnimationDraftTest {
         draft.set("/impactSeconds", .35);
         draft.set("/laser/arcJitter", .105);
         draft.set("/cleaning/recoilSeconds", .21);
+        draft.set("/cleaning/brush/scaleY", .76);
+        draft.set("/cleaning/arcCount", 10);
+        assertThrows(IllegalArgumentException.class, () -> draft.set("/cleaning/mistCount", 0));
         draft.set("/tweezers/closeSeconds", .11);
         draft.set("/tongs/spacingY", -6);
         draft.set("/scoop/tiltDegrees", -15);

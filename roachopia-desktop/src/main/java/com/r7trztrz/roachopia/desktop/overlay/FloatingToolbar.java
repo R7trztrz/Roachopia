@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.SaleResult;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
@@ -54,7 +55,7 @@ final class FloatingToolbar extends HBox {
     private final Button toolbox;
     private final Button shop;
     private final Label proceeds = new Label();
-    private long previousBalance;
+    private long pendingProceeds;
     private double proceedsUntil;
     private Toolbar state;
     private Point2D press;
@@ -124,20 +125,24 @@ final class FloatingToolbar extends HBox {
         slots.forEach((slot, button) -> button.pseudoClassStateChanged(SELECTED, slot == selected));
     }
 
-    /** Only the proceeds since the preceding frame are shown on the shop icon. */
-    void updateProceeds(long balance, double now) {
-        if (balance > previousBalance) {
-            proceeds.setText("+" + (balance - previousBalance));
+    /** Only completed sales contribute to the next frame's receipt. */
+    void recordSale(SaleResult sale) {
+        pendingProceeds = Math.addExact(pendingProceeds, sale.proceeds());
+    }
+
+    void updateProceeds(double now) {
+        if (pendingProceeds > 0) {
+            proceeds.setText("+" + pendingProceeds);
             proceeds.setVisible(true);
             proceedsUntil = now + .8;
         } else if (proceeds.isVisible() && now >= proceedsUntil) {
             proceeds.setVisible(false);
         }
-        previousBalance = balance;
+        pendingProceeds = 0;
     }
 
-    void clearProceeds(long balance) {
-        previousBalance = balance;
+    void clearProceeds() {
+        pendingProceeds = 0;
         proceeds.setVisible(false);
     }
 

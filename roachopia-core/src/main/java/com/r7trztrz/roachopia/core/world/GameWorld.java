@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.random.RandomGenerator;
 
 /**
@@ -67,6 +68,15 @@ public final class GameWorld {
     /** Ground entities retain insertion order so the last item draws on top. */
     public List<Corpse> corpses() {
         return corpseView;
+    }
+
+    /** Install a variant stain without re-rolling its shape or durability. */
+    public void addStain(Stain stain) {
+        Objects.requireNonNull(stain);
+        if (stain.isClean() || stains.stream().anyMatch(existing -> existing.id().equals(stain.id()))) {
+            throw new IllegalArgumentException("Expected an active, unique stain");
+        }
+        stains.add(stain);
     }
 
     public List<Stain> stains() {
@@ -164,8 +174,19 @@ public final class GameWorld {
         if (power <= 0) {
             throw new IllegalArgumentException("Cleaning power must be positive");
         }
+        return cleanStains(stain -> affected.test(stain) ? power : 0);
+    }
+
+    /** Apply independent damage amounts without modifying the collection during traversal. */
+    public int cleanStains(ToIntFunction<Stain> damage) {
         int before = stains.size();
-        stains.removeIf(stain -> stain.isClean() || (affected.test(stain) && stain.clean(power)));
+        stains.removeIf(stain -> {
+            if (stain.isClean()) {
+                return true;
+            }
+            int amount = damage.applyAsInt(stain);
+            return amount > 0 && stain.clean(amount);
+        });
         return before - stains.size();
     }
 

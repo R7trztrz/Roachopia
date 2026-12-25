@@ -34,16 +34,17 @@ public final class CollectionSystem {
     private double offsetX;
     private double offsetY;
     private final GameWorld world;
-    private final CollectionState state = new CollectionState();
+    private final CollectionState state;
 
     private final EnumMap<ToolId, Double> nextIntake = new EnumMap<>(ToolId.class);
     private final Consumer<Intake> intakes;
 
     public CollectionSystem(GameWorld world) {
-        this(world, ignored -> {});
+        this(world, new VacuumStorage(), ignored -> {});
     }
 
-    public CollectionSystem(GameWorld world, Consumer<Intake> intakes) {
+    public CollectionSystem(GameWorld world, VacuumStorage vacuums, Consumer<Intake> intakes) {
+        state = new CollectionState(vacuums);
         this.world = Objects.requireNonNull(world, "world");
         this.intakes = Objects.requireNonNull(intakes, "intakes");
     }
@@ -173,14 +174,14 @@ public final class CollectionSystem {
     }
 
     /** Validate ownership before crediting. A failed credit leaves the original canister intact. */
-    public boolean sellDragged(LongConsumer credit) {
+    public Optional<DustCanister> sellDragged(LongConsumer credit) {
         if (dragged == null || !world.canisters().contains(dragged)) {
-            return false;
+            return Optional.empty();
         }
         credit.accept(dragged.totalSaleValue());
-        world.collectCanister(dragged.id());
+        var sold = world.collectCanister(dragged.id());
         cancelDrag();
-        return true;
+        return sold;
     }
 
     public boolean ejectCanister(ToolDefinition tool, double x, double y) {

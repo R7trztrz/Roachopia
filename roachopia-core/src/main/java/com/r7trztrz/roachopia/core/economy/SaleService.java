@@ -6,6 +6,7 @@ import com.r7trztrz.roachopia.core.tool.ToolId;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Settles owned cargo on the simulation thread. Callers cannot resubmit an old
@@ -23,21 +24,22 @@ public final class SaleService {
     }
 
     /** Check both sums before releasing any cargo. A zero-value batch is still a sale. */
-    public boolean sellCarried() {
-        return settle(collection.carriedCorpses(), collection::discardCarried);
+    public Optional<SaleResult> sellCarried() {
+        return settle(SaleResult.Source.CARRIED, collection.carriedCorpses(), collection::discardCarried);
     }
 
-    public boolean sellCanister() {
-        return collection.sellDragged(wallet::credit);
+    public Optional<SaleResult> sellCanister() {
+        return collection.sellDragged(wallet::credit)
+                .map(can -> new SaleResult(can.count(), can.totalSaleValue(), SaleResult.Source.CANISTER));
     }
 
-    public boolean sellVacuum(ToolId id) {
-        return settle(collection.vacuumLoad(id), () -> collection.clearVacuumLoad(id));
+    public Optional<SaleResult> sellVacuum(ToolId id) {
+        return settle(SaleResult.Source.VACUUM, collection.vacuumLoad(id), () -> collection.clearVacuumLoad(id));
     }
 
-    private boolean settle(List<Corpse> bodies, Runnable release) {
+    private Optional<SaleResult> settle(SaleResult.Source source, List<Corpse> bodies, Runnable release) {
         if (bodies.isEmpty()) {
-            return false;
+            return Optional.empty();
         }
         long proceeds = 0;
         for (var corpse : bodies) {
@@ -45,6 +47,6 @@ public final class SaleService {
         }
         wallet.credit(proceeds);
         release.run();
-        return true;
+        return Optional.of(new SaleResult(bodies.size(), proceeds, source));
     }
 }

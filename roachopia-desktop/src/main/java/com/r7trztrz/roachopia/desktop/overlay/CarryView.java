@@ -27,6 +27,7 @@ final class CarryView extends Group {
     private final List<ImageView> sprites = new ArrayList<>();
     private final ToolAnimations.Scoop animation;
     private final ToolVisuals.Visual visual;
+    private final ToolVisuals.Geometry geometry;
     private final Rotate tilt;
     private final Scale mirror;
 
@@ -36,6 +37,7 @@ final class CarryView extends Group {
 
     CarryView(ToolAssets assets, GameRenderer renderer, ToolAnimations animations) {
         this.renderer = renderer;
+        geometry = assets.geometry();
         grab = new GrabView(assets, renderer, animations);
         visual = assets.visual(ToolId.SCOOP);
         animation = animations.scoop();
@@ -83,9 +85,9 @@ final class CarryView extends Group {
             sprites.add(sprite);
             cargo.getChildren().add(sprite);
         }
-        // Arrange two staggered rows in the SVG's unrotated 140-unit design space.
+        // Arrange two staggered rows in the SVG's unrotated design space.
         int back = count >= 4 ? count / 2 : 0;
-        double angle = Math.toRadians(36);
+        double angle = Math.toRadians(geometry.scoopAngle());
         for (int i = 0; i < sprites.size(); i++) {
             var sprite = sprites.get(i);
             sprite.setVisible(i < count);
@@ -94,10 +96,10 @@ final class CarryView extends Group {
             }
             int rowSize = i < back ? back : count - back;
             int column = i < back ? i : i - back;
-            double x = (column - (rowSize - 1) / 2.0) * Math.min(28, 56.0 / Math.max(1, rowSize - 1));
-            double y = i < back ? 6 : back == 0 ? 21 : 27;
-            sprite.setX(visual.width() * (.5 + (x * Math.cos(angle) - y * Math.sin(angle)) / 140) - size / 2);
-            sprite.setY(visual.height() * (.5 + (x * Math.sin(angle) + y * Math.cos(angle)) / 140) - size / 2);
+            double x = (column - (rowSize - 1) / 2.0) * geometry.rowSpacing() * Math.min(1, 2.0 / Math.max(1, rowSize - 1));
+            double y = i < back ? geometry.backRow() : back == 0 ? geometry.singleRow() : geometry.frontRow();
+            sprite.setX(visual.width() * (.5 + (x * Math.cos(angle) - y * Math.sin(angle)) / geometry.trayUnits()) - size / 2);
+            sprite.setY(visual.height() * (.5 + (x * Math.sin(angle) + y * Math.cos(angle)) / geometry.trayUnits()) - size / 2);
             renderer.configureCargo(sprite, frame.carried().get(i));
         }
     }

@@ -26,10 +26,15 @@ public final class Equipment {
 
     public Equipment(ToolCatalog catalog) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
+        reset();
+    }
+
+    void reset() {
+        owned.clear();
         for (ToolCategory category : ToolCategory.values()) {
             ToolId starter = catalog.starter(category).id();
             owned.add(starter);
-            equipped.put(category, starter);
+            equip(starter);
         }
     }
 

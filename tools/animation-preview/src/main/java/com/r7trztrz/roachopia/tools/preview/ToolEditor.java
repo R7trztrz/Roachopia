@@ -91,10 +91,24 @@ final class ToolEditor extends VBox {
         if (id.category() == ToolCategory.CLEANING) {
             group("清洁共用特效");
             field("/cleaning/particleSeconds", "泡沫与闪光时间（秒）", .1, 1.2, .01);
+            field("/cleaning/foamCount", "泡沫与闪光数量", 1, 48, 1);
             if (id == ToolId.CLEANING_SPRAY) {
+                field("/cleaning/mistCount", "喷雾颗粒数量", 1, 120, 1);
+                field("/cleaning/recoilAmount", "后坐幅度", 0, 16, .1);
                 field("/cleaning/recoilSeconds", "喷雾后坐时间（秒）", .05, .5, .005);
             } else if (id == ToolId.ELECTRIC_SCRUBBER) {
                 field("/cleaning/scrubDegreesPerSecond", "刷轮转速（度/秒）", 90, 2160, 1);
+                field("/cleaning/arcCount", "弧线数量", 1, 16, 1);
+                field("/cleaning/arcDegrees", "弧线角度", 1, 180, 1);
+            } else {
+                String path = "/cleaning/" + id.name().toLowerCase(Locale.ROOT) + "/";
+                group("按压姿态");
+                field(path + "scaleX", "横向缩放", .5, 1.6, .01);
+                field(path + "scaleY", "纵向缩放", .5, 1.6, .01);
+                if (id == ToolId.BRUSH) {
+                    field("/cleaning/shakeRate", "振动速度（弧度/秒）", 1, 120, 1);
+                    field("/cleaning/shakeDistance", "振动幅度", 0, 12, .1);
+                }
             }
         } else if (id.category() == ToolCategory.COLLECTION) {
             collectionFields();

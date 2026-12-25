@@ -120,7 +120,7 @@ class SaleServiceTest {
         assertThrows(ArithmeticException.class, sales::sellCanister);
         assertEquals(List.of(can), world.canisters());
         world.collectCanister(can.id()).orElseThrow();
-        assertFalse(sales.sellCanister());
+        assertTrue(sales.sellCanister().isEmpty());
         assertEquals(Long.MAX_VALUE - 10, wallet.balance());
     }
 
@@ -132,15 +132,90 @@ class SaleServiceTest {
         world.update(.25);
         collection.grab(catalog.get(TONGS), 200, 200);
         collection.dropCarried(300, 300);
-        assertFalse(sales.sellCarried());
+        assertTrue(sales.sellCarried().isEmpty());
         assertEquals(0, wallet.balance());
         collection.grab(catalog.get(TONGS), 300, 300);
-        assertTrue(sales.sellCarried());
-        assertFalse(sales.sellCarried());
+        assertEquals(new SaleResult(2, 102, SaleResult.Source.CARRIED), sales.sellCarried().orElseThrow());
+        assertTrue(sales.sellCarried().isEmpty());
         assertEquals(normal.saleValue() + rare.saleValue(), wallet.balance());
         assertEquals(102, wallet.balance());
         assertEquals(2, world.stains().size());
         assertTrue(world.corpses().isEmpty());
+    }
+
+    @Test
+    void receiptsReportOnlySuccessfulTransfersAndNeverBalanceChanges() {
+        var gear = new Equipment(catalog);
+        var tools = new ToolController(gear, world, wallet);
+        var receipts = new java.util.ArrayList<SaleResult>();
+        tools.onSale(receipts::add);
+        wallet.credit(500);
+        seal(11, 22);
+        assertTrue(tools.beginCanisterDrag(200, 200, 23, 29, 0));
+        assertTrue(tools.sellCanister());
+        assertFalse(tools.sellCanister());
+        for (var id : List.of(TONGS, SCOOP, HAND_VACUUM)) {
+            gear.unlock(id);
+        }
+        tools.toggle(ToolCategory.COLLECTION);
+        kill(17);
+        world.update(.25);
+        tools.press(200, 200);
+        assertTrue(tools.sellVacuum());
+        assertFalse(tools.sellVacuum());
+        assertEquals(List.of(new SaleResult(2, 33, SaleResult.Source.CANISTER),
+                new SaleResult(1, 17, SaleResult.Source.VACUUM)), receipts);
+        assertEquals(550, wallet.balance());
+    }
+
+    @Test
+    void rebuildingTheWorldKeepsOnlyPlayerOwnedProgress() {
+        var player = new PlayerState(catalog);
+        for (var id : List.of(TONGS, SCOOP, HAND_VACUUM)) {
+            player.equipment().unlock(id);
+        }
+        var first = new ToolController(player, world, ignored -> {});
+        first.toggle(ToolCategory.COLLECTION);
+        var body = kill(63);
+        world.update(.25);
+        first.press(200, 200);
+        first.clearDesktop();
+        var second = new ToolController(player, new GameWorld(640, 480), ignored -> {});
+        assertTrue(second.selectedTool().isEmpty());
+        assertEquals(List.of(body), player.vacuums().contents(HAND_VACUUM));
+        second.toggle(ToolCategory.COLLECTION);
+        assertTrue(second.sellVacuum());
+        assertEquals(63, player.wallet().balance());
+        assertTrue(first.vacuumLoad(HAND_VACUUM).isEmpty());
+        var separate = new PlayerState(catalog);
+        assertEquals(0, separate.wallet().balance());
+        assertFalse(separate.equipment().owns(HAND_VACUUM));
+    }
+
+    @Test
+    void sandboxResetCannotChangeTheNormalPlayer() {
+        var normal = new PlayerState(catalog);
+        normal.wallet().credit(9);
+        var sandbox = new DeveloperProgress(catalog);
+        var test = sandbox.player();
+        assertEquals(15, test.equipment().ownedTools().size());
+        assertEquals(TWEEZERS, test.equipment().equipped(ToolCategory.COLLECTION).id());
+        test.equipment().equip(POWER_VACUUM);
+        var controller = new ToolController(test, world, ignored -> {});
+        controller.toggle(ToolCategory.COLLECTION);
+        kill(11);
+        world.update(.25);
+        controller.press(200, 200);
+        assertEquals(1, test.vacuums().contents(POWER_VACUUM).size());
+        sandbox.addCoins(1000);
+        sandbox.reset();
+        assertEquals(0, test.wallet().balance());
+        assertTrue(test.vacuums().contents(POWER_VACUUM).isEmpty());
+        assertEquals(3, test.equipment().ownedTools().size());
+        sandbox.unlockAll();
+        assertEquals(15, test.equipment().ownedTools().size());
+        assertEquals(9, normal.wallet().balance());
+        assertEquals(3, normal.equipment().ownedTools().size());
     }
 
     @Test
@@ -188,7 +263,7 @@ class SaleServiceTest {
         kill(Long.MAX_VALUE);
         world.update(.25);
         collection.grab(catalog.get(TWEEZERS), 200, 200);
-        assertTrue(sales.sellCarried());
+        assertTrue(sales.sellCarried().isPresent());
         var next = kill(1);
         world.update(.25);
         collection.grab(catalog.get(TWEEZERS), 200, 200);

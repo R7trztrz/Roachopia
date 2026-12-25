@@ -29,6 +29,26 @@ public final class Equipment {
         reset();
     }
 
+    /** Rebuild ownership in catalog order before restoring each independent slot. */
+    static Equipment restore(ToolCatalog catalog, Set<ToolId> owned, Map<ToolCategory, ToolId> equipped) {
+        var gear = new Equipment(catalog);
+        for (var category : ToolCategory.values()) {
+            if (!owned.contains(catalog.starter(category).id())) {
+                throw new IllegalArgumentException("Missing starter for " + category);
+            }
+            for (var tool : catalog.toolsIn(category)) {
+                if (owned.contains(tool.id()) && !gear.owns(tool.id()) && !gear.unlock(tool.id())) {
+                    throw new IllegalArgumentException("Missing prerequisite for " + tool.id());
+                }
+            }
+            var id = equipped.get(category);
+            if (id == null || id.category() != category || !gear.equip(id)) {
+                throw new IllegalArgumentException("Invalid equipped tool for " + category);
+            }
+        }
+        return gear;
+    }
+
     void reset() {
         owned.clear();
         for (ToolCategory category : ToolCategory.values()) {

@@ -1,7 +1,7 @@
 package com.r7trztrz.roachopia.core.combat;
 
 import com.r7trztrz.roachopia.core.roach.Roach;
-import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.tool.ToolSpec.ChainLightningSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
@@ -37,7 +37,7 @@ final class ChainLightningSystem {
         this.sight = sight;
     }
 
-    List<CombatEvent> fire(ToolController.Action action) {
+    List<CombatEvent> fire(ToolAction action) {
         var muzzle = sight.at(action.x(), action.y(), world.width(), world.height());
         var ray = HitDetection.traceRay(world, muzzle.x(), muzzle.y(), action.x(), action.y());
         double now = world.gameTimeSeconds();

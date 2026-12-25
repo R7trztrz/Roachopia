@@ -15,6 +15,7 @@ public final class DustCanister implements WorldEntity {
     public static final int CAPACITY = 20;
 
     private final UUID id;
+    private final double ejectedAt;
     private final List<Corpse> contents;
     private final long totalSaleValue;
     private double x;
@@ -25,7 +26,20 @@ public final class DustCanister implements WorldEntity {
         return new DustCanister(UUID.randomUUID(), x, y, contents);
     }
 
+    public static DustCanister eject(double x, double y, List<Corpse> contents, double gameTime) {
+        if (!Double.isFinite(gameTime) || gameTime < 0) {
+            throw new IllegalArgumentException("Invalid canister ejection time");
+        }
+        return new DustCanister(UUID.randomUUID(), x, y, contents, gameTime);
+    }
+
+    /** Restored or pre-placed canisters have no active launch. */
     public DustCanister(UUID id, double x, double y, List<Corpse> contents) {
+        this(id, x, y, contents, Double.NEGATIVE_INFINITY);
+    }
+
+    private DustCanister(UUID id, double x, double y, List<Corpse> contents, double ejectedAt) {
+        this.ejectedAt = ejectedAt;
         this.id = Objects.requireNonNull(id, "id");
         reposition(x, y);
         this.contents = List.copyOf(contents);
@@ -67,6 +81,10 @@ public final class DustCanister implements WorldEntity {
         }
         this.x = x;
         this.y = y;
+    }
+
+    public double ageSeconds(double gameTime) {
+        return Math.max(0, gameTime - ejectedAt);
     }
 
     public List<Corpse> contents() {

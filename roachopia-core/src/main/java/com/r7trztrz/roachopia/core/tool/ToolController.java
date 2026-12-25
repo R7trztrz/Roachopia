@@ -1,19 +1,18 @@
 package com.r7trztrz.roachopia.core.tool;
 
+import com.r7trztrz.roachopia.core.collection.CollectionSystem;
+import com.r7trztrz.roachopia.core.collection.CollectionSystem.CanisterDrag;
+import com.r7trztrz.roachopia.core.collection.Intake;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.SaleService;
+import com.r7trztrz.roachopia.core.economy.Wallet;
 import com.r7trztrz.roachopia.core.entity.Corpse;
-import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.PriorityQueue;
-import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Coordinates pointer tools on the game thread. The world clock drives both cooldowns
@@ -23,14 +22,6 @@ import java.util.UUID;
  */
 public final class ToolController {
     /**
-     * A one-shot action with its original tool and target, ready for a gameplay handler.
-     *
-     * @author Simon Tian
-     */
-    public record Action(ToolDefinition tool, double x, double y, double dueSeconds) {
-    }
-
-    /**
      * A drag segment captured between simulation frames, including the final move before release.
      *
      * @author Simon Tian
@@ -38,24 +29,28 @@ public final class ToolController {
     public record WipeMotion(long gesture, ToolSpec.WipeSpec spec, double x, double y, double endX, double endY) {
     }
 
-    private final ArrayDeque<WipeMotion> motions = new ArrayDeque<>();
-    private long gesture;
+    private final ToolInputState input = new ToolInputState();
+    private final ToolCooldowns cooldowns = new ToolCooldowns();
     private final Equipment equipment;
     private final GameWorld world;
-    private final EnumMap<ToolId, Double> readyAt = new EnumMap<>(ToolId.class);
-    private final PriorityQueue<Action> pending = new PriorityQueue<>(Comparator.comparingDouble(Action::dueSeconds));
-    private final List<Corpse> carried = new ArrayList<>();
-    private final EnumMap<ToolId, List<Corpse>> vacuumLoads = new EnumMap<>(ToolId.class);
+    private final ToolActionQueue pending = new ToolActionQueue();
+    private final CollectionSystem collection;
+    private final SaleService sales;
     private ToolCategory selected;
-    private ToolDefinition continuous;
-    private boolean pressed;
-    private long pressedRevision;
-    private double x;
-    private double y;
 
     public ToolController(Equipment equipment, GameWorld world) {
+        this(equipment, world, new Wallet());
+    }
+
+    public ToolController(Equipment equipment, GameWorld world, Wallet wallet) {
+        this(equipment, world, wallet, ignored -> {});
+    }
+
+    public ToolController(Equipment equipment, GameWorld world, Wallet wallet, Consumer<Intake> intakes) {
         this.equipment = Objects.requireNonNull(equipment, "equipment");
         this.world = Objects.requireNonNull(world, "world");
+        this.collection = new CollectionSystem(world, intakes);
+        this.sales = new SaleService(wallet, collection);
     }
 
     public Optional<ToolDefinition> selectedTool() {
@@ -79,177 +74,207 @@ public final class ToolController {
     }
 
     public void moveTo(double x, double y) {
+        moveTo(x, y, true);
+    }
+
+    /** Control surfaces can reposition held cargo without sweeping the ground underneath. */
+    public void moveTo(double x, double y, boolean sweepGround) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
             throw new IllegalArgumentException("Pointer coordinates must be finite");
         }
         // Drop temporary cargo at its last position before accepting new input.
-        cancelReplacedPress();
-        if (continuous != null && continuous.spec() instanceof ToolSpec.WipeSpec wipe
-                && (this.x != x || this.y != y)) {
-            motions.add(new WipeMotion(gesture, wipe, this.x, this.y, x, y));
+        synchronizeEquipment();
+        if (sweepGround && (x != x() || y != y())) {
+            var tool = input.continuousTool().orElse(null);
+            if (tool != null && tool.spec() instanceof ToolSpec.ScoopSpec) {
+                collection.scoop(tool, x(), y(), x, y);
+            }
         }
-        this.x = x;
-        this.y = y;
+        input.moveTo(x, y);
     }
 
     /** Distinguishes a release and a fresh press of the same tool within one frame. */
     public long gesture() {
-        return gesture;
+        return input.gesture();
     }
 
     public Optional<WipeMotion> pollWipeMotion() {
-        return Optional.ofNullable(motions.poll());
+        return input.pollWipeMotion();
     }
 
     public double x() {
-        return x;
+        return input.x();
     }
 
     public double y() {
-        return y;
+        return input.y();
     }
 
     public double remainingCooldown(ToolId id) {
         Objects.requireNonNull(id, "id");
-        double deadline = readyAt.getOrDefault(id, 0.0);
-        return reached(deadline) ? 0 : deadline - world.gameTimeSeconds();
-    }
-
-    private boolean reached(double deadline) {
-        // Frame accumulation and deadline addition can round one representable value apart.
-        return deadline <= Math.nextUp(world.gameTimeSeconds());
+        return cooldowns.remaining(id, world.gameTimeSeconds());
     }
 
     /** Accepts one press per release. Even a missed shot consumes its full cooldown. */
     public boolean press(double x, double y) {
         moveTo(x, y);
-        if (selected == null || pressed) {
+        if (selected == null || input.pressed()) {
             return false;
         }
         ToolDefinition tool = equipment.equipped(selected);
         if (remainingCooldown(tool.id()) > 0) {
             return false;
         }
-        gesture++;
-        pressed = true;
-        pressedRevision = equipment.revision(selected);
+        ToolDefinition continuous = null;
         double now = world.gameTimeSeconds();
         if (tool.spec() instanceof ToolSpec.StrikeSpec strike) {
-            readyAt.put(tool.id(), now + strike.cooldownSeconds());
-            pending.add(new Action(tool, x, y, now + strike.impactDelaySeconds()));
+            cooldowns.start(tool.id(), now, strike.cooldownSeconds());
+            pending.add(new ToolAction(tool, x, y, now + strike.impactDelaySeconds()));
         } else if (tool.spec() instanceof ToolSpec.ChainLightningSpec lightning) {
-            readyAt.put(tool.id(), now + lightning.cooldownSeconds());
-            pending.add(new Action(tool, x, y, now));
+            cooldowns.start(tool.id(), now, lightning.cooldownSeconds());
+            pending.add(new ToolAction(tool, x, y, now));
         } else if (tool.spec() instanceof ToolSpec.SprayCleanSpec) {
-            pending.add(new Action(tool, x, y, now));
+            pending.add(new ToolAction(tool, x, y, now));
         } else {
             continuous = tool;
+        }
+        input.press(equipment.revision(selected), continuous);
+        if (tool.spec() instanceof ToolSpec.GrabSpec) {
+            collection.grab(tool, x, y);
+        } else if (tool.spec() instanceof ToolSpec.ScoopSpec) {
+            collection.scoop(tool, x, y, x, y);
+        } else if (tool.spec() instanceof ToolSpec.VacuumSpec) {
+            collection.vacuum(tool, x, y, x, y, 0);
         }
         return true;
     }
 
-    /** Continuous handlers use the current pointer only while the original tool remains held. */
+    /** A replaced tool is inactive even before the next simulation update. */
     public Optional<ToolDefinition> activeContinuousTool() {
-        cancelReplacedPress();
-        return Optional.ofNullable(continuous);
+        return replacedPress() ? Optional.empty() : input.continuousTool();
     }
 
-    private void cancelReplacedPress() {
-        if (pressed && pressedRevision != equipment.revision(selected)) {
+    private boolean replacedPress() {
+        return selected != null && input.replaced(equipment.revision(selected));
+    }
+
+    /** End obsolete gestures at an explicit update boundary, never during rendering. */
+    public void synchronizeEquipment() {
+        if (replacedPress()) {
             release();
         }
     }
 
     /** The timeline owns world updates. This queue only provides its next boundary. */
     public double secondsUntilNextAction() {
-        var next = pending.peek();
-        if (next == null) {
-            return Double.POSITIVE_INFINITY;
-        }
-        return reached(next.dueSeconds()) ? 0 : next.dueSeconds() - world.gameTimeSeconds();
+        return pending.secondsUntilNext(world.gameTimeSeconds());
     }
 
     /** Poll until empty each frame, including frames with no selected tool. */
-    public Optional<Action> pollReadyAction() {
-        Action first = pending.peek();
-        if (first == null || !reached(first.dueSeconds())) {
-            return Optional.empty();
-        }
-        return Optional.of(pending.remove());
+    public Optional<ToolAction> pollReadyAction() {
+        return pending.pollReady(world.gameTimeSeconds());
     }
 
-    /** Transfers a target selected by the pickup handler, respecting its death delay. */
-    public boolean collect(UUID id) {
-        Objects.requireNonNull(id, "id");
-        if (activeContinuousTool().isEmpty()) {
+    /** Use the interpolated pointer at the current simulation boundary. */
+    public double advanceVacuum(double startX, double startY, double remaining) {
+        var held = input.continuousTool().orElse(null);
+        return held != null && held.spec() instanceof ToolSpec.VacuumSpec
+                ? collection.vacuum(held, startX, startY, x(), y(), remaining)
+                : Double.POSITIVE_INFINITY;
+    }
+
+    private boolean canStartDrag() {
+        return !input.pressed() && (selected == null || selected == ToolCategory.COLLECTION);
+    }
+
+    /** Read the same topmost eligible jar without changing the gesture or equipment. */
+    public Optional<CanisterDrag> previewCanister(double x, double y, double halfWidth, double halfHeight,
+                                                  double minimumAge) {
+        return canStartDrag() ? collection.previewCanister(x, y, halfWidth, halfHeight, minimumAge)
+                : Optional.empty();
+    }
+
+    /** A fresh pointer press may select a canister before starting a collection tool. */
+    public boolean beginCanisterDrag(double x, double y, double halfWidth, double halfHeight, double minimumAge) {
+        synchronizeEquipment();
+        if (!canStartDrag() || !collection.beginDrag(x, y, halfWidth, halfHeight, minimumAge)) {
             return false;
         }
-        List<Corpse> destination = carried;
-        int capacity;
-        if (continuous.spec() instanceof ToolSpec.GrabSpec grab) {
-            capacity = grab.capacity();
-        } else if (continuous.spec() instanceof ToolSpec.ScoopSpec scoop) {
-            capacity = scoop.capacity();
-        } else if (continuous.spec() instanceof ToolSpec.VacuumSpec vacuum) {
-            capacity = vacuum.capacity();
-            destination = vacuumLoads.computeIfAbsent(continuous.id(), key -> new ArrayList<>());
-        } else {
+        input.moveTo(x, y);
+        input.press(selected == null ? 0 : equipment.revision(selected), null);
+        return true;
+    }
+
+    public boolean draggingCanister() {
+        return collection.dragging();
+    }
+
+    public Optional<CanisterDrag> canisterDrag() {
+        return collection.dragAt(x(), y());
+    }
+
+    public void dropCanister() {
+        synchronizeEquipment();
+        collection.dropCanister(x(), y());
+    }
+
+    public boolean sellCanister() {
+        synchronizeEquipment();
+        if (!sales.sellCanister()) {
             return false;
         }
-        if (destination.size() >= capacity) {
+        input.release();
+        return true;
+    }
+
+    /** Loaded vacuums can be sold even after the trigger was released. */
+    public boolean sellVacuum() {
+        var tool = selectedTool().orElse(null);
+        if (collection.dragging() || tool == null || !(tool.spec() instanceof ToolSpec.VacuumSpec)
+                || !sales.sellVacuum(tool.id())) {
             return false;
         }
-        Optional<Corpse> corpse = world.collectCorpse(id);
-        if (corpse.isEmpty()) {
+        input.release();
+        return true;
+    }
+
+    /** End a successful handoff before a later mouse release can drop the same bodies. */
+    public boolean sellCarried() {
+        synchronizeEquipment();
+        if (!sales.sellCarried()) {
             return false;
         }
-        destination.add(corpse.get());
-        if (continuous.spec() instanceof ToolSpec.VacuumSpec vacuum && vacuum.autoEject()
-                && destination.size() == capacity) {
-            ejectCanister();
-        }
+        input.release();
         return true;
     }
 
     public List<Corpse> carriedCorpses() {
-        cancelReplacedPress();
-        return List.copyOf(carried);
+        return collection.carriedCorpses();
     }
 
     public List<Corpse> vacuumLoad(ToolId id) {
-        return List.copyOf(vacuumLoads.getOrDefault(Objects.requireNonNull(id, "id"), List.of()));
+        return collection.vacuumLoad(id);
     }
 
     /** Ejects the current power vacuum's load, including when the trigger is released. */
     public boolean ejectCanister() {
-        ToolDefinition tool = selectedTool().orElse(null);
-        if (tool == null || !(tool.spec() instanceof ToolSpec.VacuumSpec vacuum) || !vacuum.autoEject()) {
-            return false;
-        }
-        List<Corpse> load = vacuumLoads.get(tool.id());
-        if (load == null || load.isEmpty()) {
-            return false;
-        }
-        world.addCanister(DustCanister.eject(x, y, load));
-        load.clear();
-        return true;
+        var tool = selectedTool().orElse(null);
+        return !collection.dragging() && tool != null && collection.ejectCanister(tool, x(), y());
     }
 
     /** Discards pending desktop interactions without emptying equipped vacuum storage. */
     public void clearDesktop() {
         pending.clear();
-        motions.clear();
-        carried.clear();
-        putAway();
+        input.clear();
+        collection.cancelDrag();
+        collection.discardCarried();
+        selected = null;
         world.clear();
     }
 
     public void release() {
-        pressed = false;
-        continuous = null;
-        for (Corpse corpse : carried) {
-            world.dropCorpse(corpse, x, y);
-        }
-        carried.clear();
+        input.release();
+        collection.cancelDrag();
+        collection.dropCarried(x(), y());
     }
 }

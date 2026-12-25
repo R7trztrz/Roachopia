@@ -28,3 +28,9 @@
 #dev-counts {
     -fx-text-fill: #614e43;
 }
+
+#dev-inventory {
+    -fx-padding: 8 12;
+    -fx-background-color: #f1ecd9;
+    -fx-background-radius: 8;
+}

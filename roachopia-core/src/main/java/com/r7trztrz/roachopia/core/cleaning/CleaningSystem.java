@@ -1,7 +1,9 @@
 package com.r7trztrz.roachopia.core.cleaning;
 
 import com.r7trztrz.roachopia.core.entity.Stain;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 
@@ -62,13 +64,23 @@ public final class CleaningSystem {
         }
     }
 
-    public void spray(double x, double y, ToolSpec.SprayCleanSpec spec) {
+    /** Resolve a single committed spray even after the pointer has moved. */
+    public void resolve(ToolAction action) {
+        if (!(action.tool().spec() instanceof ToolSpec.SprayCleanSpec spec)
+                || action.dueSeconds() > Math.nextUp(world.gameTimeSeconds())) {
+            throw new IllegalArgumentException("Expected a ready cleaning spray");
+        }
+        double x = action.x();
+        double y = action.y();
         events.accept(new CleaningEvent(CleaningEvent.Kind.MIST, x, y, world.gameTimeSeconds()));
         clean(spec.power(), stain -> inside(stain, spec.radius(), x, y));
     }
 
     /** Credit only the uninterrupted part of this time slice inside each contact circle. */
-    public void scrub(ToolSpec.ScrubSpec spec, double seconds, double x, double y, double endX, double endY) {
+    public void endSlice(ToolDefinition activeTool, double seconds, double x, double y, double endX, double endY) {
+        if (activeTool == null || !(activeTool.spec() instanceof ToolSpec.ScrubSpec spec)) {
+            return;
+        }
         clean(spec.power(), stain -> {
             double held = inside(stain, spec.radius(), x, y) ? contact.getOrDefault(stain.id(), 0.0) : 0;
             held += seconds * coverage(stain, spec.radius(), x, y, endX - x, endY - y);

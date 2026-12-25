@@ -1,9 +1,9 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.cleaning.CleaningEvent;
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -261,7 +261,7 @@ class ToolPointerTest {
             tools.putAway();
             assertEquals(.28, tools.remainingCooldown(ToolId.SWATTER), 1e-9);
             assertEquals(.22, tools.remainingCooldown(ToolId.ELECTRIC_SWATTER), 1e-9);
-            var timeline = new CombatTimeline(world, tools, new Random(1), renderer::onCombatEvents, assets.laserSight());
+            var timeline = new GameplayTimeline(world, tools, new Random(1), renderer::onCombatEvents, assets.laserSight());
             timeline.advance(.02);
             assertTrue(world.corpses().isEmpty());
             input.advance(world.gameTimeSeconds());
@@ -420,7 +420,7 @@ class ToolPointerTest {
             var assets = new ToolAssets();
             var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
             var renderer = new ToolRenderer(canvas, assets);
-            var timeline = new CombatTimeline(world, tools, new Random(1),
+            var timeline = new GameplayTimeline(world, tools, new Random(1),
                     renderer::onCombatEvents, assets.laserSight());
             tools.toggle(ToolCategory.COMBAT);
             var aim = new Point2D(350, 160);
@@ -467,6 +467,74 @@ class ToolPointerTest {
     }
 
     @Test
+    void tweezersCarryAboveControlsAndDropAtTheLastDragSample() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var world = new GameWorld(460, 240);
+            var target = world.spawnRoach().orElseThrow();
+            target.reposition(100, 150, 0);
+            var corpse = world.killRoach(target.id(), ToolId.SLIPPER, true).orElseThrow().corpse();
+            world.update(.25);
+            var tools = new ToolController(new Equipment(ToolCatalogLoader.load()), world);
+            var assets = new ToolAssets();
+            var canvas = new Canvas(460, 240);
+            var scene = new GameRenderer(canvas, new RoachAssets());
+            var grip = new CarryView(assets, scene);
+            var control = new Region();
+            control.resizeRelocate(200, 130, 180, 55);
+            control.setStyle("-fx-background-color: #fff7e6;");
+            var pane = new javafx.scene.layout.Pane(canvas, control, grip);
+            control.setManaged(false);
+            new javafx.scene.Scene(pane, 460, 240);
+            pane.applyCss();
+            pane.layout();
+            var input = new ToolInput(tools, new ToolPointer(canvas, control), assets.animations());
+            var renderer = new ToolRenderer(canvas, assets);
+            tools.toggle(ToolCategory.COLLECTION);
+            assertTrue(input.press(100, 150, .25));
+            input.drag(new Point2D(260, 150), false);
+            var frame = input.frame();
+            assertEquals(corpse, frame.carried().get(0));
+            assertTrue(world.corpses().isEmpty());
+            assertEquals(1, world.stains().size());
+            scene.render(world);
+            renderer.advance(.35);
+            renderer.render(frame, grip);
+            assertTrue(grip.isVisible());
+            assertTrue(grip.isMouseTransparent());
+            var image = pane.snapshot(null, null);
+            assertNotEquals(Color.web("#fff7e6"), image.getPixelReader().getColor(260, 150));
+            var preview = new BufferedImage(460, 240, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 240; y++) {
+                for (int x = 0; x < 460; x++) {
+                    preview.setRGB(x, y, image.getPixelReader().getArgb(x, y));
+                }
+            }
+            ImageIO.write(preview, "png", Path.of("target", "tweezers-preview.png").toFile());
+            input.drag(new Point2D(390, 200), false);
+            input.release();
+            renderer.render(input.frame(), grip);
+            assertFalse(grip.isVisible());
+            assertEquals(1, frame.carried().size());
+            assertTrue(input.frame().carried().isEmpty());
+            assertEquals(1, world.corpses().size());
+            assertEquals(390, world.corpses().get(0).x());
+            assertEquals(200, world.corpses().get(0).y());
+            assertEquals(corpse.id(), world.corpses().get(0).id());
+
+            // A complete gesture between frames must still transfer the body once.
+            assertTrue(input.press(390, 200, .35));
+            input.drag(new Point2D(300, 80), false);
+            input.release();
+            assertEquals(1, world.corpses().size());
+            assertEquals(300, world.corpses().get(0).x());
+            assertEquals(80, world.corpses().get(0).y());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
     void wipingStopsAtControlsAndFoamExpiresWithoutThePointer() throws Exception {
         var task = new FutureTask<Void>(() -> {
             var world = new GameWorld(500, 300);
@@ -480,7 +548,7 @@ class ToolPointerTest {
             var assets = new ToolAssets();
             var input = new ToolInput(tools, new ToolPointer(canvas, control), assets.animations());
             var renderer = new ToolRenderer(canvas, assets);
-            var timeline = new CombatTimeline(world, tools, new Random(1),
+            var timeline = new GameplayTimeline(world, tools, new Random(1),
                     renderer::onCombatEvents, assets.laserSight(), renderer::onCleaningEvent);
             tools.toggle(ToolCategory.CLEANING);
             assertFalse(input.press(300, 150, 0));

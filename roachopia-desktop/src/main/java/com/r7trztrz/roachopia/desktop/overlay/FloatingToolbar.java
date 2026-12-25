@@ -52,6 +52,10 @@ final class FloatingToolbar extends HBox {
     private final Runnable putAway;
     private final List<Node> expanded;
     private final Button toolbox;
+    private final Button shop;
+    private final Label proceeds = new Label();
+    private long previousBalance;
+    private double proceedsUntil;
     private Toolbar state;
     private Point2D press;
     private Point2D origin;
@@ -88,7 +92,19 @@ final class FloatingToolbar extends HBox {
         }
         Region divider = new Region();
         divider.getStyleClass().add("toolbar-divider");
-        expanded.addAll(List.of(divider, iconButton(assets, Icon.SHOP, 44), fold));
+        shop = iconButton(assets, Icon.SHOP, 44);
+        proceeds.setId("shop-proceeds");
+        proceeds.setGraphic(image(assets.icon(Icon.COIN), 15));
+        proceeds.setVisible(false);
+        proceeds.setMinWidth(USE_PREF_SIZE);
+        StackPane.setAlignment(proceeds, Pos.BOTTOM_CENTER);
+        proceeds.setMouseTransparent(true);
+        var shopIcon = new StackPane(shop.getGraphic(), proceeds);
+        shopIcon.setPrefSize(54, 54);
+        shopIcon.setMaxSize(54, 54);
+        shopIcon.setMouseTransparent(true);
+        shop.setGraphic(shopIcon);
+        expanded.addAll(List.of(divider, shop, fold));
         displayState();
     }
 
@@ -106,6 +122,29 @@ final class FloatingToolbar extends HBox {
     /** The controller owns selection. Buttons only reflect it, including the empty state. */
     void showSelection(ToolCategory selected) {
         slots.forEach((slot, button) -> button.pseudoClassStateChanged(SELECTED, slot == selected));
+    }
+
+    /** Only the proceeds since the preceding frame are shown on the shop icon. */
+    void updateProceeds(long balance, double now) {
+        if (balance > previousBalance) {
+            proceeds.setText("+" + (balance - previousBalance));
+            proceeds.setVisible(true);
+            proceedsUntil = now + .8;
+        } else if (proceeds.isVisible() && now >= proceedsUntil) {
+            proceeds.setVisible(false);
+        }
+        previousBalance = balance;
+    }
+
+    void clearProceeds(long balance) {
+        previousBalance = balance;
+        proceeds.setVisible(false);
+    }
+
+    /** The shop is a child of the movable toolbar and is detached while folded. */
+    boolean shopContains(Point2D local) {
+        return shop.getParent() == this && shop.isVisible() && !shop.isMouseTransparent()
+                && shop.contains(shop.parentToLocal(local));
     }
 
     private void displayState() {

@@ -1,7 +1,8 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.Wallet;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
@@ -64,10 +65,14 @@ public final class OverlayWindow {
     private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
+    private final Wallet wallet = new Wallet();
     private final ToolController tools;
-    private final CombatTimeline timeline;
+    private final GameplayTimeline timeline;
     private final ToolInput toolInput;
     private final ToolRenderer toolRenderer;
+    private final CarryView carryView;
+    private final VacuumEffects vacuum;
+    private final CanisterRenderer canisters;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -92,14 +97,17 @@ public final class OverlayWindow {
         var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
                 Optional.of(BehaviorProfileLoader.loadCommon()));
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
-        tools = new ToolController(equipment, world);
         renderer = new GameRenderer(canvas, assets);
         ToolAssets toolAssets = new ToolAssets();
+        canisters = new CanisterRenderer(canvas, toolAssets);
+        vacuum = new VacuumEffects(canvas, renderer, toolAssets.animations().vacuum());
+        tools = new ToolController(equipment, world, wallet, vacuum::add);
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         Button close = createCloseButton();
         toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
         toolRenderer = new ToolRenderer(canvas, toolAssets);
-        timeline = new CombatTimeline(world, tools, RandomGenerator.getDefault(),
+        carryView = new CarryView(toolAssets, renderer);
+        timeline = new GameplayTimeline(world, tools, RandomGenerator.getDefault(),
                 toolRenderer::onCombatEvents, toolAssets.laserSight(), toolRenderer::onCleaningEvent);
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
@@ -107,6 +115,9 @@ public final class OverlayWindow {
             putAwayTool();
             toolbar.refreshTool(tool);
         }, this::clearDesktop) : null;
+        if (developer != null) {
+            toolInput.setGuides(developer.guides());
+        }
         Robot mouse = new Robot();
         loop = new GameLoop(deltaSeconds -> {
             if (metrics != null) {
@@ -120,6 +131,8 @@ public final class OverlayWindow {
             timeline.advance(deltaSeconds, previousX, previousY);
             toolInput.advance(world.gameTimeSeconds());
             toolRenderer.advance(world.gameTimeSeconds());
+            vacuum.advance(world.gameTimeSeconds());
+            toolbar.updateProceeds(wallet.balance(), world.gameTimeSeconds());
             if (position == null) {
                 world.clearMouse();
             } else {
@@ -130,11 +143,15 @@ public final class OverlayWindow {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
-            toolRenderer.render(toolInput.frame());
+            canisters.render(world, tools.canisterDrag().orElse(null));
+            var frame = toolInput.frame();
+            vacuum.render(frame);
+            toolRenderer.render(frame, carryView);
             if (developer != null) {
                 developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
-                        toolInput.isVisible(), toolAssets.laserSight());
-                developer.refresh(world);
+                        toolInput.zone() == PointerZone.PLAYFIELD ? position : null,
+                        toolAssets.laserSight(), toolAssets.animations().vacuum().ejectSeconds());
+                developer.update(world, wallet.balance(), toolInput.zone(), tools);
             }
             if (metrics != null) {
                 metrics.endFrame();
@@ -151,7 +168,7 @@ public final class OverlayWindow {
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
         root = new OverlayPane(toolbar);
-        root.getChildren().addAll(canvas, toolbar, close);
+        root.getChildren().addAll(canvas, toolbar, close, carryView, canisters);
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
@@ -193,6 +210,9 @@ public final class OverlayWindow {
             Screen.getScreens().removeListener(displays);
             loop.stop();
             clearToolInput();
+            if (developer != null) {
+                developer.refresh(world, wallet.balance(), PointerZone.OUTSIDE, tools);
+            }
             world.clearMouse();
             if (panel != null) {
                 panel.stop();
@@ -256,7 +276,8 @@ public final class OverlayWindow {
         });
         scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
         scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-            if (event.getButton() == MouseButton.SECONDARY && tools.selectedTool().isPresent()) {
+            if (event.getButton() == MouseButton.SECONDARY
+                    && (tools.selectedTool().isPresent() || tools.draggingCanister())) {
                 putAwayTool();
                 event.consume();
             }
@@ -291,7 +312,10 @@ public final class OverlayWindow {
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
         if (selected.isEmpty() && toolInput.clear()) {
             renderer.render(world);
-            toolRenderer.render(toolInput.frame());
+            canisters.render(world, tools.canisterDrag().orElse(null));
+            var frame = toolInput.frame();
+            vacuum.render(frame);
+            toolRenderer.render(frame, carryView);
         }
     }
 
@@ -312,19 +336,23 @@ public final class OverlayWindow {
 
     public void toggleDeveloperWindow() {
         if (developer != null) {
-            developer.refresh(world);
+            developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
             developer.toggle();
         }
     }
 
     private void clearDesktop() {
         toolInput.clearDesktop();
+        carryView.setVisible(false);
         toolRenderer.clear();
+        vacuum.clear();
+        toolbar.clearProceeds(wallet.balance());
         timeline.clearDesktop();
         clearToolInput();
         population.set(0);
         renderer.render(world);
-        developer.refresh(world);
+        canisters.render(world, null);
+        developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
     }
 
     private void togglePanel() {
@@ -385,6 +413,7 @@ public final class OverlayWindow {
         if (width >= world.config().baseSize() && height >= world.config().baseSize()) {
             world.resize(width, height);
             renderer.render(world);
+            canisters.render(world, tools.canisterDrag().orElse(null));
         }
     }
 
@@ -410,7 +439,7 @@ public final class OverlayWindow {
         }
         population.set(world.roaches().size());
         if (developer != null) {
-            developer.refresh(world);
+            developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
         }
     }
 

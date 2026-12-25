@@ -3,7 +3,9 @@ package com.r7trztrz.roachopia.desktop.overlay;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
+import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
 import javafx.scene.Scene;
@@ -28,6 +30,16 @@ import java.util.function.Consumer;
 final class DeveloperWindow {
     private final Stage stage = new Stage();
     private final Label counts = new Label();
+    private final CollectionInspector inventory;
+    private double nextInventoryUpdate;
+    private boolean wasDragging;
+    private final Label pointer = new Label();
+    private final Label balance = new Label();
+    private long lastBalance = -1;
+    private PointerZone lastZone;
+    private boolean lastVacuum;
+    private int lastCount;
+    private int lastCapacity;
     private final DebugGuides guides = new DebugGuides();
     private int alive = -1;
     private int corpses;
@@ -69,6 +81,7 @@ final class DeveloperWindow {
         }
 
         counts.setId("dev-counts");
+        balance.setId("dev-balance");
         var actions = new HBox(7);
         for (int amount : new int[]{1, 10, 50}) {
             Button spawn = new Button("+" + amount);
@@ -97,12 +110,10 @@ final class DeveloperWindow {
             options.add(option, index % 2, index / 2);
             index++;
         }
-        var poison = new CheckBox("中毒进度（待接入杀虫剂）");
-        poison.setDisable(true);
-        options.add(poison, 0, 2, 2, 1);
-
-        var root = new VBox(11, heading("装备切换"), slots, heading("桌面状态"), counts,
-                actions, heading("判定显示"), options);
+        inventory = new CollectionInspector(catalog);
+        var root = new VBox(7, heading("装备切换"), slots, heading("桌面状态"), counts, balance, pointer,
+                actions, heading("拾取与估值"), inventory, heading("判定显示"), options);
+        root.setPrefWidth(360);
         root.setId("developer-tools");
         var scene = new Scene(root);
         scene.getStylesheets().add(getClass().getResource("/styles/developer.css").toExternalForm());
@@ -123,7 +134,47 @@ final class DeveloperWindow {
         return guides;
     }
 
-    void refresh(GameWorld world) {
+    void update(GameWorld world, long coins, PointerZone zone, ToolController tools) {
+        if (!stage.isShowing()) {
+            return;
+        }
+        if (world.gameTimeSeconds() >= nextInventoryUpdate || coins != lastBalance
+                || tools.draggingCanister() != wasDragging) {
+            refresh(world, coins, zone, tools);
+        } else {
+            showPointer(zone, tools);
+        }
+    }
+
+    private void showPointer(PointerZone zone, ToolController tools) {
+        var selected = tools.draggingCanister() ? null : tools.selectedTool().orElse(null);
+        var spec = selected == null ? null : selected.spec();
+        int capacity = spec instanceof ToolSpec.GrabSpec grab ? grab.capacity()
+                : spec instanceof ToolSpec.ScoopSpec scoop ? scoop.capacity()
+                : spec instanceof ToolSpec.VacuumSpec vacuum ? vacuum.capacity() : 0;
+        int count = spec instanceof ToolSpec.VacuumSpec ? tools.vacuumLoad(selected.id()).size()
+                : capacity == 0 ? 0 : tools.carriedCorpses().size();
+        boolean vacuum = spec instanceof ToolSpec.VacuumSpec;
+        if (zone != lastZone || capacity != lastCapacity || count != lastCount || vacuum != lastVacuum) {
+            lastVacuum = vacuum;
+            lastZone = zone;
+            lastCount = count;
+            lastCapacity = capacity;
+            String cargo = capacity == 0 ? "" : (vacuum ? "     机内  " : "     携带  ") + count + " / " + capacity;
+            pointer.setText("鼠标区域  " + zone.label + cargo);
+        }
+    }
+
+    void refresh(GameWorld world, long coins, PointerZone zone, ToolController tools) {
+        showPointer(zone, tools);
+        // Bound inventory scans on an unlimited desktop independently of the render rate.
+        inventory.refresh(world, tools);
+        wasDragging = tools.draggingCanister();
+        nextInventoryUpdate = world.gameTimeSeconds() + .1;
+        if (coins != lastBalance) {
+            balance.setText("金币余额  " + coins);
+            lastBalance = coins;
+        }
         int nextAlive = world.roaches().size();
         int nextCorpses = world.corpses().size();
         int nextStains = world.stains().size();

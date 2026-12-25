@@ -24,6 +24,17 @@ final class ToolInput {
     private final List<Strike> strikes = new ArrayList<>();
     private ToolId visibleTool;
     private boolean active;
+    private double pressedAt;
+    private PointerZone zone = PointerZone.OUTSIDE;
+    private DebugGuides guides;
+
+    void setGuides(DebugGuides guides) {
+        this.guides = guides;
+    }
+
+    PointerZone zone() {
+        return zone;
+    }
 
     ToolInput(ToolController tools, ToolPointer pointer, ToolAnimations animations) {
         this.tools = tools;
@@ -34,10 +45,33 @@ final class ToolInput {
     boolean press(double x, double y, double now) {
         var tool = tools.selectedTool().orElse(null);
         var point = new Point2D(x, y);
-        if (tool == null || !pointer.accepts(point)) {
+        if (pointer.zoneAt(point) != PointerZone.PLAYFIELD) {
             return false;
         }
-        if (tool.category() == ToolCategory.CLEANING || tool.spec() instanceof ToolSpec.SprayAttackSpec
+        if (tools.beginCanisterDrag(x, y, CanisterRenderer.HALF_WIDTH, CanisterRenderer.HALF_HEIGHT,
+                animations.vacuum().ejectSeconds())) {
+            zone = PointerZone.PLAYFIELD;
+            visibleTool = null;
+            active = false;
+            pointer.show(point);
+            return true;
+        }
+        if (tool == null || tools.draggingCanister()) {
+            return false;
+        }
+        if (tool.spec() instanceof ToolSpec.GrabSpec || tool.spec() instanceof ToolSpec.ScoopSpec) {
+            if (!tools.press(x, y)) {
+                return false;
+            }
+            pressedAt = now;
+            if (guides != null) {
+                guides.clearSweep();
+            }
+            update(point, false);
+            return true;
+        }
+        if (tool.spec() instanceof ToolSpec.VacuumSpec || tool.category() == ToolCategory.CLEANING
+                || tool.spec() instanceof ToolSpec.SprayAttackSpec
                 || tool.spec() instanceof ToolSpec.ChainLightningSpec) {
             return tools.press(x, y);
         }
@@ -48,24 +82,104 @@ final class ToolInput {
         return true;
     }
 
-    /** Keep reversals between frames without resampling timed attacks. */
+    /** Keep wipe reversals and final drop coordinates even between simulation frames. */
     void drag(Point2D position, boolean draggingToolbar) {
+        if (tools.draggingCanister()) {
+            update(position, draggingToolbar);
+            return;
+        }
         var held = tools.activeContinuousTool().orElse(null);
-        if (held != null && held.spec() instanceof ToolSpec.WipeSpec) {
+        // Keep timed movement on frame samples, but stop or sell immediately at controls.
+        if (tools.selectedTool().filter(tool -> tool.spec() instanceof ToolSpec.VacuumSpec).isPresent()
+                && pointer.zoneAt(position) != PointerZone.PLAYFIELD) {
+            update(position, draggingToolbar);
+            return;
+        }
+        if (held != null && (held.spec() instanceof ToolSpec.WipeSpec || held.spec() instanceof ToolSpec.GrabSpec
+                || held.spec() instanceof ToolSpec.ScoopSpec)) {
             update(position, draggingToolbar);
         }
     }
 
     void release() {
+        if (tools.draggingCanister()) {
+            if (zone == PointerZone.PLAYFIELD) {
+                tools.dropCanister();
+            }
+            clear();
+        }
         tools.release();
         active = false;
     }
 
     void update(Point2D position, boolean draggingToolbar) {
+        var held = tools.activeContinuousTool().orElse(null);
+        if (!draggingToolbar && (tools.draggingCanister()
+                || held != null && held.spec() instanceof ToolSpec.ScoopSpec)
+                && position != null && pointer.zoneAt(position) != PointerZone.OUTSIDE) {
+            // Catch controls crossed entirely between two drag events. Only zone changes
+            // split the exact ground sweep, so long unobstructed drags still scan once.
+            double x = tools.x();
+            double y = tools.y();
+            double dx = position.getX() - x;
+            double dy = position.getY() - y;
+            int steps = (int) Math.ceil(Math.hypot(dx, dy) / 6);
+            for (int i = 1; i < steps; i++) {
+                var sample = new Point2D(x + dx * i / steps, y + dy * i / steps);
+                if (pointer.zoneAt(sample) != zone) {
+                    updateSample(sample, false);
+                    if (!active && !tools.draggingCanister()) {
+                        break;
+                    }
+                }
+            }
+        }
+        updateSample(position, draggingToolbar);
+    }
+
+    private void updateSample(Point2D position, boolean draggingToolbar) {
         var selected = tools.selectedTool();
-        active = tools.activeContinuousTool().isPresent();
-        if (selected.isEmpty() || draggingToolbar || !pointer.accepts(position)) {
-            // Require a fresh press after crossing a control or leaving the playfield.
+        var held = tools.activeContinuousTool().orElse(null);
+        active = held != null;
+        boolean scooping = active && held.spec() instanceof ToolSpec.ScoopSpec;
+        var previous = zone;
+        zone = pointer.zoneAt(position);
+        // A sealed load owns the entire gesture, even when the equipped vacuum is also loaded.
+        if (tools.draggingCanister()) {
+            if (draggingToolbar || zone == PointerZone.OUTSIDE) {
+                tools.release();
+                clear();
+            } else {
+                tools.moveTo(position.getX(), position.getY(), false);
+                pointer.show(position);
+                if (zone == PointerZone.SHOP && tools.sellCanister()) {
+                    clear();
+                }
+            }
+            return;
+        }
+        if (scooping && !draggingToolbar && zone != PointerZone.OUTSIDE && previous == PointerZone.PLAYFIELD
+                && zone != PointerZone.PLAYFIELD) {
+            // Finish the playable portion of a fast drag before settling a shop handoff.
+            var edge = pointer.lastPlayable(new Point2D(tools.x(), tools.y()), position);
+            sweepTo(edge);
+        }
+        // Internal loads survive release and do not depend on a temporary carrying gesture.
+        if (zone == PointerZone.SHOP && !draggingToolbar && previous != PointerZone.SHOP
+                && tools.sellVacuum()) {
+            clear();
+            return;
+        }
+        // Both drag events and frame samples reach this path. A sale ends the gesture immediately.
+        if (zone == PointerZone.SHOP && !draggingToolbar && active
+                && selected.orElseThrow().category() == ToolCategory.COLLECTION && tools.sellCarried()) {
+            clear();
+            return;
+        }
+        // Cargo can travel across the toolbar to the shop, but cannot start a new pickup there.
+        boolean carryingAcrossControls = active && zone != PointerZone.OUTSIDE && zone != PointerZone.PLAYFIELD
+                && !tools.carriedCorpses().isEmpty();
+        if (selected.isEmpty() || draggingToolbar || (zone != PointerZone.PLAYFIELD && !carryingAcrossControls)) {
             if (active) {
                 release();
             }
@@ -76,7 +190,22 @@ final class ToolInput {
         pointer.show(position);
         var locked = lockedTarget();
         var aim = locked == null ? position : locked;
-        tools.moveTo(aim.getX(), aim.getY());
+        if (scooping && zone == PointerZone.PLAYFIELD && previous == PointerZone.PLAYFIELD) {
+            sweepTo(aim);
+        } else if (scooping && zone == PointerZone.PLAYFIELD) {
+            var edge = pointer.lastPlayable(aim, new Point2D(tools.x(), tools.y()));
+            tools.moveTo(edge.getX(), edge.getY(), false);
+            sweepTo(aim);
+        } else {
+            tools.moveTo(aim.getX(), aim.getY(), !scooping);
+        }
+    }
+
+    private void sweepTo(Point2D end) {
+        if (guides != null) {
+            guides.recordSweep(tools.x(), tools.y(), end.getX(), end.getY());
+        }
+        tools.moveTo(end.getX(), end.getY());
     }
 
     /** Release the diagnostic aim on the same frame as the recovered tool. */
@@ -104,6 +233,9 @@ final class ToolInput {
 
     void clearDesktop() {
         strikes.clear();
+        if (guides != null) {
+            guides.clearSweep();
+        }
         clear();
     }
 
@@ -121,6 +253,11 @@ final class ToolInput {
 
     /** Freeze the requested drawing state so a repaint cannot change or resample input. */
     ToolFrame frame() {
-        return new ToolFrame(followingTool(), position(), active, strikes);
+        var selected = tools.selectedTool().orElse(null);
+        int capacity = selected != null
+                && selected.spec() instanceof ToolSpec.VacuumSpec spec ? spec.capacity() : 0;
+        int load = capacity == 0 ? 0 : tools.vacuumLoad(selected.id()).size();
+        return new ToolFrame(followingTool(), position(), active, strikes, pressedAt, tools.carriedCorpses(),
+                load, capacity);
     }
 }

@@ -11,10 +11,12 @@ import java.util.Set;
  * @author Simon Tian
  */
 public record ToolAnimations(int schemaVersion, double impactSeconds, Impact impact, Spray spray, Laser laser,
-                             Cleaning cleaning, Map<ToolId, Strike> strikes) {
+                             Cleaning cleaning, Tweezers tweezers, Tongs tongs, Scoop scoop, Vacuum vacuum,
+                             Map<ToolId, Strike> strikes) {
     public ToolAnimations {
         strikes = Map.copyOf(strikes);
         if (schemaVersion != 1 || impact == null || spray == null || laser == null || cleaning == null
+                || tweezers == null || tongs == null || scoop == null || vacuum == null
                 || !Double.isFinite(impactSeconds) || impactSeconds <= 0
                 || !strikes.keySet().equals(Set.of(ToolId.SLIPPER, ToolId.SWATTER, ToolId.ELECTRIC_SWATTER))) {
             throw new IllegalArgumentException("Invalid tool animation manifest");
@@ -46,6 +48,64 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Impact imp
         public Cleaning {
             if (!positive(particleSeconds) || !positive(recoilSeconds) || !positive(scrubDegreesPerSecond)) {
                 throw new IllegalArgumentException("Invalid cleaning animation");
+            }
+        }
+    }
+
+    /**
+     * Jaw closure is visual only. The pickup decision occurs on the press.
+     *
+     * @author Simon Tian
+     */
+    public record Tweezers(double closeSeconds, double loadedDegrees, double emptyDegrees, double carriedSize) {
+        public Tweezers {
+            if (!positive(closeSeconds) || !positive(loadedDegrees) || !positive(emptyDegrees)
+                    || loadedDegrees > emptyDegrees || !positive(carriedSize)) {
+                throw new IllegalArgumentException("Invalid tweezer animation");
+            }
+        }
+    }
+
+    /**
+     * The jaw width is a fraction of the open width. Spacing applies only to paired cargo.
+     *
+     * @author Simon Tian
+     */
+    public record Tongs(double closeSeconds, double closedWidth, double carriedSize,
+                        double spacingX, double spacingY) {
+        public Tongs {
+            if (!positive(closeSeconds) || !positive(closedWidth) || closedWidth > 1
+                    || !positive(carriedSize) || !positive(spacingX) || !Double.isFinite(spacingY)) {
+                throw new IllegalArgumentException("Invalid tong animation");
+            }
+        }
+    }
+
+    /**
+     * Controls the visual lift and cargo sprite scale independently of pickup reach.
+     *
+     * @author Simon Tian
+     */
+    public record Scoop(double liftSeconds, double tiltDegrees, double carriedSize) {
+        public Scoop {
+            if (!positive(liftSeconds) || !Double.isFinite(tiltDegrees) || !positive(carriedSize)) {
+                throw new IllegalArgumentException("Invalid scoop animation");
+            }
+        }
+    }
+
+    /**
+     * Intake travel and airflow are cosmetic and never gate the next transfer.
+     *
+     * @author Simon Tian
+     */
+    public record Vacuum(double travelSeconds, double spinDegrees, double flowSeconds, double flowRadius,
+                         double ejectSeconds, double ejectHeight, double bounceHeight) {
+        public Vacuum {
+            if (!positive(travelSeconds) || !positive(spinDegrees) || !positive(flowSeconds)
+                    || !positive(flowRadius) || !positive(ejectSeconds) || !positive(ejectHeight)
+                    || !positive(bounceHeight) || bounceHeight >= ejectHeight) {
+                throw new IllegalArgumentException("Invalid vacuum animation");
             }
         }
     }

@@ -1,9 +1,9 @@
 package com.r7trztrz.roachopia.tools.preview;
 
-import com.r7trztrz.roachopia.core.combat.CombatTimeline;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.roach.RoachAttributes;
+import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -14,7 +14,6 @@ import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
-import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
 import com.r7trztrz.roachopia.desktop.overlay.ToolFrame;
 import com.r7trztrz.roachopia.desktop.overlay.ToolRenderer;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
@@ -37,15 +36,15 @@ final class CombatPreview {
     private static final double WIDTH = 480;
     private static final double HEIGHT = 300;
     private static final double SPRAY_HOLD = .85;
-    private final ToolCatalog catalog = ToolCatalogLoader.load();
-    private final ToolAssets assets = new ToolAssets();
+    private final ToolCatalog catalog;
+    private final ToolAssets assets;
     private final Canvas canvas;
     private final GameRenderer scene;
     private ToolRenderer renderer;
     private ToolId id;
     private ToolAnimations animations;
     private GameWorld world;
-    private CombatTimeline timeline;
+    private GameplayTimeline timeline;
     private ToolController controller;
     private Point2D aim;
     private double time;
@@ -55,13 +54,11 @@ final class CombatPreview {
     private boolean showTool = true;
     private double zoom = 1;
 
-    CombatPreview(Canvas canvas, RoachAssets roaches) throws IOException {
+    CombatPreview(Canvas canvas, RoachAssets roaches, ToolAssets assets, ToolCatalog catalog) throws IOException {
+        this.assets = assets;
+        this.catalog = catalog;
         this.canvas = canvas;
         scene = new GameRenderer(canvas, roaches);
-    }
-
-    ToolAnimations defaults() {
-        return assets.animations();
     }
 
     double configure(ToolId id, ToolAnimations animations, boolean miss) {
@@ -102,7 +99,7 @@ final class CombatPreview {
         controller = new ToolController(equipment, world);
         controller.toggle(ToolCategory.COMBAT);
         renderer.clear();
-        timeline = new CombatTimeline(world, controller, new Random(1), renderer::onCombatEvents, assets.laserSight());
+        timeline = new GameplayTimeline(world, controller, new Random(1), renderer::onCombatEvents, assets.laserSight());
         boolean gun = id == ToolId.CHAIN_STUN_GUN;
         aim = new Point2D(gun ? 200 : 240, 150);
         if (miss) {

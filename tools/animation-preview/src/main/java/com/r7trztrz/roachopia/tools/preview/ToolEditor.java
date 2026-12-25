@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.tools.preview;
 
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.desktop.animation.ToolAnimations;
 import javafx.geometry.Pos;
@@ -87,7 +88,17 @@ final class ToolEditor extends VBox {
         this.id = id;
         fields.getChildren().clear();
         scroll.setVvalue(0);
-        if (id == ToolId.INSECTICIDE) {
+        if (id.category() == ToolCategory.CLEANING) {
+            group("清洁共用特效");
+            field("/cleaning/particleSeconds", "泡沫与闪光时间（秒）", .1, 1.2, .01);
+            if (id == ToolId.CLEANING_SPRAY) {
+                field("/cleaning/recoilSeconds", "喷雾后坐时间（秒）", .05, .5, .005);
+            } else if (id == ToolId.ELECTRIC_SCRUBBER) {
+                field("/cleaning/scrubDegreesPerSecond", "刷轮转速（度/秒）", 90, 2160, 1);
+            }
+        } else if (id.category() == ToolCategory.COLLECTION) {
+            collectionFields();
+        } else if (id == ToolId.INSECTICIDE) {
             group("喷雾颗粒");
             field("/spray/particles", "颗粒数量", 5, 120, 1);
             field("/spray/travelSeconds", "飘散时间（秒）", .1, 1, .01);
@@ -133,6 +144,46 @@ final class ToolEditor extends VBox {
                 field("/impact/expansion", "扩散距离", 5, 85, 1);
                 field("/impact/sparkLength", "火花长度", 1, 36, 1);
             }
+        }
+    }
+
+    private void collectionFields() {
+        switch (id) {
+            case TWEEZERS -> {
+                group("夹臂与携带");
+                field("/tweezers/closeSeconds", "闭合时间（秒）", .02, .4, .01);
+                field("/tweezers/loadedDegrees", "夹取角度", 1, 5, .1);
+                field("/tweezers/emptyDegrees", "空夹角度", 5, 12, .1);
+                field("/tweezers/carriedSize", "携带尺寸", 24, 72, 1);
+            }
+            case TONGS -> {
+                group("夹臂与双具排列");
+                field("/tongs/closeSeconds", "闭合时间（秒）", .02, .4, .01);
+                field("/tongs/closedWidth", "闭合宽度比例", .3, 1, .01);
+                field("/tongs/carriedSize", "携带尺寸", 24, 72, 1);
+                field("/tongs/spacingX", "水平间距", 1, 42, 1);
+                field("/tongs/spacingY", "垂直间距", -24, 24, 1);
+            }
+            case SCOOP -> {
+                group("铲面与携带");
+                field("/scoop/liftSeconds", "抬起时间（秒）", .02, .5, .01);
+                field("/scoop/tiltDegrees", "抬起角度", -35, 35, 1);
+                field("/scoop/carriedSize", "携带尺寸", 20, 60, 1);
+            }
+            case HAND_VACUUM, POWER_VACUUM -> {
+                group("吸尘器共用特效");
+                field("/vacuum/travelSeconds", "吸入时间（秒）", .04, .6, .01);
+                field("/vacuum/spinDegrees", "吸入旋转角度", 1, 720, 1);
+                field("/vacuum/flowSeconds", "气流周期（秒）", .1, 1, .01);
+                field("/vacuum/flowRadius", "气流半径", 12, 100, 1);
+                if (id == ToolId.POWER_VACUUM) {
+                    group("集尘罐弹出");
+                    field("/vacuum/ejectSeconds", "弹出时间（秒）", .12, 1, .01);
+                    field("/vacuum/ejectHeight", "弹出高度", 25, 100, 1);
+                    field("/vacuum/bounceHeight", "回弹高度", 1, 24, 1);
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported collection tool " + id);
         }
     }
 

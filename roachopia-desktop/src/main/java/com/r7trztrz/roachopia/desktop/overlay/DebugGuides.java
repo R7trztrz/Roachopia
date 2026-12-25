@@ -1,10 +1,13 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
+import com.r7trztrz.roachopia.core.collection.CollectionTargeting;
 import com.r7trztrz.roachopia.core.combat.HitDetection;
 import com.r7trztrz.roachopia.core.combat.LaserSight;
+import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
+import javafx.geometry.Point2D;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 
@@ -22,7 +25,8 @@ final class DebugGuides {
      * @author Simon Tian
      */
     enum Guide {
-        RANGE("工具作用范围"), BODY("蟑螂碰撞圆"), STARTLE("拍击惊吓范围"), POINT("鼠标作用点");
+        RANGE("工具作用范围"), BODY("蟑螂碰撞圆"), STARTLE("拍击惊吓范围"), POINT("鼠标作用点"),
+        CORPSES("尸体拾取范围"), TARGETS("拾取目标预览"), SWEEP("拾取铲轨迹"), CANISTERS("集尘罐拖动范围");
 
         final String label;
 
@@ -33,7 +37,31 @@ final class DebugGuides {
 
     private final EnumSet<Guide> enabled = EnumSet.noneOf(Guide.class);
 
+    // Retain only recent segments, including reversals between two rendered frames.
+    private final double[] sweep = new double[4 * 48];
+    private int nextSegment;
+    private int used;
+
+    void clearSweep() {
+        nextSegment = used = 0;
+    }
+
+    void recordSweep(double x, double y, double endX, double endY) {
+        if (!enabled.contains(Guide.SWEEP) || (x == endX && y == endY)) {
+            return;
+        }
+        sweep[nextSegment] = x;
+        sweep[nextSegment + 1] = y;
+        sweep[nextSegment + 2] = endX;
+        sweep[nextSegment + 3] = endY;
+        nextSegment = (nextSegment + 4) % sweep.length;
+        used = Math.min(used + 4, sweep.length);
+    }
+
     void set(Guide guide, boolean visible) {
+        if (guide == Guide.SWEEP) {
+            clearSweep();
+        }
         if (visible) {
             enabled.add(guide);
         } else {
@@ -42,7 +70,7 @@ final class DebugGuides {
     }
 
     void draw(GraphicsContext graphics, GameWorld world, ToolController tools,
-              boolean pointerVisible, LaserSight sight) {
+              Point2D playfield, LaserSight sight, double ejectSeconds) {
         if (enabled.isEmpty()) {
             return;
         }
@@ -55,12 +83,51 @@ final class DebugGuides {
                     circle(graphics, roach.x(), roach.y(), HitDetection.bodyRadius(roach));
                 }
             }
-            if (!pointerVisible) {
+            if (enabled.contains(Guide.CORPSES)) {
+                for (var body : world.corpses()) {
+                    graphics.setStroke(world.isCollectible(body) ? Color.AQUA : Color.SLATEGRAY);
+                    circle(graphics, body.x(), body.y(), CollectionTargeting.PICKUP_RADIUS);
+                }
+            }
+            if (enabled.contains(Guide.CANISTERS)) {
+                var drag = tools.canisterDrag().orElse(null);
+                graphics.setStroke(Color.AQUA);
+                for (var can : world.canisters()) {
+                    if (can.ageSeconds(world.gameTimeSeconds()) >= ejectSeconds
+                            && (drag == null || !can.id().equals(drag.id()))) {
+                        outline(graphics, can.x(), can.y());
+                    }
+                }
+            }
+            if (playfield == null || tools.draggingCanister()) {
                 return;
             }
-            var spec = tools.selectedTool().orElseThrow().spec();
+            if (enabled.contains(Guide.TARGETS)) {
+                var can = tools.previewCanister(playfield.getX(), playfield.getY(),
+                        CanisterRenderer.HALF_WIDTH, CanisterRenderer.HALF_HEIGHT, ejectSeconds);
+                if (can.isPresent()) {
+                    graphics.setStroke(Color.GOLD);
+                    outline(graphics, can.get().x(), can.get().y());
+                    return;
+                }
+            }
+            var selected = tools.selectedTool().orElse(null);
+            if (selected == null) {
+                return;
+            }
+            var spec = selected.spec();
             double x = tools.x();
             double y = tools.y();
+            if (enabled.contains(Guide.SWEEP) && spec instanceof ToolSpec.ScoopSpec
+                    && tools.activeContinuousTool().isPresent()) {
+                graphics.setStroke(Color.DEEPPINK);
+                for (int i = 0; i < used; i += 4) {
+                    graphics.strokeLine(sweep[i], sweep[i + 1], sweep[i + 2], sweep[i + 3]);
+                }
+            }
+            if (enabled.contains(Guide.TARGETS)) {
+                drawTargets(graphics, world, tools, spec, x, y);
+            }
             if (enabled.contains(Guide.RANGE)) {
                 graphics.setStroke(Color.SPRINGGREEN);
                 if (spec instanceof ToolSpec.ChainLightningSpec chain) {
@@ -88,6 +155,36 @@ final class DebugGuides {
         } finally {
             graphics.restore();
         }
+    }
+
+    /** Preview the current point without consuming cargo or triggering an escape. */
+    private static void drawTargets(GraphicsContext g, GameWorld world, ToolController tools,
+                                    ToolSpec spec, double x, double y) {
+        if (spec instanceof ToolSpec.GrabSpec grab && tools.activeContinuousTool().isEmpty()) {
+            var targets = CollectionTargeting.grab(world, grab, x, y);
+            targets.bodies().forEach(body -> highlight(g, body));
+            targets.startleTarget().ifPresent(roach -> {
+                g.setStroke(Color.ORANGE);
+                circle(g, roach.x(), roach.y(), HitDetection.bodyRadius(roach) + 4);
+            });
+        } else if (spec instanceof ToolSpec.ScoopSpec scoop) {
+            CollectionTargeting.scoop(world, scoop, tools.carriedCorpses().size(), x, y, x, y)
+                    .forEach(body -> highlight(g, body));
+        } else if (spec instanceof ToolSpec.VacuumSpec vacuum
+                && tools.vacuumLoad(tools.selectedTool().orElseThrow().id()).size() < vacuum.capacity()) {
+            CollectionTargeting.vacuum(world, vacuum, x, y).ifPresent(body -> highlight(g, body));
+        }
+    }
+
+    private static void outline(GraphicsContext g, double x, double y) {
+        double w = CanisterRenderer.HALF_WIDTH;
+        double h = CanisterRenderer.HALF_HEIGHT;
+        g.strokeRect(x - w, y - h, 2 * w, 2 * h);
+    }
+
+    private static void highlight(GraphicsContext g, Corpse body) {
+        g.setStroke(Color.GOLD);
+        circle(g, body.x(), body.y(), CollectionTargeting.PICKUP_RADIUS + 6);
     }
 
     private static void circle(GraphicsContext graphics, double x, double y, double radius) {

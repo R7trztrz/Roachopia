@@ -1,6 +1,33 @@
 {
   "schemaVersion": 1,
   "impactSeconds": 0.24,
+  "vacuum": {
+    "travelSeconds": 0.18,
+    "spinDegrees": 172,
+    "flowSeconds": 0.39,
+    "flowRadius": 54,
+    "ejectSeconds": 0.36,
+    "ejectHeight": 56,
+    "bounceHeight": 8
+  },
+  "scoop": {
+    "liftSeconds": 0.10,
+    "tiltDegrees": -9,
+    "carriedSize": 39
+  },
+  "tongs": {
+    "closeSeconds": 0.08,
+    "closedWidth": 0.71,
+    "carriedSize": 52,
+    "spacingX": 18,
+    "spacingY": 10
+  },
+  "tweezers": {
+    "closeSeconds": 0.08,
+    "loadedDegrees": 4.6,
+    "emptyDegrees": 6.7,
+    "carriedSize": 52
+  },
   "cleaning": {
     "particleSeconds": 0.47,
     "recoilSeconds": 0.175,

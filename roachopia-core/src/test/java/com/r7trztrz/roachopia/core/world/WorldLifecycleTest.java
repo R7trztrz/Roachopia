@@ -41,6 +41,25 @@ class WorldLifecycleTest {
         assertSame(corpse, world.collectCorpse(corpse.id()).orElseThrow());
     }
 
+    @ParameterizedTest
+    @CsvSource({"30, 7, 8", "60, 7, 15", "120, 1, 30"})
+    void delayedDeathAllowsPickupAndImmediateDropOnTheFirstEligibleFrame(int fps, int warmup, int frames) {
+        for (int i = 0; i < warmup; i++) {
+            world.update(1.0 / fps);
+        }
+        var corpse = kill(ToolId.SLIPPER, true).corpse();
+        for (int i = 1; i < frames; i++) {
+            world.update(1.0 / fps);
+            assertTrue(world.collectCorpse(corpse.id()).isEmpty());
+        }
+        world.update(1.0 / fps);
+        var picked = world.collectCorpse(corpse.id()).orElseThrow();
+        world.dropCorpse(picked, 100, 200);
+        assertEquals(corpse.id(), world.collectCorpse(corpse.id()).orElseThrow().id());
+        assertTrue(world.corpses().isEmpty());
+        assertEquals(1, world.stains().size());
+    }
+
     @Test
     void eachCorpseKeepsItsOwnDeadlineWhileStainsAreCleanedFirst() {
         var first = kill(ToolId.ELECTRIC_SWATTER, true);

@@ -12,11 +12,11 @@ import java.util.Map;
  */
 public record ToolVisuals(int schemaVersion, Map<ToolId, Visual> tools,
                           Map<ToolId, String> foreground, Map<Icon, String> icons) {
-    /** Shared toolbar and shop artwork.
+    /** Shared toolbar, shop and collection artwork.
      * @author Simon Tian
      */
     public enum Icon {
-        TOOLBOX, SHOP, COIN, GRIP, FOLD
+        TOOLBOX, SHOP, COIN, GRIP, FOLD, CANISTER
     }
 
     /** Finite coordinates in the units specified by the owning field.

@@ -33,6 +33,11 @@ class AnimationDraftTest {
         draft.set("/impact/sparks", 14);
         draft.set("/impactSeconds", .35);
         draft.set("/laser/arcJitter", .105);
+        draft.set("/cleaning/recoilSeconds", .21);
+        draft.set("/tweezers/closeSeconds", .11);
+        draft.set("/tongs/spacingY", -6);
+        draft.set("/scoop/tiltDegrees", -15);
+        draft.set("/vacuum/ejectHeight", 75);
         var path = folder.resolve("animation.json");
         draft.export(path);
         var bytes = Files.readAllBytes(path);
@@ -43,6 +48,11 @@ class AnimationDraftTest {
         assertEquals(14, parsed.impact().sparks());
         assertEquals(.35, parsed.impactSeconds());
         assertEquals(.105, parsed.laser().arcJitter());
+        assertEquals(.21, parsed.cleaning().recoilSeconds());
+        assertEquals(.11, parsed.tweezers().closeSeconds());
+        assertEquals(-6, parsed.tongs().spacingY());
+        assertEquals(-15, parsed.scoop().tiltDegrees());
+        assertEquals(75, parsed.vacuum().ejectHeight());
         assertEquals(defaults.strikes().get(ToolId.SWATTER), parsed.strikes().get(ToolId.SWATTER));
         draft.reset();
         assertEquals(defaults, draft.current());

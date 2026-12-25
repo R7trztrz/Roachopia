@@ -1,8 +1,10 @@
 package com.r7trztrz.roachopia.desktop.config;
 
 import com.r7trztrz.roachopia.core.combat.CombatSystem;
+import com.r7trztrz.roachopia.core.combat.LaserSight;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.roach.RoachState;
+import com.r7trztrz.roachopia.core.tool.ToolAction;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -68,8 +70,9 @@ class ToolSystemIntegrationTest {
         world.killRoach(id, SLIPPER, true).orElseThrow();
         world.update(.25);
         tools.toggle(ToolCategory.COLLECTION);
-        assertTrue(tools.press(10, 20));
-        assertTrue(tools.collect(id));
+        var body = world.corpses().get(0);
+        assertTrue(tools.press(body.x(), body.y()));
+        assertEquals(id, tools.carriedCorpses().get(0).id());
         tools.moveTo(30, 40);
         assertTrue(equipment.unlock(TONGS));
         assertTrue(tools.press(90, 100));
@@ -109,6 +112,48 @@ class ToolSystemIntegrationTest {
         assertTrue(tools.press(1, 2));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ToolId.class, names = {"TWEEZERS", "TONGS"})
+    void grabToolsPreferBodiesThenStartleOnlyTheClosestLiveRoach(ToolId id) throws IOException {
+        if (id == TONGS) {
+            assertTrue(equipment.unlock(TONGS));
+        }
+        var profile = BehaviorProfileLoader.loadCommon();
+        for (int i = 0; i < 2; i++) {
+            var target = world.spawnRoach().orElseThrow();
+            target.reposition(200, 200, 0);
+            world.killRoach(target.id(), SLIPPER, true).orElseThrow();
+        }
+        world.update(.25);
+        var nearest = world.spawnRoach().orElseThrow();
+        var other = world.spawnRoach().orElseThrow();
+        for (var roach : world.roaches()) {
+            roach.reposition(200, 200, 0);
+            roach.enableBehavior(profile, 42);
+        }
+        world.update(.01);
+        nearest.reposition(205, 200, 0);
+        other.reposition(210, 200, 0);
+        tools.toggle(ToolCategory.COLLECTION);
+        int capacity = id == TONGS ? 2 : 1;
+        for (int i = 0; i < 2; i += capacity) {
+            var top = world.corpses().get(1 - i);
+            assertTrue(tools.press(200, 200));
+            assertEquals(capacity, tools.carriedCorpses().size());
+            assertSame(top, tools.carriedCorpses().get(0));
+            assertEquals(RoachState.WALKING, nearest.state());
+            tools.moveTo(500, 400);
+            tools.release();
+        }
+        assertTrue(tools.press(200, 200));
+        assertTrue(tools.carriedCorpses().isEmpty());
+        assertEquals(RoachState.STARTLED, nearest.state());
+        assertEquals(RoachState.WALKING, other.state());
+        tools.release();
+        assertTrue(tools.press(200, 200));
+        assertEquals(RoachState.WALKING, other.state());
+    }
+
     @Test
     void missedSlipperStrikeStartlesOnlyWithinConfiguredRadius() throws IOException {
         var profile = BehaviorProfileLoader.loadCommon();
@@ -121,9 +166,9 @@ class ToolSystemIntegrationTest {
         world.update(.01);
         inside.reposition(196, 100, 0);
         outside.reposition(197, 100, 0);
-        var action = new ToolController.Action(equipment.equipped(ToolCategory.COMBAT),
+        var action = new ToolAction(equipment.equipped(ToolCategory.COMBAT),
                 100, 100, world.gameTimeSeconds());
-        var events = new CombatSystem(world, new Random(42)).resolveStrike(action);
+        var events = new CombatSystem(world, new Random(42), new LaserSight(105, 42, 98)).resolve(action);
 
         assertEquals(1, events.size());
         assertEquals(RoachState.STARTLED, inside.state());

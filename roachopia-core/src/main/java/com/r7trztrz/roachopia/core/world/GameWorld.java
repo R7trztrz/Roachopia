@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.world;
 
+import com.r7trztrz.roachopia.core.economy.CorpsePricing;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.entity.Stain;
@@ -35,6 +36,7 @@ public final class GameWorld {
     private final List<Stain> stainView = Collections.unmodifiableList(stains);
     private final List<DustCanister> canisterView = Collections.unmodifiableList(canisters);
     private final RandomGenerator random;
+    private final CorpsePricing pricing;
     private double gameTimeSeconds;
     private double timeCompensation;
     private GameWorldConfig config;
@@ -46,6 +48,12 @@ public final class GameWorld {
     }
 
     public GameWorld(double width, double height, GameWorldConfig config, RandomGenerator random) {
+        this(width, height, config, random, CorpsePricing.STANDARD);
+    }
+
+    public GameWorld(double width, double height, GameWorldConfig config, RandomGenerator random,
+                     CorpsePricing pricing) {
+        this.pricing = Objects.requireNonNull(pricing, "pricing");
         this.config = Objects.requireNonNull(config, "config");
         this.random = Objects.requireNonNull(random, "random");
         resize(width, height);
@@ -119,7 +127,7 @@ public final class GameWorld {
         for (int i = 0; i < residents.size(); i++) {
             Roach roach = residents.get(i);
             if (roach.id().equals(id)) {
-                Corpse corpse = Corpse.from(roach, tool, splattered, gameTimeSeconds);
+                Corpse corpse = Corpse.from(roach, tool, splattered, gameTimeSeconds, pricing.evaluate(roach));
                 Optional<Stain> stain = splattered ? Optional.of(Stain.from(corpse, random)) : Optional.empty();
                 residents.remove(i);
                 corpses.add(corpse);
@@ -130,12 +138,20 @@ public final class GameWorld {
         return Optional.empty();
     }
 
+    /**
+     * Tests the death delay against the simulation clock. Frame accumulation and deadline
+     * addition can round one representable value apart, just as for tool cooldowns.
+     */
+    public boolean isCollectible(Corpse corpse) {
+        return corpse.isCollectible(Math.nextUp(gameTimeSeconds));
+    }
+
     /** Transfers a fully settled corpse to its caller, leaving any stain in place. */
     public Optional<Corpse> collectCorpse(UUID id) {
         Objects.requireNonNull(id, "id");
         for (int i = corpses.size() - 1; i >= 0; i--) {
             Corpse corpse = corpses.get(i);
-            if (corpse.id().equals(id) && corpse.isCollectible(gameTimeSeconds)) {
+            if (corpse.id().equals(id) && isCollectible(corpse)) {
                 return Optional.of(corpses.remove(i));
             }
         }
@@ -156,7 +172,7 @@ public final class GameWorld {
     /** Returns a previously collected corpse to the top of the ground draw order. */
     public void dropCorpse(Corpse corpse, double x, double y) {
         Objects.requireNonNull(corpse, "corpse");
-        if (!corpse.isCollectible(gameTimeSeconds)) {
+        if (!isCollectible(corpse)) {
             throw new IllegalArgumentException("Cannot drop a corpse before its death animation ends");
         }
         requireDetached(Set.of(corpse.id()));

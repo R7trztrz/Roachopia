@@ -78,7 +78,7 @@ class OverlayWindowTest {
                 assertEquals(bounds.getHeight(), overlay.getHeight(), 1);
 
                 var root = overlay.getScene().getRoot();
-                assertEquals(3, root.getChildrenUnmodifiable().size());
+                assertEquals(5, root.getChildrenUnmodifiable().size());
                 var toolbar = assertInstanceOf(javafx.scene.layout.HBox.class, root.lookup("#floating-toolbar"));
                 assertEquals(80, toolbar.getHeight(), 1);
                 assertEquals(bounds.getWidth() / 2, toolbar.getLayoutX() + toolbar.getWidth() / 2, 1);
@@ -94,6 +94,15 @@ class OverlayWindowTest {
                 assertEquals(16, close.getLayoutY(), 1);
                 assertEquals(16, overlay.getScene().getWidth() - close.getLayoutX() - close.getWidth(), 1);
                 Canvas canvas = assertInstanceOf(Canvas.class, root.getChildrenUnmodifiable().get(0));
+                assertEquals(1, root.getChildrenUnmodifiable().stream().filter(Canvas.class::isInstance).count());
+                var grip = assertInstanceOf(javafx.scene.Group.class, root.getChildrenUnmodifiable().get(3));
+                assertFalse(grip.isManaged());
+                assertFalse(grip.isVisible());
+                assertTrue(grip.isMouseTransparent());
+                var canister = assertInstanceOf(javafx.scene.Group.class, root.getChildrenUnmodifiable().get(4));
+                assertFalse(canister.isManaged());
+                assertFalse(canister.isVisible());
+                assertTrue(canister.isMouseTransparent());
                 assertEquals(bounds.getWidth(), canvas.getWidth(), 1);
                 assertEquals(bounds.getHeight(), canvas.getHeight(), 1);
                 double centerX = canvas.getWidth() / 2;
@@ -168,6 +177,7 @@ class OverlayWindowTest {
         boolean developer = Boolean.getBoolean("roachopia.dev");
         var store = new SettingsStore(gameRoot, developer);
         store.save(store.current().withBinding(InputAction.CANCEL_TOOL, "CTRL+Q")
+                .withBinding(InputAction.EJECT_CANISTER, "R")
                 .withBinding(InputAction.SELECT_COMBAT, "F6"));
         var restored = new SettingsStore(gameRoot, developer);
         FutureTask<Void> scenario = new FutureTask<>(() -> {
@@ -184,6 +194,8 @@ class OverlayWindowTest {
                 var shortcuts = overlay.getScene().getAccelerators();
                 assertTrue(shortcuts.containsKey(new KeyCodeCombination(KeyCode.Q, KeyCodeCombination.CONTROL_DOWN)));
                 assertFalse(shortcuts.containsKey(new KeyCodeCombination(KeyCode.ESCAPE)));
+                assertTrue(shortcuts.containsKey(new KeyCodeCombination(KeyCode.R)));
+                assertFalse(shortcuts.containsKey(new KeyCodeCombination(KeyCode.E)));
                 var bar = toolbar();
                 tap(bar, KeyCode.DIGIT1);
                 assertSelected(bar, null);
@@ -514,7 +526,7 @@ class OverlayWindowTest {
         assertEquals("— / 60", fps.getText());
         pressF3(overlay);
         assertNull(root.lookup("#performance-panel"));
-        assertEquals(3, root.getChildrenUnmodifiable().size());
+        assertEquals(5, root.getChildrenUnmodifiable().size());
     }
 
     private void pressF3(Stage window) {

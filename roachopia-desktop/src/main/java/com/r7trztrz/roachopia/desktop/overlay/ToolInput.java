@@ -152,7 +152,7 @@ final class ToolInput {
             } else {
                 tools.moveTo(position.getX(), position.getY(), false);
                 pointer.show(position);
-                if (zone == PointerZone.SHOP && tools.sellCanister()) {
+                if (handoff(previous, false)) {
                     clear();
                 }
             }
@@ -164,15 +164,7 @@ final class ToolInput {
             var edge = pointer.lastPlayable(new Point2D(tools.x(), tools.y()), position);
             sweepTo(edge);
         }
-        // Internal loads survive release and do not depend on a temporary carrying gesture.
-        if (zone == PointerZone.SHOP && !draggingToolbar && previous != PointerZone.SHOP
-                && tools.sellVacuum()) {
-            clear();
-            return;
-        }
-        // Both drag events and frame samples reach this path. A sale ends the gesture immediately.
-        if (zone == PointerZone.SHOP && !draggingToolbar && active
-                && selected.orElseThrow().category() == ToolCategory.COLLECTION && tools.sellCarried()) {
+        if (handoff(previous, draggingToolbar)) {
             clear();
             return;
         }
@@ -199,6 +191,21 @@ final class ToolInput {
         } else {
             tools.moveTo(aim.getX(), aim.getY(), !scooping);
         }
+    }
+
+    /** A drag owns the whole handoff. Hovering can only sell a vacuum on entry. */
+    private boolean handoff(PointerZone previous, boolean draggingToolbar) {
+        if (draggingToolbar || zone != PointerZone.SHOP) {
+            return false;
+        }
+        if (tools.draggingCanister()) {
+            return tools.sellCanister();
+        }
+        if (previous != PointerZone.SHOP && tools.sellVacuum()) {
+            return true;
+        }
+        return active && tools.selectedTool().orElseThrow().category() == ToolCategory.COLLECTION
+                && tools.sellCarried();
     }
 
     private void sweepTo(Point2D end) {

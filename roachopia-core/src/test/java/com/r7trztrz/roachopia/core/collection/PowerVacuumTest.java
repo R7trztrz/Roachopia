@@ -71,6 +71,7 @@ class PowerVacuumTest {
         for (int i = 0; i < 2; i++) {
             var can = world.canisters().get(i);
             assertEquals(200 + 30 * .07 * (19 + i * 20), can.x(), 1e-8);
+            assertEquals(3 - .07 * (19 + i * 20), can.ageSeconds(world.gameTimeSeconds()), 1e-8);
             // The nozzle moves toward the 21 higher-priced bodies first.
             assertEquals(i == 0 ? 740 : 132, can.totalSaleValue());
             assertEquals(events.subList(i * 20, i * 20 + 20).stream().map(Intake::corpse).toList(), can.contents());

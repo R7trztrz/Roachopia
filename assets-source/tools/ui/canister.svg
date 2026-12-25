@@ -1,7 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
   <title>Sealed dust canister</title>
   <g stroke-linejoin="round" stroke-linecap="round">
-    <rect x="11" y="5" width="42" height="54" rx="8" fill="#fff7e6" stroke="#fff7e6" stroke-width="5"/>
+    <!-- Follow the recessed sides of the jar instead of filling the space between caps. -->
+    <g stroke="#fff7e6" stroke-width="5" fill="#fff7e6">
+      <rect x="15" y="12" width="34" height="40" rx="5"/>
+      <rect x="11" y="5" width="42" height="12" rx="5"/>
+      <rect x="11" y="47" width="42" height="12" rx="5"/>
+    </g>
     <g stroke="#31251f" stroke-width="3">
       <rect x="15" y="12" width="34" height="40" rx="5" fill="#b0dfdf"/>
       <path d="M19 23V39" stroke="#fff8dc"/>

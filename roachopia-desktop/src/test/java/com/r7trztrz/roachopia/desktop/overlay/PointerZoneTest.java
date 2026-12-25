@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.economy.Wallet;
+import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Random;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -43,8 +45,106 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
 @ExtendWith(JavaFxExtension.class)
 class PointerZoneTest {
+    private static void savePreview(Pane pane, String name) throws Exception {
+        var pixels = pane.snapshot(null, null).getPixelReader();
+        var preview = new BufferedImage((int) pane.getWidth(), (int) pane.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < preview.getHeight(); y++) {
+            for (int x = 0; x < preview.getWidth(); x++) {
+                preview.setRGB(x, y, pixels.getArgb(x, y));
+            }
+        }
+        ImageIO.write(preview, "png", Path.of("target", name).toFile());
+    }
+
     @Test
-    void powerVacuumOnlySellsTheRemainingInternalLoad(@TempDir Path root) throws Exception {
+    void launchAtTheTopEdgeArcsIntoView() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var assets = new ToolAssets();
+            var canvas = new Canvas(200, 200);
+            var cans = new CanisterRenderer(canvas, assets);
+            var world = new GameWorld(200, 200);
+            var target = world.spawnRoach().orElseThrow();
+            world.killRoach(target.id(), ToolId.INSECTICIDE, false).orElseThrow();
+            world.update(.25);
+            var body = world.collectCorpse(target.id()).orElseThrow();
+            world.addCanister(DustCanister.eject(4, 4, List.of(body), world.gameTimeSeconds()));
+            world.update(.36 * assets.animations().vacuum().ejectSeconds());
+            cans.render(world, null);
+            var snapshot = new javafx.scene.SnapshotParameters();
+            snapshot.setFill(javafx.scene.paint.Color.TRANSPARENT);
+            var pixels = canvas.snapshot(snapshot, null).getPixelReader();
+            assertEquals(0, pixels.getArgb(4, 4) >>> 24);
+            assertTrue((pixels.getArgb(24, 52) >>> 24) > 0);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void ejectionFollowsTheWorldClockAndSettlesBeforeDragging() throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var assets = new ToolAssets();
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            for (var id : new ToolId[]{ToolId.TONGS, ToolId.SCOOP, ToolId.HAND_VACUUM, ToolId.POWER_VACUUM}) {
+                assertTrue(equipment.unlock(id));
+            }
+            var canvas = new Canvas(200, 200);
+            var pane = new Pane(canvas);
+            new Scene(pane, 200, 200);
+            var world = new GameWorld(200, 200);
+            var tools = new ToolController(equipment, world);
+            tools.toggle(ToolCategory.COLLECTION);
+            var input = new ToolInput(tools, new ToolPointer(canvas), assets.animations());
+            var cans = new CanisterRenderer(canvas, assets);
+            var sprites = new ToolRenderer(canvas, assets);
+            var timeline = new GameplayTimeline(world, tools, new Random(3),
+                    sprites::onCombatEvents, assets.laserSight(), sprites::onCleaningEvent);
+            var target = world.spawnRoach().orElseThrow();
+            target.reposition(85, 130, 0);
+            world.killRoach(target.id(), ToolId.INSECTICIDE, false).orElseThrow();
+            timeline.advance(1.25);
+            var point = new Point2D(85, 130);
+            input.update(point, false);
+            assertTrue(input.press(85, 130, world.gameTimeSeconds()));
+            input.release();
+            assertTrue(tools.ejectCanister());
+            var can = world.canisters().get(0);
+            double duration = assets.animations().vacuum().ejectSeconds();
+            double[] phases = {.12, .38, .72, .86, 1.01};
+            var strip = new BufferedImage(200 * phases.length, 200, BufferedImage.TYPE_INT_ARGB);
+            for (int i = 0; i < phases.length; i++) {
+                double age = phases[i] * duration;
+                timeline.advance(age - can.ageSeconds(world.gameTimeSeconds()));
+                canvas.getGraphicsContext2D().clearRect(0, 0, 200, 200);
+                cans.render(world, null);
+                sprites.advance(world.gameTimeSeconds());
+                sprites.render(input.frame());
+                var pixels = pane.snapshot(null, null).getPixelReader();
+                for (int y = 0; y < 200; y++) {
+                    for (int x = 0; x < 200; x++) {
+                        strip.setRGB(200 * i + x, y, pixels.getArgb(x, y));
+                    }
+                }
+                assertEquals(age, can.ageSeconds(world.gameTimeSeconds()), 1e-9);
+                assertEquals(85, can.x());
+                assertEquals(130, can.y());
+                if (i == 1) {
+                    assertFalse(tools.beginCanisterDrag(85, 130, 23, 29, duration));
+                }
+            }
+            ImageIO.write(strip, "png", Path.of("target", "canister-ejection.png").toFile());
+            tools.putAway();
+            assertTrue(input.press(85, 130, world.gameTimeSeconds()));
+            assertTrue(tools.draggingCanister());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void canisterDragAndVacuumHandoffSettleSeparateLoads(@TempDir Path root) throws Exception {
         var task = new FutureTask<Void>(() -> {
             var canvas = new Canvas(520, 300);
             var assets = new ToolAssets();
@@ -61,7 +161,7 @@ class PointerZoneTest {
             tools.toggle(ToolCategory.COLLECTION);
             var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
                     tools::toggle, tools::putAway);
-            var pane = new Pane(canvas, bar);
+            var pane = new Pane(canvas, bar, cans);
             new Scene(pane, 520, 300);
             pane.applyCss();
             pane.layout();
@@ -86,8 +186,9 @@ class PointerZoneTest {
             input.update(new Point2D(220, 115), false);
             assertTrue(tools.ejectCanister());
             assertEquals(6, world.canisters().get(1).count());
-            input.update(new Point2D(105, 115), false);
-            assertTrue(input.press(105, 115, world.gameTimeSeconds()));
+            // Restart beside the ejected canister, still inside the vacuum's pickup radius.
+            input.update(new Point2D(60, 115), false);
+            assertTrue(input.press(60, 115, world.gameTimeSeconds()));
             timeline.advance(.45);
             input.release();
             input.update(new Point2D(345, 115), false);
@@ -97,22 +198,49 @@ class PointerZoneTest {
             vacuum.advance(world.gameTimeSeconds());
             sprites.advance(world.gameTimeSeconds());
             renderer.render(world);
-            cans.render(world.canisters());
+            cans.render(world, null);
             vacuum.render(input.frame());
             sprites.render(input.frame());
-            var pixels = pane.snapshot(null, null).getPixelReader();
-            var preview = new BufferedImage(520, 300, BufferedImage.TYPE_INT_ARGB);
-            for (int y = 0; y < 300; y++) {
-                for (int x = 0; x < 520; x++) {
-                    preview.setRGB(x, y, pixels.getArgb(x, y));
-                }
-            }
-            ImageIO.write(preview, "png", Path.of("target", "power-vacuum-preview.png").toFile());
+            savePreview(pane, "power-vacuum-preview.png");
             var shop = (Button) bar.lookup("#toolbar-shop");
-            input.update(shop.localToScene(shop.getWidth() / 2, shop.getHeight() / 2), false);
-            assertEquals(15, wallet.balance());
-            assertEquals(2, world.canisters().size());
+            var center = shop.localToScene(shop.getWidth() / 2, shop.getHeight() / 2);
+            var overBar = bar.localToScene(155, 40);
+            // The jar wins over the loaded vacuum and travels above the toolbar.
+            assertTrue(input.press(105, 115, world.gameTimeSeconds()));
+            input.drag(overBar, false);
+            assertEquals(PointerZone.TOOLBAR, input.zone());
+            assertNull(input.frame().followingTool());
+            renderer.render(world);
+            cans.render(world, tools.canisterDrag().orElseThrow());
+            assertTrue(cans.isVisible());
+            assertEquals(overBar.getX(), cans.getLayoutX());
+            assertEquals(overBar.getY(), cans.getLayoutY());
+            savePreview(pane, "canister-drag-preview.png");
+            input.drag(center, false);
+            input.update(center, false);
+            input.release();
+            assertEquals(100, wallet.balance());
+            assertEquals(1, world.canisters().size());
+            assertEquals(3, tools.vacuumLoad(ToolId.POWER_VACUUM).size());
+            input.update(new Point2D(345, 115), false);
+            input.update(center, false);
+            assertEquals(115, wallet.balance());
             assertTrue(tools.vacuumLoad(ToolId.POWER_VACUUM).isEmpty());
+
+            tools.putAway();
+            assertTrue(input.press(220, 115, world.gameTimeSeconds()));
+            input.drag(overBar, false);
+            input.release();
+            assertEquals(115, world.canisters().get(0).y());
+            assertTrue(input.press(220, 115, world.gameTimeSeconds()));
+            input.drag(new Point2D(125, 105), false);
+            input.release();
+            assertTrue(input.press(125, 105, world.gameTimeSeconds()));
+            // One long segment crosses the entire shop between pointer events.
+            input.drag(new Point2D(center.getX() + 35, center.getY() + 15), false);
+            input.release();
+            assertEquals(145, wallet.balance());
+            assertTrue(world.canisters().isEmpty());
             return null;
         });
         Platform.runLater(task);

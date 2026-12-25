@@ -45,7 +45,18 @@ final class ToolInput {
     boolean press(double x, double y, double now) {
         var tool = tools.selectedTool().orElse(null);
         var point = new Point2D(x, y);
-        if (tool == null || pointer.zoneAt(point) != PointerZone.PLAYFIELD) {
+        if (pointer.zoneAt(point) != PointerZone.PLAYFIELD) {
+            return false;
+        }
+        if (tools.beginCanisterDrag(x, y, CanisterRenderer.HALF_WIDTH, CanisterRenderer.HALF_HEIGHT,
+                animations.vacuum().ejectSeconds())) {
+            zone = PointerZone.PLAYFIELD;
+            visibleTool = null;
+            active = false;
+            pointer.show(point);
+            return true;
+        }
+        if (tool == null || tools.draggingCanister()) {
             return false;
         }
         if (tool.spec() instanceof ToolSpec.GrabSpec || tool.spec() instanceof ToolSpec.ScoopSpec) {
@@ -73,6 +84,10 @@ final class ToolInput {
 
     /** Keep wipe reversals and final drop coordinates even between simulation frames. */
     void drag(Point2D position, boolean draggingToolbar) {
+        if (tools.draggingCanister()) {
+            update(position, draggingToolbar);
+            return;
+        }
         var held = tools.activeContinuousTool().orElse(null);
         // Keep timed movement on frame samples, but stop or sell immediately at controls.
         if (tools.selectedTool().filter(tool -> tool.spec() instanceof ToolSpec.VacuumSpec).isPresent()
@@ -87,13 +102,20 @@ final class ToolInput {
     }
 
     void release() {
+        if (tools.draggingCanister()) {
+            if (zone == PointerZone.PLAYFIELD) {
+                tools.dropCanister();
+            }
+            clear();
+        }
         tools.release();
         active = false;
     }
 
     void update(Point2D position, boolean draggingToolbar) {
         var held = tools.activeContinuousTool().orElse(null);
-        if (!draggingToolbar && held != null && held.spec() instanceof ToolSpec.ScoopSpec
+        if (!draggingToolbar && (tools.draggingCanister()
+                || held != null && held.spec() instanceof ToolSpec.ScoopSpec)
                 && position != null && pointer.zoneAt(position) != PointerZone.OUTSIDE) {
             // Catch controls crossed entirely between two drag events. Only zone changes
             // split the exact ground sweep, so long unobstructed drags still scan once.
@@ -106,7 +128,7 @@ final class ToolInput {
                 var sample = new Point2D(x + dx * i / steps, y + dy * i / steps);
                 if (pointer.zoneAt(sample) != zone) {
                     updateSample(sample, false);
-                    if (!active) {
+                    if (!active && !tools.draggingCanister()) {
                         break;
                     }
                 }
@@ -122,6 +144,20 @@ final class ToolInput {
         boolean scooping = active && held.spec() instanceof ToolSpec.ScoopSpec;
         var previous = zone;
         zone = pointer.zoneAt(position);
+        // A sealed load owns the entire gesture, even when the equipped vacuum is also loaded.
+        if (tools.draggingCanister()) {
+            if (draggingToolbar || zone == PointerZone.OUTSIDE) {
+                tools.release();
+                clear();
+            } else {
+                tools.moveTo(position.getX(), position.getY(), false);
+                pointer.show(position);
+                if (zone == PointerZone.SHOP && tools.sellCanister()) {
+                    clear();
+                }
+            }
+            return;
+        }
         if (scooping && !draggingToolbar && zone != PointerZone.OUTSIDE && previous == PointerZone.PLAYFIELD
                 && zone != PointerZone.PLAYFIELD) {
             // Finish the playable portion of a fast drag before settling a shop handoff.

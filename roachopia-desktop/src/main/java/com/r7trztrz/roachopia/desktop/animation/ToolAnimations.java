@@ -99,10 +99,12 @@ public record ToolAnimations(int schemaVersion, double impactSeconds, Impact imp
      *
      * @author Simon Tian
      */
-    public record Vacuum(double travelSeconds, double spinDegrees, double flowSeconds, double flowRadius) {
+    public record Vacuum(double travelSeconds, double spinDegrees, double flowSeconds, double flowRadius,
+                         double ejectSeconds, double ejectHeight, double bounceHeight) {
         public Vacuum {
             if (!positive(travelSeconds) || !positive(spinDegrees) || !positive(flowSeconds)
-                    || !positive(flowRadius)) {
+                    || !positive(flowRadius) || !positive(ejectSeconds) || !positive(ejectHeight)
+                    || !positive(bounceHeight) || bounceHeight >= ejectHeight) {
                 throw new IllegalArgumentException("Invalid vacuum animation");
             }
         }

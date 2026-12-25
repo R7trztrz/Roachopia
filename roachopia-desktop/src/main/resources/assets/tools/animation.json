@@ -5,7 +5,10 @@
     "travelSeconds": 0.18,
     "spinDegrees": 172,
     "flowSeconds": 0.39,
-    "flowRadius": 54
+    "flowRadius": 54,
+    "ejectSeconds": 0.36,
+    "ejectHeight": 56,
+    "bounceHeight": 8
   },
   "scoop": {
     "liftSeconds": 0.10,

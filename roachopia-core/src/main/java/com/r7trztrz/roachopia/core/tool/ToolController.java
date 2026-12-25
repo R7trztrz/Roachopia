@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.core.tool;
 
 import com.r7trztrz.roachopia.core.collection.CollectionSystem;
+import com.r7trztrz.roachopia.core.collection.CollectionSystem.CanisterDrag;
 import com.r7trztrz.roachopia.core.collection.Intake;
 import com.r7trztrz.roachopia.core.economy.Equipment;
 import com.r7trztrz.roachopia.core.economy.SaleService;
@@ -182,10 +183,45 @@ public final class ToolController {
                 : Double.POSITIVE_INFINITY;
     }
 
+    /** A fresh pointer press may select a canister before starting a collection tool. */
+    public boolean beginCanisterDrag(double x, double y, double halfWidth, double halfHeight, double minimumAge) {
+        synchronizeEquipment();
+        if (input.pressed() || (selected != null && selected != ToolCategory.COLLECTION)
+                || !collection.beginDrag(x, y, halfWidth, halfHeight, minimumAge)) {
+            return false;
+        }
+        input.moveTo(x, y);
+        input.press(selected == null ? 0 : equipment.revision(selected), null);
+        return true;
+    }
+
+    public boolean draggingCanister() {
+        return collection.dragging();
+    }
+
+    public Optional<CanisterDrag> canisterDrag() {
+        return collection.dragAt(x(), y());
+    }
+
+    public void dropCanister() {
+        synchronizeEquipment();
+        collection.dropCanister(x(), y());
+    }
+
+    public boolean sellCanister() {
+        synchronizeEquipment();
+        if (!sales.sellCanister()) {
+            return false;
+        }
+        input.release();
+        return true;
+    }
+
     /** Loaded vacuums can be sold even after the trigger was released. */
     public boolean sellVacuum() {
         var tool = selectedTool().orElse(null);
-        if (tool == null || !(tool.spec() instanceof ToolSpec.VacuumSpec) || !sales.sellVacuum(tool.id())) {
+        if (collection.dragging() || tool == null || !(tool.spec() instanceof ToolSpec.VacuumSpec)
+                || !sales.sellVacuum(tool.id())) {
             return false;
         }
         input.release();
@@ -213,13 +249,14 @@ public final class ToolController {
     /** Ejects the current power vacuum's load, including when the trigger is released. */
     public boolean ejectCanister() {
         var tool = selectedTool().orElse(null);
-        return tool != null && collection.ejectCanister(tool, x(), y());
+        return !collection.dragging() && tool != null && collection.ejectCanister(tool, x(), y());
     }
 
     /** Discards pending desktop interactions without emptying equipped vacuum storage. */
     public void clearDesktop() {
         pending.clear();
         input.clear();
+        collection.cancelDrag();
         collection.discardCarried();
         selected = null;
         world.clear();
@@ -227,6 +264,7 @@ public final class ToolController {
 
     public void release() {
         input.release();
+        collection.cancelDrag();
         collection.dropCarried(x(), y());
     }
 }

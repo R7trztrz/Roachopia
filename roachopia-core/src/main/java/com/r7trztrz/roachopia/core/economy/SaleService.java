@@ -27,6 +27,10 @@ public final class SaleService {
         return settle(collection.carriedCorpses(), collection::discardCarried);
     }
 
+    public boolean sellCanister() {
+        return collection.sellDragged(wallet::credit);
+    }
+
     public boolean sellVacuum(ToolId id) {
         return settle(collection.vacuumLoad(id), () -> collection.clearVacuumLoad(id));
     }

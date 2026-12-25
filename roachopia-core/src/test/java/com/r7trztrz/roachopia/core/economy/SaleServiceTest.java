@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.core.economy;
 
 import com.r7trztrz.roachopia.core.collection.CollectionSystem;
 import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -10,6 +11,7 @@ import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
@@ -36,6 +38,90 @@ class SaleServiceTest {
         var target = world.spawnRoach().orElseThrow();
         target.reposition(200, 200, 0);
         return world.killRoach(target.id(), SLIPPER, true).orElseThrow().corpse();
+    }
+
+    private DustCanister seal(long... prices) {
+        var bodies = Arrays.stream(prices).mapToObj(this::kill).toList();
+        world.update(.25);
+        bodies.forEach(body -> world.collectCorpse(body.id()).orElseThrow());
+        var can = DustCanister.eject(200, 200, bodies);
+        world.addCanister(can);
+        return can;
+    }
+
+    @Test
+    void draggingByTheRimCannotStrandTheCanisterOutsideTheWorld() {
+        var can = seal(5);
+        assertTrue(collection.beginDrag(220, 225, 23, 29, 0));
+        collection.dropCanister(1, 1);
+        assertEquals(0, can.x());
+        assertEquals(0, can.y());
+        assertTrue(collection.beginDrag(5, 5, 23, 29, 0));
+    }
+
+    @Test
+    void topmostCanisterKeepsItsGripOffsetAndSellsOnlyOnce() {
+        var lower = seal(5);
+        var upper = seal(5, 97);
+        var tools = new ToolController(new Equipment(catalog), world, wallet);
+        assertTrue(tools.beginCanisterDrag(210, 190, 23, 29, 0));
+        assertFalse(tools.beginCanisterDrag(200, 200, 23, 29, 0));
+        tools.moveTo(310, 240);
+        var drag = tools.canisterDrag().orElseThrow();
+        assertEquals(upper.id(), drag.id());
+        assertEquals(300, drag.x());
+        assertEquals(250, drag.y());
+        assertEquals(200, upper.x());
+        tools.dropCanister();
+        tools.release();
+        assertEquals(300, upper.x());
+        assertEquals(250, upper.y());
+        assertFalse(tools.sellCanister());
+        assertTrue(tools.beginCanisterDrag(300, 250, 23, 29, 0));
+        assertTrue(tools.sellCanister());
+        assertFalse(tools.sellCanister());
+        tools.release();
+        assertEquals(102, wallet.balance());
+        assertEquals(List.of(lower), world.canisters());
+    }
+
+    @Test
+    void canisterGestureCannotStealCargoOrSurviveCancellation() {
+        var can = seal(13);
+        var tools = new ToolController(new Equipment(catalog), world, wallet);
+        for (var slot : List.of(ToolCategory.COMBAT, ToolCategory.CLEANING)) {
+            tools.toggle(slot);
+            assertFalse(tools.beginCanisterDrag(200, 200, 23, 29, 0));
+        }
+        tools.toggle(ToolCategory.COLLECTION);
+        kill(5);
+        world.update(.25);
+        assertTrue(tools.press(200, 200));
+        assertFalse(tools.beginCanisterDrag(200, 200, 23, 29, 0));
+        tools.release();
+        assertTrue(tools.beginCanisterDrag(200, 200, 23, 29, 0));
+        tools.moveTo(400, 300);
+        tools.putAway();
+        assertEquals(200, can.x());
+        assertFalse(tools.sellCanister());
+        assertTrue(tools.beginCanisterDrag(200, 200, 23, 29, 0));
+        tools.clearDesktop();
+        tools.release();
+        assertTrue(world.canisters().isEmpty());
+        assertFalse(tools.sellCanister());
+        assertEquals(0, wallet.balance());
+    }
+
+    @Test
+    void failedCreditAndRemovedCanisterCannotConsumeOrDuplicateValue() {
+        var can = seal(12);
+        wallet.credit(Long.MAX_VALUE - 10);
+        assertTrue(collection.beginDrag(200, 200, 23, 29, 0));
+        assertThrows(ArithmeticException.class, sales::sellCanister);
+        assertEquals(List.of(can), world.canisters());
+        world.collectCanister(can.id()).orElseThrow();
+        assertFalse(sales.sellCanister());
+        assertEquals(Long.MAX_VALUE - 10, wallet.balance());
     }
 
     @Test

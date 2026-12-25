@@ -22,6 +22,17 @@ class ToolAssetsTest {
     private static final String MANIFEST = "/assets/tools/visuals.json";
 
     @Test
+    void jarRimFollowsTheNarrowerBodyBetweenTheCaps() throws IOException {
+        var icon = new ToolAssets().icon(ToolVisuals.Icon.CANISTER);
+        var pixels = icon.getPixelReader();
+        int unit = (int) icon.getWidth() / 64;
+        for (int x : new int[]{10, 53}) {
+            assertEquals(0, pixels.getArgb(x * unit, 32 * unit) >>> 24);
+            assertNotEquals(0, pixels.getArgb(x * unit, 11 * unit) >>> 24);
+        }
+    }
+
+    @Test
     void loadsTheWholeSetAndSharesEachImage() throws IOException {
         var assets = new ToolAssets();
         var images = new HashSet<>();

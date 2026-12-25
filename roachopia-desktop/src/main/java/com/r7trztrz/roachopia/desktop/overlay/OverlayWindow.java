@@ -143,7 +143,7 @@ public final class OverlayWindow {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
-            canisters.render(world.canisters());
+            canisters.render(world, tools.canisterDrag().orElse(null));
             var frame = toolInput.frame();
             vacuum.render(frame);
             toolRenderer.render(frame, carryView);
@@ -168,7 +168,7 @@ public final class OverlayWindow {
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
         root = new OverlayPane(toolbar);
-        root.getChildren().addAll(canvas, toolbar, close, carryView);
+        root.getChildren().addAll(canvas, toolbar, close, carryView, canisters);
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
@@ -273,7 +273,8 @@ public final class OverlayWindow {
         });
         scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
         scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-            if (event.getButton() == MouseButton.SECONDARY && tools.selectedTool().isPresent()) {
+            if (event.getButton() == MouseButton.SECONDARY
+                    && (tools.selectedTool().isPresent() || tools.draggingCanister())) {
                 putAwayTool();
                 event.consume();
             }
@@ -308,7 +309,7 @@ public final class OverlayWindow {
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
         if (selected.isEmpty() && toolInput.clear()) {
             renderer.render(world);
-            canisters.render(world.canisters());
+            canisters.render(world, tools.canisterDrag().orElse(null));
             var frame = toolInput.frame();
             vacuum.render(frame);
             toolRenderer.render(frame, carryView);
@@ -347,6 +348,7 @@ public final class OverlayWindow {
         clearToolInput();
         population.set(0);
         renderer.render(world);
+        canisters.render(world, null);
         developer.refresh(world, wallet.balance());
     }
 
@@ -408,7 +410,7 @@ public final class OverlayWindow {
         if (width >= world.config().baseSize() && height >= world.config().baseSize()) {
             world.resize(width, height);
             renderer.render(world);
-            canisters.render(world.canisters());
+            canisters.render(world, tools.canisterDrag().orElse(null));
         }
     }
 

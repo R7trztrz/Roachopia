@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>Sealed dust canister</title>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <rect x="11" y="5" width="42" height="54" rx="8" fill="#fff7e6" stroke="#fff7e6" stroke-width="5"/>
+    <g stroke="#31251f" stroke-width="3">
+      <rect x="15" y="12" width="34" height="40" rx="5" fill="#b0dfdf"/>
+      <path d="M19 23V39" stroke="#fff8dc"/>
+      <path d="M44 25H48M44 32H48M44 39H48" stroke="#598d9c" stroke-width="2"/>
+      <rect x="11" y="5" width="42" height="12" rx="5" fill="#69be9c"/>
+      <rect x="11" y="47" width="42" height="12" rx="5" fill="#59b28d"/>
+      <rect x="27" y="8" width="10" height="6" rx="2" fill="#fac466" stroke-width="2"/>
+    </g>
+  </g>
+</svg>

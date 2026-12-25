@@ -173,6 +173,7 @@ class OverlayWindowTest {
         boolean developer = Boolean.getBoolean("roachopia.dev");
         var store = new SettingsStore(gameRoot, developer);
         store.save(store.current().withBinding(InputAction.CANCEL_TOOL, "CTRL+Q")
+                .withBinding(InputAction.EJECT_CANISTER, "R")
                 .withBinding(InputAction.SELECT_COMBAT, "F6"));
         var restored = new SettingsStore(gameRoot, developer);
         FutureTask<Void> scenario = new FutureTask<>(() -> {
@@ -189,6 +190,8 @@ class OverlayWindowTest {
                 var shortcuts = overlay.getScene().getAccelerators();
                 assertTrue(shortcuts.containsKey(new KeyCodeCombination(KeyCode.Q, KeyCodeCombination.CONTROL_DOWN)));
                 assertFalse(shortcuts.containsKey(new KeyCodeCombination(KeyCode.ESCAPE)));
+                assertTrue(shortcuts.containsKey(new KeyCodeCombination(KeyCode.R)));
+                assertFalse(shortcuts.containsKey(new KeyCodeCombination(KeyCode.E)));
                 var bar = toolbar();
                 tap(bar, KeyCode.DIGIT1);
                 assertSelected(bar, null);

@@ -59,7 +59,7 @@ final class ToolInput {
             update(point, false);
             return true;
         }
-        if (tool.id() == ToolId.HAND_VACUUM || tool.category() == ToolCategory.CLEANING
+        if (tool.spec() instanceof ToolSpec.VacuumSpec || tool.category() == ToolCategory.CLEANING
                 || tool.spec() instanceof ToolSpec.SprayAttackSpec
                 || tool.spec() instanceof ToolSpec.ChainLightningSpec) {
             return tools.press(x, y);
@@ -75,7 +75,7 @@ final class ToolInput {
     void drag(Point2D position, boolean draggingToolbar) {
         var held = tools.activeContinuousTool().orElse(null);
         // Keep timed movement on frame samples, but stop or sell immediately at controls.
-        if (tools.selectedTool().filter(tool -> tool.id() == ToolId.HAND_VACUUM).isPresent()
+        if (tools.selectedTool().filter(tool -> tool.spec() instanceof ToolSpec.VacuumSpec).isPresent()
                 && pointer.zoneAt(position) != PointerZone.PLAYFIELD) {
             update(position, draggingToolbar);
             return;
@@ -218,7 +218,7 @@ final class ToolInput {
     /** Freeze the requested drawing state so a repaint cannot change or resample input. */
     ToolFrame frame() {
         var selected = tools.selectedTool().orElse(null);
-        int capacity = selected != null && selected.id() == ToolId.HAND_VACUUM
+        int capacity = selected != null
                 && selected.spec() instanceof ToolSpec.VacuumSpec spec ? spec.capacity() : 0;
         int load = capacity == 0 ? 0 : tools.vacuumLoad(selected.id()).size();
         return new ToolFrame(followingTool(), position(), active, strikes, pressedAt, tools.carriedCorpses(),

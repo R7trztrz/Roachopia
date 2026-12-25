@@ -163,6 +163,7 @@
     "SHOP": "ui/shop.png",
     "COIN": "ui/coin.png",
     "GRIP": "ui/grip.png",
-    "FOLD": "ui/fold.png"
+    "FOLD": "ui/fold.png",
+    "CANISTER": "ui/canister.png"
   }
 }

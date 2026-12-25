@@ -236,7 +236,6 @@ class ToolControllerTest {
         assertTrue(tools.carriedCorpses().isEmpty());
         tools.release();
         assertTrue(tools.press(200, 200));
-        assertFalse(tools.collect(third.id()));
         assertEquals(List.of(first, second), tools.carriedCorpses());
         tools.moveTo(120, 240);
         tools.toggle(COMBAT);
@@ -260,7 +259,6 @@ class ToolControllerTest {
         assertTrue(tools.press(200, 200));
         tools.moveTo(400, 200);
         assertFalse(tools.press(400, 200));
-        assertFalse(tools.collect(second.id()));
         assertEquals(List.of(first), tools.carriedCorpses());
         assertEquals(List.of(second), world.corpses());
         tools.release();
@@ -316,7 +314,6 @@ class ToolControllerTest {
         assertEquals(List.of(first), tools.carriedCorpses());
         assertEquals(List.of(underControl, fresh), world.corpses());
         assertEquals(before, live.state());
-        assertFalse(tools.collect(underControl.id()));
         tools.putAway();
         assertTrue(tools.carriedCorpses().isEmpty());
         assertEquals(600, world.corpses().get(2).x());
@@ -335,8 +332,8 @@ class ToolControllerTest {
         assertFalse(tools.ejectCanister());
         tools.putAway();
         select(POWER_VACUUM);
-        tools.press(8, 9);
-        assertTrue(tools.collect(world.corpses().get(0).id()));
+        assertTrue(tools.press(200, 200));
+        assertTrue(world.corpses().isEmpty());
         tools.clearDesktop();
         assertEquals(10, tools.vacuumLoad(HAND_VACUUM).size());
         assertEquals(1, tools.vacuumLoad(POWER_VACUUM).size());
@@ -353,10 +350,8 @@ class ToolControllerTest {
         }
         world.update(.25);
         select(POWER_VACUUM);
-        tools.press(20, 30);
-        for (var corpse : List.copyOf(world.corpses())) {
-            assertTrue(tools.collect(corpse.id()));
-        }
+        assertTrue(tools.press(200, 200));
+        new GameplayTimeline(world, tools, new Random(1), ignored -> {}, ToolFixtures.SIGHT).advance(1.41);
         assertEquals(1, world.canisters().size());
         assertEquals(100L, world.canisters().get(0).totalSaleValue());
         assertEquals(1, tools.vacuumLoad(POWER_VACUUM).size());
@@ -386,7 +381,6 @@ class ToolControllerTest {
         assertTrue(tools.press(target.x(), target.y()));
         world.update(.25);
         assertFalse(tools.press(target.x(), target.y()));
-        assertFalse(tools.collect(target.id()));
         assertTrue(tools.carriedCorpses().isEmpty());
         tools.release();
         assertTrue(tools.press(target.x(), target.y()));

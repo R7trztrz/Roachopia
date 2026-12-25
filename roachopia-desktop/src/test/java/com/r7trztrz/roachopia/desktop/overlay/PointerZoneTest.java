@@ -44,6 +44,82 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(JavaFxExtension.class)
 class PointerZoneTest {
     @Test
+    void powerVacuumOnlySellsTheRemainingInternalLoad(@TempDir Path root) throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var canvas = new Canvas(520, 300);
+            var assets = new ToolAssets();
+            var equipment = new Equipment(ToolCatalogLoader.load());
+            var world = new GameWorld(520, 300);
+            var wallet = new Wallet();
+            var renderer = new GameRenderer(canvas, new RoachAssets());
+            var vacuum = new VacuumEffects(canvas, renderer, assets.animations().vacuum());
+            var cans = new CanisterRenderer(canvas, assets);
+            var tools = new ToolController(equipment, world, wallet, vacuum::add);
+            for (var id : new ToolId[]{ToolId.TONGS, ToolId.SCOOP, ToolId.HAND_VACUUM, ToolId.POWER_VACUUM}) {
+                assertTrue(equipment.unlock(id));
+            }
+            tools.toggle(ToolCategory.COLLECTION);
+            var bar = new FloatingToolbar(assets, equipment, new SettingsStore(root, false),
+                    tools::toggle, tools::putAway);
+            var pane = new Pane(canvas, bar);
+            new Scene(pane, 520, 300);
+            pane.applyCss();
+            pane.layout();
+            bar.relocate(70, 205);
+            var input = new ToolInput(tools, new ToolPointer(canvas, bar), assets.animations());
+            var sprites = new ToolRenderer(canvas, assets);
+            var timeline = new GameplayTimeline(world, tools, new Random(1),
+                    sprites::onCombatEvents, assets.laserSight(), sprites::onCleaningEvent);
+            for (int i = 0; i < 29; i++) {
+                var target = world.spawnRoach().orElseThrow();
+                target.reposition(105, 115, 0);
+                world.killRoach(target.id(), ToolId.INSECTICIDE, false).orElseThrow();
+            }
+            timeline.advance(.25);
+            input.update(new Point2D(105, 115), false);
+            assertTrue(input.press(105, 115, .25));
+            timeline.advance(1.76);
+            assertEquals(20, world.canisters().get(0).count());
+            assertEquals(6, input.frame().vacuumLoad());
+            assertEquals(20, input.frame().vacuumCapacity());
+            input.release();
+            input.update(new Point2D(220, 115), false);
+            assertTrue(tools.ejectCanister());
+            assertEquals(6, world.canisters().get(1).count());
+            input.update(new Point2D(105, 115), false);
+            assertTrue(input.press(105, 115, world.gameTimeSeconds()));
+            timeline.advance(.45);
+            input.release();
+            input.update(new Point2D(345, 115), false);
+            assertEquals(3, input.frame().vacuumLoad());
+            assertEquals(0, wallet.balance());
+
+            vacuum.advance(world.gameTimeSeconds());
+            sprites.advance(world.gameTimeSeconds());
+            renderer.render(world);
+            cans.render(world.canisters());
+            vacuum.render(input.frame());
+            sprites.render(input.frame());
+            var pixels = pane.snapshot(null, null).getPixelReader();
+            var preview = new BufferedImage(520, 300, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 300; y++) {
+                for (int x = 0; x < 520; x++) {
+                    preview.setRGB(x, y, pixels.getArgb(x, y));
+                }
+            }
+            ImageIO.write(preview, "png", Path.of("target", "power-vacuum-preview.png").toFile());
+            var shop = (Button) bar.lookup("#toolbar-shop");
+            input.update(shop.localToScene(shop.getWidth() / 2, shop.getHeight() / 2), false);
+            assertEquals(15, wallet.balance());
+            assertEquals(2, world.canisters().size());
+            assertTrue(tools.vacuumLoad(ToolId.POWER_VACUUM).isEmpty());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
     void handheldVacuumSellsInternalLoadAfterRelease(@TempDir Path root) throws Exception {
         var task = new FutureTask<Void>(() -> {
             var canvas = new Canvas(460, 310);

@@ -72,6 +72,7 @@ public final class OverlayWindow {
     private final ToolRenderer toolRenderer;
     private final CarryView carryView;
     private final VacuumEffects vacuum;
+    private final CanisterRenderer canisters;
     private final EnumSet<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
     private final GameRenderer renderer;
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -98,6 +99,7 @@ public final class OverlayWindow {
         world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         renderer = new GameRenderer(canvas, assets);
         ToolAssets toolAssets = new ToolAssets();
+        canisters = new CanisterRenderer(canvas, toolAssets);
         vacuum = new VacuumEffects(canvas, renderer, toolAssets.animations().vacuum());
         tools = new ToolController(equipment, world, wallet, vacuum::add);
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
@@ -141,6 +143,7 @@ public final class OverlayWindow {
                 metrics.logicComplete();
             }
             renderer.render(world, metrics);
+            canisters.render(world.canisters());
             var frame = toolInput.frame();
             vacuum.render(frame);
             toolRenderer.render(frame, carryView);
@@ -305,6 +308,7 @@ public final class OverlayWindow {
         // Hiding the stage stops the loop, so do not rely on a later frame to erase the pointer.
         if (selected.isEmpty() && toolInput.clear()) {
             renderer.render(world);
+            canisters.render(world.canisters());
             var frame = toolInput.frame();
             vacuum.render(frame);
             toolRenderer.render(frame, carryView);
@@ -404,6 +408,7 @@ public final class OverlayWindow {
         if (width >= world.config().baseSize() && height >= world.config().baseSize()) {
             world.resize(width, height);
             renderer.render(world);
+            canisters.render(world.canisters());
         }
     }
 

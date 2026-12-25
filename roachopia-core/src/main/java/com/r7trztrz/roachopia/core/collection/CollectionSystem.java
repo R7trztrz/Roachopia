@@ -59,7 +59,7 @@ public final class CollectionSystem {
     }
 
     /** Check capacity before asking the world to relinquish a settled corpse. */
-    public boolean collect(ToolDefinition tool, UUID id, double x, double y) {
+    boolean collect(ToolDefinition tool, UUID id, double x, double y) {
         if (!state.canAccept(tool)) {
             return false;
         }

@@ -11,7 +11,6 @@ import com.r7trztrz.roachopia.core.world.GameWorld;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -143,7 +142,7 @@ public final class ToolController {
             collection.grab(tool, x, y);
         } else if (tool.spec() instanceof ToolSpec.ScoopSpec) {
             collection.scoop(tool, x, y, x, y);
-        } else if (tool.id() == ToolId.HAND_VACUUM) {
+        } else if (tool.spec() instanceof ToolSpec.VacuumSpec) {
             collection.vacuum(tool, x, y, x, y, 0);
         }
         return true;
@@ -175,19 +174,10 @@ public final class ToolController {
         return pending.pollReady(world.gameTimeSeconds());
     }
 
-    /** Transfers a target selected by the pickup handler, respecting its death delay. */
-    public boolean collect(UUID id) {
-        Objects.requireNonNull(id, "id");
-        synchronizeEquipment();
-        var tool = input.continuousTool().orElse(null);
-        // Grab and scoop targets must come from the original press or a swept segment.
-        return tool != null && tool.id() == ToolId.POWER_VACUUM && collection.collect(tool, id, x(), y());
-    }
-
     /** Use the interpolated pointer at the current simulation boundary. */
     public double advanceVacuum(double startX, double startY, double remaining) {
         var held = input.continuousTool().orElse(null);
-        return held != null && held.id() == ToolId.HAND_VACUUM
+        return held != null && held.spec() instanceof ToolSpec.VacuumSpec
                 ? collection.vacuum(held, startX, startY, x(), y(), remaining)
                 : Double.POSITIVE_INFINITY;
     }
@@ -195,7 +185,7 @@ public final class ToolController {
     /** Loaded vacuums can be sold even after the trigger was released. */
     public boolean sellVacuum() {
         var tool = selectedTool().orElse(null);
-        if (tool == null || tool.id() != ToolId.HAND_VACUUM || !sales.sellVacuum(tool.id())) {
+        if (tool == null || !(tool.spec() instanceof ToolSpec.VacuumSpec) || !sales.sellVacuum(tool.id())) {
             return false;
         }
         input.release();

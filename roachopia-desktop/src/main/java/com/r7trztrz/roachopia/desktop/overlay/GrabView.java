@@ -33,11 +33,11 @@ final class GrabView extends Group {
     private ToolId current;
     private ToolVisuals.Visual visual;
 
-    GrabView(ToolAssets assets, GameRenderer renderer) {
+    GrabView(ToolAssets assets, GameRenderer renderer, ToolAnimations animations) {
         this.renderer = renderer;
         this.assets = assets;
-        tweezers = assets.animations().tweezers();
-        tongs = assets.animations().tongs();
+        tweezers = animations.tweezers();
+        tongs = animations.tongs();
         getChildren().addAll(rear, bottom, top, front);
         getTransforms().add(mirror);
         setManaged(false);

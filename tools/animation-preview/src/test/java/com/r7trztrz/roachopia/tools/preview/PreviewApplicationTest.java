@@ -14,6 +14,8 @@ import javafx.scene.control.Slider;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -104,6 +106,7 @@ class PreviewApplicationTest {
                 ((Slider) scene.lookup("#seek")).setValue(0.5);
 
                 checkCombat(scene, canvas);
+                checkInteractions(scene);
                 saveWorkspace(scene, "workspace");
             } finally {
                 stage.close();
@@ -112,7 +115,7 @@ class PreviewApplicationTest {
         });
         Platform.startup(scenario);
         try {
-            scenario.get(15, TimeUnit.SECONDS);
+            scenario.get(35, TimeUnit.SECONDS);
         } finally {
             Platform.exit();
         }
@@ -128,6 +131,98 @@ class PreviewApplicationTest {
         var output = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         output.setRGB(0, 0, width, height, pixels, 0, width);
         ImageIO.write(output, "png", new File("target/preview-" + name + ".png"));
+    }
+
+    private static void mouse(Node surface, javafx.event.EventType<MouseEvent> type, double x, double y) {
+        var point = surface.localToScene(x, y);
+        surface.fireEvent(new MouseEvent(type, point.getX(), point.getY(), 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, type != MouseEvent.MOUSE_RELEASED,
+                false, false, false, false, false, null));
+    }
+
+    private static void checkInteractions(Scene scene) throws Exception {
+        var seek = (Slider) scene.lookup("#seek");
+        for (var category : new String[]{"cleaning", "collection"}) {
+            ((Button) scene.lookup("#" + category)).fire();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var result = (Label) scene.lookup("#kills");
+            var ids = category.equals("cleaning")
+                    ? new String[]{"TISSUE", "SPONGE", "BRUSH", "CLEANING_SPRAY", "ELECTRIC_SCRUBBER"}
+                    : new String[]{"TWEEZERS", "TONGS", "SCOOP", "HAND_VACUUM", "POWER_VACUUM"};
+            for (var id : ids) {
+                ((RadioButton) scene.lookup("#" + id)).fire();
+                seek.setValue(0);
+                String initial = result.getText();
+                seek.setValue(.45);
+                String middle = result.getText();
+                if (category.equals("collection") && !id.endsWith("VACUUM")) {
+                    assertFalse(middle.contains("携带  0"), id);
+                }
+                if (id.equals("POWER_VACUUM")) {
+                    seek.setValue(.675);
+                } else if (id.equals("CLEANING_SPRAY")) {
+                    seek.setValue(.20);
+                } else if (id.equals("ELECTRIC_SCRUBBER")) {
+                    seek.setValue(.27);
+                }
+                saveWorkspace(scene, id);
+                seek.setValue(1);
+                if (category.equals("cleaning")) {
+                    assertEquals("污渍  0   ·   耐久  0", result.getText(), id);
+                } else if (id.equals("POWER_VACUUM")) {
+                    assertEquals("机内  3   ·   罐  1", result.getText());
+                } else if (id.equals("HAND_VACUUM")) {
+                    assertEquals("机内  10   ·   罐  0", result.getText());
+                } else {
+                    assertEquals(initial, result.getText());
+                }
+                seek.setValue(.45);
+                assertEquals(middle, result.getText(), id);
+                seek.setValue(0);
+                assertEquals(initial, result.getText(), id);
+                var miss = (CheckBox) scene.lookup("#miss");
+                miss.fire();
+                seek.setValue(.5);
+                assertEquals(initial, result.getText(), id);
+                miss.fire();
+            }
+            var manual = (CheckBox) scene.lookup("#manual");
+            manual.fire();
+            assertTrue(seek.isDisabled());
+            assertFalse(scene.lookup("#interaction").isMouseTransparent());
+            ((Button) scene.lookup("#reset-scene")).fire();
+            scene.getRoot().layout();
+            var surface = scene.lookup("#interaction");
+            ((Slider) scene.lookup("#tool-zoom")).setValue(130);
+            scene.getRoot().layout();
+            if (category.equals("collection")) {
+                mouse(surface, MouseEvent.MOUSE_PRESSED, 230, 155);
+                assertTrue(result.getText().contains("机内  1"), result.getText());
+                mouse(surface, MouseEvent.MOUSE_RELEASED, 230, 155);
+                scene.getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.E,
+                        false, false, false, false));
+                assertEquals("机内  0   ·   罐  1", result.getText());
+                ((RadioButton) scene.lookup("#TONGS")).fire();
+                mouse(surface, MouseEvent.MOUSE_PRESSED, 177, 155);
+                assertTrue(result.getText().contains("携带  2"), result.getText());
+                mouse(surface, MouseEvent.MOUSE_DRAGGED, 250, 160);
+                mouse(surface, MouseEvent.MOUSE_RELEASED, 250, 160);
+                assertTrue(result.getText().contains("携带  0"), result.getText());
+            } else {
+                ((RadioButton) scene.lookup("#TISSUE")).fire();
+                mouse(surface, MouseEvent.MOUSE_PRESSED, 200, 155);
+                mouse(surface, MouseEvent.MOUSE_DRAGGED, 280, 155);
+                mouse(surface, MouseEvent.MOUSE_RELEASED, 280, 155);
+                assertTrue(result.getText().contains("耐久  14"), result.getText());
+            }
+            ((Slider) scene.lookup("#tool-zoom")).setValue(100);
+            saveWorkspace(scene, category + "-manual");
+            manual.fire();
+            assertFalse(seek.isDisabled());
+        }
+        ((Button) scene.lookup("#characters")).fire();
+        scene.getRoot().layout();
     }
 
     private static void checkCombat(Scene scene, Canvas canvas) throws Exception {

@@ -31,10 +31,14 @@ final class CarryView extends Group {
     private final Scale mirror;
 
     CarryView(ToolAssets assets, GameRenderer renderer) {
+        this(assets, renderer, assets.animations());
+    }
+
+    CarryView(ToolAssets assets, GameRenderer renderer, ToolAnimations animations) {
         this.renderer = renderer;
-        grab = new GrabView(assets, renderer);
+        grab = new GrabView(assets, renderer, animations);
         visual = assets.visual(ToolId.SCOOP);
-        animation = assets.animations().scoop();
+        animation = animations.scoop();
         var tray = new ImageView(assets.image(ToolId.SCOOP));
         var lip = new ImageView(assets.foreground(ToolId.SCOOP).orElseThrow());
         for (var part : List.of(tray, lip)) {

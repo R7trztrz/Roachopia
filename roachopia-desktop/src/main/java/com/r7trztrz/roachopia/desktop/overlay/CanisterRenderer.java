@@ -19,7 +19,6 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
-
 /**
  * Paints sealed canisters in world order, independently of the selected tool.
  *
@@ -39,8 +38,12 @@ final class CanisterRenderer extends Group {
     private final ToolVisuals.Visual vacuum;
 
     CanisterRenderer(Canvas canvas, ToolAssets assets) {
+        this(canvas, assets, assets.animations().vacuum());
+    }
+
+    CanisterRenderer(Canvas canvas, ToolAssets assets, ToolAnimations.Vacuum settings) {
         this.canvas = canvas;
-        animation = assets.animations().vacuum();
+        animation = settings;
         vacuum = assets.visual(ToolId.POWER_VACUUM);
         texture = assets.icon(ToolVisuals.Icon.CANISTER);
         var image = new ImageView(texture);

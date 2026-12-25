@@ -103,6 +103,7 @@ public final class OverlayWindow {
         vacuum = new VacuumEffects(canvas, renderer, toolAssets.animations().vacuum());
         tools = new ToolController(equipment, world, wallet, vacuum::add);
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
+        tools.onSale(toolbar::recordSale);
         Button close = createCloseButton();
         toolInput = new ToolInput(tools, new ToolPointer(canvas, toolbar, close), toolAssets.animations());
         toolRenderer = new ToolRenderer(canvas, toolAssets);
@@ -132,7 +133,7 @@ public final class OverlayWindow {
             toolInput.advance(world.gameTimeSeconds());
             toolRenderer.advance(world.gameTimeSeconds());
             vacuum.advance(world.gameTimeSeconds());
-            toolbar.updateProceeds(wallet.balance(), world.gameTimeSeconds());
+            toolbar.updateProceeds(world.gameTimeSeconds());
             if (position == null) {
                 world.clearMouse();
             } else {
@@ -346,7 +347,7 @@ public final class OverlayWindow {
         carryView.setVisible(false);
         toolRenderer.clear();
         vacuum.clear();
-        toolbar.clearProceeds(wallet.balance());
+        toolbar.clearProceeds();
         timeline.clearDesktop();
         clearToolInput();
         population.set(0);

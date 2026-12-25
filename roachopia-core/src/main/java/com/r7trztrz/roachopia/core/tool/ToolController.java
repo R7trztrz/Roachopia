@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.core.collection.CollectionSystem;
 import com.r7trztrz.roachopia.core.collection.CollectionSystem.CanisterDrag;
 import com.r7trztrz.roachopia.core.collection.Intake;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.SaleResult;
 import com.r7trztrz.roachopia.core.economy.SaleService;
 import com.r7trztrz.roachopia.core.economy.Wallet;
 import com.r7trztrz.roachopia.core.entity.Corpse;
@@ -36,6 +37,7 @@ public final class ToolController {
     private final ToolActionQueue pending = new ToolActionQueue();
     private final CollectionSystem collection;
     private final SaleService sales;
+    private Consumer<SaleResult> onSale = ignored -> {};
     private ToolCategory selected;
 
     public ToolController(Equipment equipment, GameWorld world) {
@@ -220,31 +222,32 @@ public final class ToolController {
 
     public boolean sellCanister() {
         synchronizeEquipment();
-        if (!sales.sellCanister()) {
-            return false;
-        }
-        input.release();
-        return true;
+        return completeSale(sales.sellCanister());
     }
 
     /** Loaded vacuums can be sold even after the trigger was released. */
     public boolean sellVacuum() {
         var tool = selectedTool().orElse(null);
-        if (collection.dragging() || tool == null || !(tool.spec() instanceof ToolSpec.VacuumSpec)
-                || !sales.sellVacuum(tool.id())) {
-            return false;
-        }
-        input.release();
-        return true;
+        return !collection.dragging() && tool != null && tool.spec() instanceof ToolSpec.VacuumSpec
+                && completeSale(sales.sellVacuum(tool.id()));
     }
 
     /** End a successful handoff before a later mouse release can drop the same bodies. */
     public boolean sellCarried() {
         synchronizeEquipment();
-        if (!sales.sellCarried()) {
+        return completeSale(sales.sellCarried());
+    }
+
+    public void onSale(Consumer<SaleResult> listener) {
+        onSale = Objects.requireNonNull(listener);
+    }
+
+    private boolean completeSale(Optional<SaleResult> result) {
+        if (result.isEmpty()) {
             return false;
         }
         input.release();
+        onSale.accept(result.orElseThrow());
         return true;
     }
 

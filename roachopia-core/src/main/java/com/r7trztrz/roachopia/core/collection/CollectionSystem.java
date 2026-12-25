@@ -173,14 +173,14 @@ public final class CollectionSystem {
     }
 
     /** Validate ownership before crediting. A failed credit leaves the original canister intact. */
-    public boolean sellDragged(LongConsumer credit) {
+    public Optional<DustCanister> sellDragged(LongConsumer credit) {
         if (dragged == null || !world.canisters().contains(dragged)) {
-            return false;
+            return Optional.empty();
         }
         credit.accept(dragged.totalSaleValue());
-        world.collectCanister(dragged.id());
+        var sold = world.collectCanister(dragged.id());
         cancelDrag();
-        return true;
+        return sold;
     }
 
     public boolean ejectCanister(ToolDefinition tool, double x, double y) {

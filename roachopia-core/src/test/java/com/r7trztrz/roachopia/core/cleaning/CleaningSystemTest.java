@@ -168,6 +168,26 @@ class CleaningSystemTest {
     }
 
     @Test
+    void poweredSweepTimestampsCyclesAndDiscardsContactAfterExit() {
+        select(ToolId.ELECTRIC_SCRUBBER);
+        var target = new Stain(java.util.UUID.randomUUID(), 400, 200, Stain.Shape.ROUND, 0, 128, 20);
+        world.addStain(target);
+        // Cross a 256-unit contact diameter in 0.8 seconds and leave both endpoints outside.
+        tools.press(240, 200);
+        tools.moveTo(560, 200);
+        timeline.advance(1, 240, 200);
+        assertEquals(10, target.durability());
+        assertEquals(2, events.size());
+        assertEquals(.42, events.get(0).timeSeconds(), 1e-10);
+        assertEquals(.74, events.get(1).timeSeconds(), 1e-10);
+        tools.moveTo(400, 200);
+        timeline.advance(.3);
+        assertEquals(10, target.durability());
+        timeline.advance(.02);
+        assertEquals(5, target.durability());
+    }
+
+    @Test
     void approachCreditsOnlyTimeInsideTheContactCircle() {
         select(ToolId.ELECTRIC_SCRUBBER);
         var direct = stain(200, 200);

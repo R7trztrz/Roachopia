@@ -60,6 +60,8 @@ class ToolAssetsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"0.87|1.2", "combat/slipper.png|../slipper.png",
+            "\"wheelRadius\": 0.34375|\"wheelRadius\": 0.5",
+            "\"trayUnits\": 140|\"trayUnits\": 0", "\"jawOverlap\": 0.03|\"jawOverlap\": -1",
             "collection/tongs-front.png|collection/scoop-front.png", "ui/fold.png|../fold.png",
             "\"width\": 112|\"width\": 0", "\"schemaVersion\": 1|\"schemaVersion\": 2"})
     void rejectsInvalidVisuals(String mutation) throws IOException {

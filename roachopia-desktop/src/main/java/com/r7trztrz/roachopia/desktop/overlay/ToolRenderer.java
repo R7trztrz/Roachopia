@@ -32,7 +32,7 @@ public final class ToolRenderer {
     public ToolRenderer(Canvas canvas, ToolAssets assets, ToolAnimations animations) {
         this.canvas = canvas;
         this.assets = assets;
-        cleaning = new CleaningEffects(animations.cleaning(), assets.visual(ToolId.CLEANING_SPRAY));
+        cleaning = new CleaningEffects(animations.cleaning(), assets.visual(ToolId.CLEANING_SPRAY), assets.geometry());
         effects = new StrikeEffects(animations);
         spray = new SprayEffects(animations.spray());
         laser = new LaserEffects(assets, animations.laser());

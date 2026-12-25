@@ -58,26 +58,26 @@ final class GrabView extends Group {
         front.setFitWidth(w);
         front.setFitHeight(h);
         if (id == ToolId.TWEEZERS) {
-            // Split the 44-degree shaft and rotate around the SVG hinge at (128, 12).
-            rear.setClip(new Polygon(0, 0, w, 0, w, .03 * h, .03 * w, h, 0, h));
+            double overlap = assets.geometry().jawOverlap();
+            rear.setClip(new Polygon(0, 0, w, 0, w, overlap * h, overlap * w, h, 0, h));
             pivot(rearAngle, w, h);
             pivot(frontAngle, w, h);
             rear.getTransforms().setAll(rearAngle);
             front.getTransforms().setAll(frontAngle);
         } else {
-            // Compress across the 38-degree shaft in the original artwork's local axes.
+            // Compress across the shaft in the original artwork’s local axes.
             rear.setClip(null);
-            var align = new Rotate(38, w / 2, h / 2);
-            var restore = new Rotate(-38, w / 2, h / 2);
+            var align = new Rotate(assets.geometry().tongAngle(), w / 2, h / 2);
+            var restore = new Rotate(-assets.geometry().tongAngle(), w / 2, h / 2);
             squeeze.setPivotX(w / 2);
             rear.getTransforms().setAll(align, squeeze, restore);
             front.getTransforms().setAll(align, squeeze, restore);
         }
     }
 
-    private static void pivot(Rotate angle, double width, double height) {
-        angle.setPivotX(width * .815);
-        angle.setPivotY(height * .174);
+    private void pivot(Rotate angle, double width, double height) {
+        angle.setPivotX(width * assets.geometry().hinge().x());
+        angle.setPivotY(height * assets.geometry().hinge().y());
     }
 
     void draw(ToolFrame frame, double now, double canvasWidth) {

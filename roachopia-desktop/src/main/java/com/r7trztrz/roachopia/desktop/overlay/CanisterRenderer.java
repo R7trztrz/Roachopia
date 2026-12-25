@@ -36,6 +36,7 @@ final class CanisterRenderer extends Group {
     private final Image texture;
     private final ToolAnimations.Vacuum animation;
     private final ToolVisuals.Visual vacuum;
+    private final ToolVisuals.Point origin;
 
     CanisterRenderer(Canvas canvas, ToolAssets assets) {
         this(canvas, assets, assets.animations().vacuum());
@@ -44,6 +45,7 @@ final class CanisterRenderer extends Group {
     CanisterRenderer(Canvas canvas, ToolAssets assets, ToolAnimations.Vacuum settings) {
         this.canvas = canvas;
         animation = settings;
+        origin = assets.geometry().canisterOrigin();
         vacuum = assets.visual(ToolId.POWER_VACUUM);
         texture = assets.icon(ToolVisuals.Icon.CANISTER);
         var image = new ImageView(texture);
@@ -104,8 +106,8 @@ final class CanisterRenderer extends Group {
     /** Launch from the housing, then rebound once at the original nozzle location. */
     private void drawLaunch(GraphicsContext g, DustCanister can, double phase) {
         double side = vacuum.mirrored(can.x(), can.y(), canvas.getWidth()) ? -1 : 1;
-        double startX = side * vacuum.width() * (.54 - vacuum.hotspot().x());
-        double startY = vacuum.height() * (.49 - vacuum.hotspot().y());
+        double startX = side * vacuum.width() * (origin.x() - vacuum.hotspot().x());
+        double startY = vacuum.height() * (origin.y() - vacuum.hotspot().y());
         double direction = can.y() < animation.ejectHeight() + HALF_HEIGHT - startY / 2 ? 1 : -1;
         double flight = Math.min(1, phase / .72);
         double bounce = Math.max(0, (phase - .72) / .28);

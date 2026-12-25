@@ -67,6 +67,10 @@ public final class ToolAssets {
         return laserSight;
     }
 
+    public ToolVisuals.Geometry geometry() {
+        return visuals.geometry();
+    }
+
     public ToolAnimations animations() {
         return animations;
     }

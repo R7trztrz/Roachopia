@@ -10,7 +10,7 @@ import java.util.Map;
  *
  * @author Simon Tian
  */
-public record ToolVisuals(int schemaVersion, Map<ToolId, Visual> tools,
+public record ToolVisuals(int schemaVersion, Geometry geometry, Map<ToolId, Visual> tools,
                           Map<ToolId, String> foreground, Map<Icon, String> icons) {
     /** Shared toolbar, shop and collection artwork.
      * @author Simon Tian
@@ -67,7 +67,31 @@ public record ToolVisuals(int schemaVersion, Map<ToolId, Visual> tools,
         }
     }
 
+    /**
+     * Texture landmarks are normalized. Tray offsets use the unrotated SVG coordinate system.
+     *
+     * @author Simon Tian
+     */
+    public record Geometry(Point nozzle, Point wheelCenter, double wheelRadius, Point hinge, double jawOverlap,
+                           double tongAngle, double scoopAngle, double trayUnits, double rowSpacing,
+                           double backRow, double singleRow, double frontRow, Point canisterOrigin) {
+        public Geometry {
+            if (!nozzle.normalized() || !wheelCenter.normalized() || !hinge.normalized()
+                    || !canisterOrigin.normalized() || !Visual.positive(wheelRadius)
+                    || wheelCenter.x() < wheelRadius || wheelCenter.x() + wheelRadius > 1
+                    || wheelCenter.y() < wheelRadius || wheelCenter.y() + wheelRadius > 1
+                    || !(jawOverlap >= 0 && jawOverlap <= 1) || !Double.isFinite(tongAngle)
+                    || !Double.isFinite(scoopAngle) || !Visual.positive(trayUnits) || !Visual.positive(rowSpacing)
+                    || !(0 <= backRow && backRow <= singleRow && singleRow <= frontRow && frontRow < trayUnits)) {
+                throw new IllegalArgumentException("Invalid tool geometry");
+            }
+        }
+    }
+
     public ToolVisuals {
+        if (geometry == null) {
+            throw new IllegalArgumentException("Missing tool geometry");
+        }
         tools = Map.copyOf(tools);
         icons = Map.copyOf(icons);
         foreground = Map.copyOf(foreground);

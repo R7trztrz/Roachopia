@@ -23,11 +23,13 @@ final class CleaningEffects {
     private static final Color MINT = Color.web("#4cb7aa");
     private static final Color MIST = Color.web("#a6edffad");
     private final ToolVisuals.Visual bottle;
+    private final ToolVisuals.Geometry geometry;
     private final ToolAnimations.Cleaning animation;
     private final List<CleaningEvent> particles = new ArrayList<>();
     private double lastSpray = Double.NEGATIVE_INFINITY;
 
-    CleaningEffects(ToolAnimations.Cleaning animation, ToolVisuals.Visual bottle) {
+    CleaningEffects(ToolAnimations.Cleaning animation, ToolVisuals.Visual bottle, ToolVisuals.Geometry geometry) {
+        this.geometry = geometry;
         this.bottle = bottle;
         this.animation = animation;
     }
@@ -62,7 +64,7 @@ final class CleaningEffects {
                     mist(g, event, progress);
                     continue;
                 }
-                for (int i = 0; i < 12; i++) {
+                for (int i = 0; i < animation.foamCount(); i++) {
                     double radius = 24 + progress * (30 + i % 4 * 7);
                     double x = event.x() + Math.cos(i * 2.4) * radius;
                     double y = event.y() + Math.sin(i * 2.4) * radius;
@@ -92,11 +94,11 @@ final class CleaningEffects {
     /** Send droplets through a shallow cone and fade them at the end of their flight. */
     private void mist(GraphicsContext g, CleaningEvent event, double progress) {
         double side = bottle.mirrored(event.x(), event.y(), g.getCanvas().getWidth()) ? -1 : 1;
-        // The nozzle tip is at (15, 28) in the rotated 128-unit bottle artwork.
-        double dx = side * (bottle.pointerOffset().x() + (15.0 / 128 - bottle.hotspot().x()) * bottle.width());
-        double dy = bottle.pointerOffset().y() + (28.0 / 128 - bottle.hotspot().y()) * bottle.height();
-        for (int i = 0; i < 36; i++) {
-            double age = progress - i * .005;
+        // Keep emission aligned with the mirrored bottle landmark.
+        double dx = side * (bottle.pointerOffset().x() + (geometry.nozzle().x() - bottle.hotspot().x()) * bottle.width());
+        double dy = bottle.pointerOffset().y() + (geometry.nozzle().y() - bottle.hotspot().y()) * bottle.height();
+        for (int i = 0; i < animation.mistCount(); i++) {
+            double age = progress - i * .18 / animation.mistCount();
             double travel = age / (.35 + (i * 7 % 11) * .009);
             if (travel < 0 || travel >= 1) {
                 continue;
@@ -120,16 +122,18 @@ final class CleaningEffects {
         try {
             g.setLineCap(StrokeLineCap.ROUND);
             g.setLineWidth(4);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < animation.arcCount(); i++) {
                 double r = width * (i % 2 == 0 ? .39 : .44);
                 g.setStroke(i % 2 == 0 ? MINT : Color.WHITE);
-                g.strokeArc(-r, -r, 2 * r, 2 * r, -angle + i * 60, 42, ArcType.OPEN);
+                g.strokeArc(-r, -r, 2 * r, 2 * r, -angle + i * 360.0 / animation.arcCount(), animation.arcDegrees(), ArcType.OPEN);
             }
-            double unit = image.getWidth() / 128;
-            double radius = width * 44 / 128;
+            double unit = image.getWidth();
+            double radius = width * geometry.wheelRadius();
+            double source = unit * geometry.wheelRadius();
             g.rotate(angle);
             for (int i = 0; i < 2; i++) {
-                g.drawImage(image, 20 * unit, 84 * unit, 88 * unit, 44 * unit,
+                g.drawImage(image, geometry.wheelCenter().x() * unit - source, geometry.wheelCenter().y() * unit,
+                        source * 2, source,
                         -radius, 0, radius * 2, radius);
                 g.rotate(180);
             }
@@ -141,18 +145,21 @@ final class CleaningEffects {
     /** Called inside the renderer's saved, mirrored pointer coordinate system. */
     void pose(GraphicsContext g, ToolId id, boolean active, double now) {
         if (id == ToolId.CLEANING_SPRAY) {
-            double kick = 6 * Math.max(0, 1 - (now - lastSpray) / animation.recoilSeconds());
+            double kick = animation.recoilAmount() * Math.max(0, 1 - (now - lastSpray) / animation.recoilSeconds());
             g.translate(kick, 0);
             g.rotate(kick);
         } else if (active) {
-            switch (id) {
-                case TISSUE -> g.scale(1.08, .88);
-                case SPONGE -> g.scale(1.17, .76);
+            var compression = switch (id) {
+                case TISSUE -> animation.tissue();
+                case SPONGE -> animation.sponge();
                 case BRUSH -> {
-                    g.translate(Math.sin(now * 63) * 3, 0);
-                    g.scale(1.08, .88);
+                    g.translate(Math.sin(now * animation.shakeRate()) * animation.shakeDistance(), 0);
+                    yield animation.brush();
                 }
-                default -> { }
+                default -> null;
+            };
+            if (compression != null) {
+                g.scale(compression.scaleX(), compression.scaleY());
             }
         }
     }

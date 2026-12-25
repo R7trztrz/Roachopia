@@ -31,7 +31,17 @@
   "cleaning": {
     "particleSeconds": 0.47,
     "recoilSeconds": 0.175,
-    "scrubDegreesPerSecond": 970
+    "scrubDegreesPerSecond": 970,
+    "foamCount": 12,
+    "mistCount": 36,
+    "recoilAmount": 6,
+    "arcCount": 6,
+    "arcDegrees": 42,
+    "tissue": { "scaleX": 1.08, "scaleY": 0.88 },
+    "sponge": { "scaleX": 1.17, "scaleY": 0.76 },
+    "brush": { "scaleX": 1.08, "scaleY": 0.88 },
+    "shakeRate": 63,
+    "shakeDistance": 3
   },
   "impact": {
     "sparks": 9,

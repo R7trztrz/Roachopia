@@ -150,6 +150,23 @@ class CleaningSystemTest {
         assertTrue(world.stains().isEmpty());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 30, 60, 120})
+    void scrubSettlesAllElapsedCyclesForDifferentDurabilities(int fps) {
+        var tough = new Stain(java.util.UUID.randomUUID(), 200, 200, Stain.Shape.OVAL, 0, 128, 15);
+        var ordinary = stain(200, 200);
+        world.addStain(tough);
+        select(ToolId.ELECTRIC_SCRUBBER);
+        tools.press(200, 200);
+        for (int i = 0; i < fps; i++) {
+            timeline.advance(1.0 / fps);
+        }
+        assertTrue(ordinary.isClean());
+        assertEquals(0, tough.durability());
+        assertTrue(world.stains().isEmpty());
+        assertEquals(4, events.size());
+    }
+
     @Test
     void approachCreditsOnlyTimeInsideTheContactCircle() {
         select(ToolId.ELECTRIC_SCRUBBER);

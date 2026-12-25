@@ -169,6 +169,30 @@ class SaleServiceTest {
     }
 
     @Test
+    void rebuildingTheWorldKeepsOnlyPlayerOwnedProgress() {
+        var player = new PlayerState(catalog);
+        for (var id : List.of(TONGS, SCOOP, HAND_VACUUM)) {
+            player.equipment().unlock(id);
+        }
+        var first = new ToolController(player, world, ignored -> {});
+        first.toggle(ToolCategory.COLLECTION);
+        var body = kill(63);
+        world.update(.25);
+        first.press(200, 200);
+        first.clearDesktop();
+        var second = new ToolController(player, new GameWorld(640, 480), ignored -> {});
+        assertTrue(second.selectedTool().isEmpty());
+        assertEquals(List.of(body), player.vacuums().contents(HAND_VACUUM));
+        second.toggle(ToolCategory.COLLECTION);
+        assertTrue(second.sellVacuum());
+        assertEquals(63, player.wallet().balance());
+        assertTrue(first.vacuumLoad(HAND_VACUUM).isEmpty());
+        var separate = new PlayerState(catalog);
+        assertEquals(0, separate.wallet().balance());
+        assertFalse(separate.equipment().owns(HAND_VACUUM));
+    }
+
+    @Test
     void onlySuccessfulHandoffCreditsTheSessionWallet() {
         var tools = new ToolController(new Equipment(catalog), world, wallet);
         kill(35);

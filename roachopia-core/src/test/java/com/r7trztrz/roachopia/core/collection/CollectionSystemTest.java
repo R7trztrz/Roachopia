@@ -58,7 +58,7 @@ class CollectionSystemTest {
 
     @Test
     void failedTransferRetainsOnlyUndeliveredCargo() {
-        var state = new CollectionState();
+        var state = new CollectionState(new VacuumStorage());
         var scoop = catalog.get(SCOOP);
         var first = kill();
         var second = kill();

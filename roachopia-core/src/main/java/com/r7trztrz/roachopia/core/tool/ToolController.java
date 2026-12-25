@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.core.collection.CollectionSystem;
 import com.r7trztrz.roachopia.core.collection.CollectionSystem.CanisterDrag;
 import com.r7trztrz.roachopia.core.collection.Intake;
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.economy.PlayerState;
 import com.r7trztrz.roachopia.core.economy.SaleResult;
 import com.r7trztrz.roachopia.core.economy.SaleService;
 import com.r7trztrz.roachopia.core.economy.Wallet;
@@ -49,10 +50,14 @@ public final class ToolController {
     }
 
     public ToolController(Equipment equipment, GameWorld world, Wallet wallet, Consumer<Intake> intakes) {
-        this.equipment = Objects.requireNonNull(equipment, "equipment");
+        this(new PlayerState(equipment, wallet), world, intakes);
+    }
+
+    public ToolController(PlayerState player, GameWorld world, Consumer<Intake> intakes) {
+        this.equipment = player.equipment();
         this.world = Objects.requireNonNull(world, "world");
-        this.collection = new CollectionSystem(world, intakes);
-        this.sales = new SaleService(wallet, collection);
+        this.collection = new CollectionSystem(world, player.vacuums(), intakes);
+        this.sales = new SaleService(player.wallet(), collection);
     }
 
     public Optional<ToolDefinition> selectedTool() {

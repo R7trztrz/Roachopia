@@ -1,7 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
-import com.r7trztrz.roachopia.core.economy.Wallet;
+import com.r7trztrz.roachopia.core.economy.PlayerState;
 import com.r7trztrz.roachopia.core.simulation.GameplayTimeline;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
@@ -65,7 +65,7 @@ public final class OverlayWindow {
     private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
     private final GameWorld world;
-    private final Wallet wallet = new Wallet();
+    private final PlayerState player;
     private final ToolController tools;
     private final GameplayTimeline timeline;
     private final ToolInput toolInput;
@@ -91,7 +91,8 @@ public final class OverlayWindow {
 
         // Resolve the complete pack once, before showing the always-on-top window.
         var catalog = ToolCatalogLoader.load();
-        Equipment equipment = new Equipment(catalog);
+        player = new PlayerState(catalog);
+        Equipment equipment = player.equipment();
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
         var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
@@ -101,7 +102,7 @@ public final class OverlayWindow {
         ToolAssets toolAssets = new ToolAssets();
         canisters = new CanisterRenderer(canvas, toolAssets);
         vacuum = new VacuumEffects(canvas, renderer, toolAssets.animations().vacuum());
-        tools = new ToolController(equipment, world, wallet, vacuum::add);
+        tools = new ToolController(player, world, vacuum::add);
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         tools.onSale(toolbar::recordSale);
         Button close = createCloseButton();
@@ -152,7 +153,7 @@ public final class OverlayWindow {
                 developer.guides().draw(canvas.getGraphicsContext2D(), world, tools,
                         toolInput.zone() == PointerZone.PLAYFIELD ? position : null,
                         toolAssets.laserSight(), toolAssets.animations().vacuum().ejectSeconds());
-                developer.update(world, wallet.balance(), toolInput.zone(), tools);
+                developer.update(world, player.wallet().balance(), toolInput.zone(), tools);
             }
             if (metrics != null) {
                 metrics.endFrame();
@@ -212,7 +213,7 @@ public final class OverlayWindow {
             loop.stop();
             clearToolInput();
             if (developer != null) {
-                developer.refresh(world, wallet.balance(), PointerZone.OUTSIDE, tools);
+                developer.refresh(world, player.wallet().balance(), PointerZone.OUTSIDE, tools);
             }
             world.clearMouse();
             if (panel != null) {
@@ -337,7 +338,7 @@ public final class OverlayWindow {
 
     public void toggleDeveloperWindow() {
         if (developer != null) {
-            developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
+            developer.refresh(world, player.wallet().balance(), toolInput.zone(), tools);
             developer.toggle();
         }
     }
@@ -353,7 +354,7 @@ public final class OverlayWindow {
         population.set(0);
         renderer.render(world);
         canisters.render(world, null);
-        developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
+        developer.refresh(world, player.wallet().balance(), toolInput.zone(), tools);
     }
 
     private void togglePanel() {
@@ -440,7 +441,7 @@ public final class OverlayWindow {
         }
         population.set(world.roaches().size());
         if (developer != null) {
-            developer.refresh(world, wallet.balance(), toolInput.zone(), tools);
+            developer.refresh(world, player.wallet().balance(), toolInput.zone(), tools);
         }
     }
 

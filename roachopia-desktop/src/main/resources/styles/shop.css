@@ -87,6 +87,9 @@
 #shop-shelf { -fx-padding: 14 16 15 16; }
 #shop-cards { -fx-pref-height: 157; }
 .shop-card {
+    -fx-cursor: hand;
+    -fx-padding: 1;
+    -fx-background-insets: 0;
     -fx-background-color: #fffef8;
     -fx-background-radius: 16;
     -fx-border-color: #e2d3bb;
@@ -97,7 +100,12 @@
     -fx-background-color: #f5efe3;
     -fx-border-style: dashed;
 }
-.shop-card.equipped {
+.shop-card:hover {
+    -fx-border-color: #81b69b;
+}
+.shop-card:selected, .shop-card.locked:selected {
+    -fx-padding: 0;
+    -fx-border-style: solid;
     -fx-background-color: #e4f6e8;
     -fx-border-color: #287758;
     -fx-border-width: 3;
@@ -131,7 +139,9 @@
 #shop-pane .shop-detail .shop-name { -fx-font-size: 19px; }
 #shop-pane .shop-detail .shop-level, #shop-pane .shop-quote { -fx-text-fill: #20664d; }
 #shop-pane .shop-quote { -fx-font-size: 16px; }
-#shop-pane .shop-description { -fx-text-fill: #655645; }
+#shop-pane .shop-description, #shop-pane .shop-hint { -fx-text-fill: #655645; }
+#shop-pane .shop-hint { -fx-padding: 4 0 6 0; }
+#shop-mystery { -fx-padding: 0 18; }
 #shop-pane .shop-heading {
     -fx-font-weight: bold;
     -fx-text-fill: #776b5c;

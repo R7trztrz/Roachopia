@@ -94,7 +94,7 @@ public final class ShopPane extends BorderPane {
             }
             tab.setOnAction(event -> {
                 category = entry;
-                refresh();
+                refresh(true);
             });
             tabs.put(entry, tab);
             side.getChildren().add(tab);
@@ -111,7 +111,7 @@ public final class ShopPane extends BorderPane {
 
     public void show() {
         setVisible(true);
-        refresh();
+        refresh(true);
     }
 
     public void hide() {
@@ -120,10 +120,14 @@ public final class ShopPane extends BorderPane {
 
     /** Refresh on opening or a progress change, never on every animation frame. */
     public void refresh() {
+        refresh(false);
+    }
+
+    private void refresh(boolean resetSelection) {
         if (isVisible()) {
             balance.setText(coins(catalog.balance()));
             tabs.forEach((entry, tab) -> tab.pseudoClassStateChanged(CURRENT, entry == category));
-            shelf.display(category);
+            shelf.display(category, resetSelection);
         }
     }
 

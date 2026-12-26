@@ -10,6 +10,8 @@ import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.BorderStrokeStyle;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import org.junit.jupiter.api.Test;
@@ -54,7 +56,7 @@ class ShopPaneTest {
             assertEquals(3, shop.lookupAll(".locked").size());
             assertFalse(shop.lookupAll(".label").stream().anyMatch(node ->
                     ((Label) node).getText().contains("电蚊拍")));
-            snapshot(shop);
+            snapshot(shop, "shop-layout");
             dev.addCoins(1250);
             shop.refresh();
             assertEquals("1,250", ((Label) shop.lookup("#shop-balance")).getText());
@@ -80,7 +82,120 @@ class ShopPaneTest {
         check.get(15, TimeUnit.SECONDS);
     }
 
-    private void snapshot(ShopPane shop) throws Exception {
+    @Test
+    void browsingIsIndependentOfOwnershipAndFunds() throws Exception {
+        var check = new FutureTask<Void>(() -> {
+            var tools = ToolCatalogLoader.load();
+            var dev = new DeveloperProgress(tools);
+            dev.reset();
+            var catalog = new ShopCatalog(tools, dev.player());
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), catalog);
+            new Scene(new Pane(shop), 1280, 720);
+            shop.show();
+            shop.applyCss();
+            shop.layout();
+            var equipped = card(shop, 1);
+            var next = card(shop, 2);
+            assertTrue(equipped.isSelected());
+            next.fire();
+            next.fire();
+            assertTrue(next.isSelected());
+            assertFalse(equipped.isSelected());
+            assertTrue(equipped.getStyleClass().contains("equipped"));
+            assertEquals("还差 500 金币", hint(shop));
+            dev.addCoins(1250);
+            shop.refresh();
+            assertTrue(card(shop, 2).isSelected());
+            assertEquals("购买后剩余 750 金币", hint(shop));
+            assertEquals(1250, catalog.balance());
+            assertEquals(3, dev.player().equipment().ownedTools().size());
+            snapshot(shop, "shop-browse");
+            dev.unlockAll();
+            shop.refresh();
+            card(shop, 5).fire();
+            assertEquals("链式电击枪", title(shop));
+            assertTrue(card(shop, 1).getStyleClass().contains("equipped"));
+            assertEquals(1250, catalog.balance());
+            dev.reset();
+            shop.refresh();
+            assertTrue(card(shop, 5).isSelected());
+            assertEquals("???", title(shop));
+            assertEquals("需先购买 Lv.4 工具", hint(shop));
+            assertFalse(card(shop, 5).getAccessibleText().contains("链式电击枪"));
+            assertNull(shop.lookup(".shop-heading"));
+            snapshot(shop, "shop-mystery");
+            var selected = card(shop, 5);
+            assertEquals(Color.web("#e4f6e8"), selected.getBackground().getFills().get(0).getFill());
+            assertEquals(BorderStrokeStyle.SOLID, selected.getBorder().getStrokes().get(0).getTopStyle());
+            assertEquals(BorderStrokeStyle.DASHED, card(shop, 4).getBorder().getStrokes().get(0).getTopStyle());
+            card(shop, 3).fire();
+            assertEquals("需先购买 Lv.2 苍蝇拍", hint(shop));
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void tabChangesAndReopeningRestoreTheEquippedItem() throws Exception {
+        var check = new FutureTask<Void>(() -> {
+            var tools = ToolCatalogLoader.load();
+            var dev = new DeveloperProgress(tools);
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), new ShopCatalog(tools, dev.player()));
+            new Scene(new Pane(shop), 1280, 720);
+            dev.player().equipment().equip(com.r7trztrz.roachopia.core.tool.ToolId.BRUSH);
+            shop.show();
+            ((Button) shop.lookup("#shop-tab-cleaning")).fire();
+            assertTrue(card(shop, 3).isSelected());
+            card(shop, 5).fire();
+            assertEquals("电动清洁器", title(shop));
+            shop.hide();
+            shop.show();
+            assertEquals("清洁刷", title(shop));
+            card(shop, 1).fire();
+            ((Button) shop.lookup("#shop-tab-special")).fire();
+            assertNull(shop.lookup("#shop-overview"));
+            ((Button) shop.lookup("#shop-tab-cleaning")).fire();
+            assertEquals("清洁刷", title(shop));
+            dev.reset();
+            for (var category : ShopCategory.values()) {
+                if (category.slot().isEmpty()) {
+                    continue;
+                }
+                ((Button) shop.lookup("#shop-tab-" + category.name().toLowerCase(java.util.Locale.ROOT))).fire();
+                for (int level = 1; level <= 5; level++) {
+                    card(shop, level).fire();
+                    shop.applyCss();
+                    shop.layout();
+                    assertEquals(1, shop.lookupAll(".shop-card").stream()
+                            .filter(node -> ((ToggleButton) node).isSelected()).count());
+                    assertEquals(level > 2, shop.lookup("#shop-mystery") != null);
+                    assertEquals(level > 2, title(shop).equals("???"));
+                    assertTrue(shop.lookup("#shop-overview").getBoundsInParent().getMaxY()
+                            <= shop.lookup("#shop-shelf").getLayoutBounds().getHeight());
+                }
+            }
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(15, TimeUnit.SECONDS);
+    }
+
+    private ToggleButton card(ShopPane shop, int level) {
+        return (ToggleButton) shop.lookup("#shop-card-" + level);
+    }
+
+    private String title(ShopPane shop) {
+        return ((Label) shop.lookup("#shop-overview").lookup(".shop-name")).getText();
+    }
+
+    private String hint(ShopPane shop) {
+        return ((Label) shop.lookup(".shop-hint")).getText();
+    }
+
+    private void snapshot(ShopPane shop, String name) throws Exception {
+        shop.applyCss();
+        shop.layout();
         var settings = new SnapshotParameters();
         settings.setFill(Color.TRANSPARENT);
         var image = shop.snapshot(settings, null);
@@ -90,6 +205,6 @@ class ShopPaneTest {
                 output.setRGB(x, y, image.getPixelReader().getArgb(x, y));
             }
         }
-        ImageIO.write(output, "png", Path.of("target", "shop-layout.png").toFile());
+        ImageIO.write(output, "png", Path.of("target", name + ".png").toFile());
     }
 }

@@ -1,5 +1,13 @@
 package com.r7trztrz.roachopia.desktop;
 
+import com.r7trztrz.roachopia.core.cleaning.CleaningSystem;
+import com.r7trztrz.roachopia.core.tool.ToolCategory;
+import com.r7trztrz.roachopia.core.tool.ToolController;
+import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
+import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
+import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
@@ -228,6 +236,116 @@ class DeveloperWindowTest {
             ((Button) overlay.lookup("#shop-close")).fire();
             assertFalse(overlay.lookup("#shop-message").isVisible());
             assertFalse(overlay.lookup("#shop-delta").isVisible());
+        });
+    }
+
+    @Test
+    void ordinarySalesFundAnUpgradeThatSurvivesClosingDuringFeedback(@TempDir Path root) throws Exception {
+        var catalog = ToolCatalogLoader.load();
+        var world = new GameWorld(800, 600);
+        // Earn the budget through normal pickup and settlement, without a developer wallet.
+        try (var session = PlayerSession.open(root, false, catalog, () -> fail(), error -> fail(error)).orElseThrow()) {
+            var tools = new ToolController(session.player(), world, intake -> fail());
+            tools.toggle(ToolCategory.COLLECTION);
+            for (int i = 0; i < 81; i++) {
+                var target = world.spawnRoach().orElseThrow();
+                target.reposition(300, 200, 0);
+                world.killRoach(target.id(), ToolId.SLIPPER, true).orElseThrow();
+                world.update(.25);
+                assertTrue(tools.press(300, 200));
+                assertTrue(tools.sellCarried());
+                assertFalse(tools.sellCarried());
+                tools.release();
+            }
+            assertEquals(405, session.player().wallet().balance());
+            assertTrue(world.corpses().isEmpty());
+            assertEquals(81, world.stains().size());
+        }
+        run(root, false, main -> {
+            button(main, "显示覆盖层").fire();
+            var overlay = find("#floating-toolbar").getScene();
+            ((Button) overlay.lookup("#toolbar-shop")).fire();
+            ((Button) overlay.lookup("#shop-tab-cleaning")).fire();
+            ((ToggleButton) overlay.lookup("#shop-card-2")).fire();
+            ((Button) overlay.lookup("#shop-action")).fire();
+            assertEquals("5", ((Label) overlay.lookup("#shop-balance")).getText());
+        });
+        try (var restored = PlayerSession.open(root, false, catalog, () -> fail(), error -> fail(error)).orElseThrow()) {
+            assertEquals(5, restored.player().wallet().balance());
+            // The new desktop starts empty. Only the purchased equipment carries over.
+            var fresh = new GameWorld(800, 600);
+            var target = fresh.spawnRoach().orElseThrow();
+            target.reposition(300, 200, 0);
+            fresh.killRoach(target.id(), ToolId.SLIPPER, true).orElseThrow();
+            var tools = new ToolController(restored.player(), fresh, intake -> fail());
+            var cleaning = new CleaningSystem(fresh, event -> {});
+            tools.toggle(ToolCategory.CLEANING);
+            assertTrue(tools.press(100, 200));
+            assertEquals(ToolId.SPONGE, tools.activeContinuousTool().orElseThrow().id());
+            tools.moveTo(500, 200);
+            tools.moveTo(100, 200);
+            cleaning.drainMotion(tools);
+            assertEquals(1, fresh.stains().size());
+            tools.moveTo(500, 200);
+            tools.release();
+            cleaning.drainMotion(tools);
+            assertTrue(fresh.stains().isEmpty());
+            assertEquals(1, fresh.corpses().size());
+            assertEquals(5, restored.player().wallet().balance());
+        }
+    }
+
+    @Test
+    void allTwelvePurchasesReachTheToolbarAndSurviveAnImmediateRestart(@TempDir Path root) throws Exception {
+        var catalog = ToolCatalogLoader.load();
+        run(root, true, main -> {
+            pressF4(main);
+            var debug = find("#developer-tools").getScene();
+            ((Button) debug.lookup("#dev-reset-progress")).fire();
+            ((Button) debug.lookup("#dev-fund")).fire();
+            button(main, "显示覆盖层").fire();
+            var overlay = find("#floating-toolbar").getScene();
+            ((Button) overlay.lookup("#toolbar-shop")).fire();
+            long budget = 330_000;
+            for (var category : ToolCategory.values()) {
+                String slot = category.name().toLowerCase(java.util.Locale.ROOT);
+                ((Button) overlay.lookup("#shop-tab-" + slot)).fire();
+                var picker = (ChoiceBox<?>) debug.lookup("#dev-" + slot);
+                for (var tool : catalog.toolsIn(category)) {
+                    if (tool.level() > 1) {
+                        ((ToggleButton) overlay.lookup("#shop-card-" + tool.level())).fire();
+                        var action = (Button) overlay.lookup("#shop-action");
+                        assertFalse(action.isDisabled());
+                        action.fire();
+                        budget -= tool.price();
+                        assertTrue(overlay.lookup("#shop-action").isDisabled());
+                    }
+                    assertEquals(String.format(java.util.Locale.US, "%,d", budget),
+                            ((Label) overlay.lookup("#shop-balance")).getText());
+                    assertEquals(tool.level(), picker.getItems().size());
+                    assertEquals(tool.level() - 1, picker.getSelectionModel().getSelectedIndex());
+                    var toolbar = (Button) overlay.lookup("#toolbar-" + slot);
+                    assertTrue(toolbar.getTooltip().getText().contains(ToolMessages.name(tool.id())));
+                }
+            }
+            assertEquals(0, budget);
+        });
+        run(root, true, main -> {
+            pressF4(main);
+            var debug = find("#developer-tools").getScene();
+            button(main, "显示覆盖层").fire();
+            var overlay = find("#floating-toolbar").getScene();
+            for (String slot : new String[]{"combat", "cleaning", "collection"}) {
+                var picker = (ChoiceBox<?>) debug.lookup("#dev-" + slot);
+                assertEquals(5, picker.getItems().size());
+                assertEquals(4, picker.getSelectionModel().getSelectedIndex());
+                ((Button) overlay.lookup("#toolbar-shop")).fire();
+                assertEquals("0", ((Label) overlay.lookup("#shop-balance")).getText());
+                assertTrue(((ToggleButton) overlay.lookup("#shop-card-5")).isSelected());
+                ((Button) overlay.lookup("#toolbar-" + slot)).fire();
+                assertFalse(overlay.lookup("#shop-pane").isVisible());
+                assertNotEquals(Color.TRANSPARENT, overlay.getFill());
+            }
         });
     }
 

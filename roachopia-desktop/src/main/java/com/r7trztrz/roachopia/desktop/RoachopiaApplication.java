@@ -5,6 +5,7 @@ import com.r7trztrz.roachopia.desktop.overlay.OverlayWindow;
 import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.persistence.SaveMigration;
 import com.r7trztrz.roachopia.desktop.settings.GameDirectory;
+import com.r7trztrz.roachopia.desktop.settings.InteractionSettingsWindow;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.animation.AnimationTimer;
 import javafx.application.Application;
@@ -87,7 +88,7 @@ public final class RoachopiaApplication extends Application {
             progress = opened.get();
             loadingSave = false;
             overlay = new OverlayWindow(settings, catalog, progress);
-            content.getChildren().add(createControls(overlay, settings.developer()));
+            content.getChildren().add(createControls(stage, overlay, settings));
             overlay.installWindowShortcuts(scene);
             if (progress.recovered()) {
                 notice.setText("已从备份恢复上一次有效进度。");
@@ -152,7 +153,7 @@ public final class RoachopiaApplication extends Application {
         }
     }
 
-    private VBox createControls(OverlayWindow overlay, boolean developer) {
+    private VBox createControls(Stage owner, OverlayWindow overlay, SettingsStore settings) {
         Button show = new Button("显示覆盖层");
         Button hide = new Button("隐藏覆盖层");
         show.setOnAction(event -> overlay.show());
@@ -188,7 +189,7 @@ public final class RoachopiaApplication extends Application {
         Button resetShop = new Button("复位商店");
         resetShop.setOnAction(event -> overlay.resetShop());
         HBox actions = new HBox(10, show, hide, resetToolbar, resetShop);
-        if (developer) {
+        if (settings.developer()) {
             Button debug = new Button("开发工具 (F4)");
             debug.setOnAction(event -> overlay.toggleDeveloperWindow());
             actions.getChildren().add(debug);
@@ -201,7 +202,10 @@ public final class RoachopiaApplication extends Application {
         fps.setOnAction(event -> overlay.setFrameRate(fps.getValue()));
         Label limit = new Label("帧率上限 (FPS)");
         limit.setLabelFor(fps);
-        HBox pacing = new HBox(12, limit, fps);
+        var interaction = new Button("直播互动设置");
+        interaction.setId("open-interaction-settings");
+        interaction.setOnAction(event -> new InteractionSettingsWindow(owner, settings, overlay.maxRoaches()).show());
+        HBox pacing = new HBox(12, limit, fps, interaction);
         pacing.setAlignment(Pos.CENTER);
         VBox controls = new VBox(16, actions, arrivals, pacing, status);
         controls.setAlignment(Pos.CENTER);

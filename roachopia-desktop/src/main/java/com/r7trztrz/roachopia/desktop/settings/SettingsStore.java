@@ -49,15 +49,22 @@ public final class SettingsStore {
         try {
             var document = JSON.readTree(Files.readAllBytes(file));
             var version = document.path("schemaVersion");
-            boolean legacy = version.isInt() && (version.intValue() == 1 || version.intValue() == 2);
+            boolean legacy = version.isInt() && version.intValue() >= 1 && version.intValue() <= 3;
             if (legacy && version.intValue() == 1) {
                 upgradeV1((ObjectNode) document);
-            } else if (legacy) {
+            } else if (legacy && version.intValue() == 2) {
                 if (!(document.get("shop") instanceof ObjectNode shop) || shop.has("animationsEnabled")) {
                     throw new IOException("Invalid version-two shop preferences");
                 }
                 shop.put("animationsEnabled", true);
-                ((ObjectNode) document).put("schemaVersion", DesktopSettings.VERSION);
+            }
+            if (legacy) {
+                if (document.has("interaction")) {
+                    throw new IOException("Unexpected interaction rules in legacy settings");
+                }
+                var upgraded = (ObjectNode) document;
+                upgraded.set("interaction", JSON.valueToTree(DesktopSettings.defaults().interaction()));
+                upgraded.put("schemaVersion", DesktopSettings.VERSION);
             }
             var loaded = JSON.treeToValue(document, DesktopSettings.class);
             validate(loaded);
@@ -101,7 +108,6 @@ public final class SettingsStore {
                 .findFirst().orElseThrow(() -> new IOException("No available shop shortcut"));
         keys.put(InputAction.TOGGLE_SHOP.name(), binding);
         document.set("shop", JSON.valueToTree(DesktopSettings.defaults().shop()));
-        document.put("schemaVersion", DesktopSettings.VERSION);
     }
 
     private void fallback(Exception error) {

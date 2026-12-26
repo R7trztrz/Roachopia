@@ -349,6 +349,52 @@ class DeveloperWindowTest {
         });
     }
 
+    @Test
+    void liveSettingsPreviewValidatePersistAndCancel(@TempDir Path root) throws Exception {
+        run(root, false, main -> {
+            var open = (Button) main.getScene().lookup("#open-interaction-settings");
+            open.fire();
+            var window = find("#interaction-settings");
+            var scene = window.getScene();
+            var chats = (TextField) scene.lookup("#danmaku");
+            var gold = (TextField) scene.lookup("#gold");
+            var save = (Button) scene.lookup("#save-rules");
+            var preview = (Label) scene.lookup("#spawn-preview");
+            assertEquals("1", chats.getText());
+            assertEquals("1", gold.getText());
+            assertTrue(preview.getText().contains("200 只"));
+            saveSnapshot(scene.getRoot().snapshot(null, null), "interaction-settings.png");
+            for (var node : scene.getRoot().lookupAll(".label")) {
+                var label = (Label) node;
+                assertTrue(label.getWidth() + 1 >= label.prefWidth(-1), label.getText());
+            }
+            assertTrue(scene.lookup("#gold-minus").isDisabled());
+            ((Button) scene.lookup("#danmaku-plus")).fire();
+            assertEquals("2", chats.getText());
+            assertTrue(preview.getText().contains("5 只"));
+            for (String invalid : new String[]{"", "0", "-1", "1.5", "abc", "9223372036854775808"}) {
+                gold.setText(invalid);
+                assertTrue(save.isDisabled());
+                assertFalse(((Label) scene.lookup("#rules-notice")).getText().isBlank());
+            }
+            gold.setText("100");
+            assertFalse(save.isDisabled());
+            assertTrue(preview.getText().contains("2 只"));
+            save.fire();
+            assertFalse(window.isShowing());
+            open.fire();
+            var reopened = find("#interaction-settings").getScene();
+            assertEquals("100", ((TextField) reopened.lookup("#gold")).getText());
+            ((Button) reopened.lookup("#reset-rules")).fire();
+            assertEquals("1", ((TextField) reopened.lookup("#gold")).getText());
+            ((Button) reopened.lookup("#cancel-rules")).fire();
+        });
+        var persisted = new SettingsStore(root, false).current().interaction();
+        assertEquals(2, persisted.danmakuPerRoach());
+        assertEquals(100, persisted.goldSeedsPerRoach());
+        assertEquals(1, new SettingsStore(root, true).current().interaction().danmakuPerRoach());
+    }
+
     private void saveSnapshot(javafx.scene.image.WritableImage shot, String file) {
         var preview = new BufferedImage((int) shot.getWidth(), (int) shot.getHeight(), BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < preview.getHeight(); y++) {

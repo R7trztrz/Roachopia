@@ -78,7 +78,7 @@ class OverlayWindowTest {
                 assertEquals(bounds.getHeight(), overlay.getHeight(), 1);
 
                 var root = overlay.getScene().getRoot();
-                assertEquals(5, root.getChildrenUnmodifiable().size());
+                assertEquals(6, root.getChildrenUnmodifiable().size());
                 var toolbar = assertInstanceOf(javafx.scene.layout.HBox.class, root.lookup("#floating-toolbar"));
                 assertEquals(80, toolbar.getHeight(), 1);
                 assertEquals(bounds.getWidth() / 2, toolbar.getLayoutX() + toolbar.getWidth() / 2, 1);
@@ -425,6 +425,52 @@ class OverlayWindowTest {
         scenario.get(15, TimeUnit.SECONDS);
     }
 
+    @Test
+    void shopUsesTheExistingOverlayAndNeverPausesTheWorld(@TempDir Path gameRoot) throws Exception {
+        var store = new SettingsStore(gameRoot, false);
+        FutureTask<Void> scenario = new FutureTask<>(() -> {
+            var controller = new Stage();
+            try {
+                new RoachopiaApplication().start(controller, store);
+                button(controller, "显示覆盖层").fire();
+                var bar = toolbar();
+                var root = bar.getParent();
+                var shop = root.lookup("#shop-pane");
+                var icon = (Button) bar.lookup("#toolbar-shop");
+                var combat = (Button) bar.lookup("#toolbar-combat");
+                assertFalse(shop.isVisible());
+                combat.fire();
+                assertSelected(bar, combat);
+                icon.fire();
+                layout(bar);
+                assertTrue(shop.isVisible());
+                assertSelected(bar, null);
+                assertSame(shop, root.getChildrenUnmodifiable().get(5));
+                assertEquals("0", ((Label) shop.lookup("#shop-balance")).getText());
+                assertEquals(3, shop.lookupAll(".shop-card.locked").size());
+                assertLoopActivity((Canvas) root.getChildrenUnmodifiable().get(0), true);
+                ((Button) shop.lookup("#shop-close")).fire();
+                assertFalse(shop.isVisible());
+                assertTrue(root.getScene().getWindow().isShowing());
+                icon.fire();
+                tap(root, KeyCode.DIGIT1);
+                assertSelected(bar, combat);
+                assertFalse(shop.isVisible());
+                icon.fire();
+                icon.fire();
+                assertFalse(shop.isVisible());
+                icon.fire();
+                button(controller, "隐藏覆盖层").fire();
+                assertFalse(shop.isVisible());
+            } finally {
+                controller.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
     private void assertSelected(javafx.scene.Parent bar, Button expected) {
         var fill = assertInstanceOf(Color.class, bar.getScene().getFill());
         assertEquals(expected == null ? 0 : 1.0 / 255, fill.getOpacity(), 1e-8);
@@ -526,7 +572,7 @@ class OverlayWindowTest {
         assertEquals("— / 60", fps.getText());
         pressF3(overlay);
         assertNull(root.lookup("#performance-panel"));
-        assertEquals(5, root.getChildrenUnmodifiable().size());
+        assertEquals(6, root.getChildrenUnmodifiable().size());
     }
 
     private void pressF3(Stage window) {

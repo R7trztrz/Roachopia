@@ -50,17 +50,7 @@ public final class ToolAssets {
         if (textures.containsKey(name)) {
             return;
         }
-        String path = ROOT + name;
-        try (var input = resources.apply(path)) {
-            if (input == null) {
-                throw new IOException("Missing tool texture: " + path);
-            }
-            var image = new Image(input);
-            if (image.isError() || image.getWidth() != 256 || image.getHeight() != 256) {
-                throw new IOException("Expected a valid 256 x 256 texture: " + path, image.getException());
-            }
-            textures.put(name, image);
-        }
+        textures.put(name, TextureLoader.required(resources, ROOT + name));
     }
 
     public LaserSight laserSight() {

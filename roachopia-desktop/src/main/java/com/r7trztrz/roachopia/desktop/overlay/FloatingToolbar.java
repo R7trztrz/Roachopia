@@ -109,6 +109,11 @@ final class FloatingToolbar extends HBox {
         displayState();
     }
 
+    /** A normal button action is distinct from dragging cargo into the sale zone. */
+    void onShopAction(Runnable action) {
+        shop.setOnAction(event -> action.run());
+    }
+
     /** Ignore selection while the pointer owns a drag, even before it crosses the threshold. */
     boolean prepareSelection() {
         if (press != null) {

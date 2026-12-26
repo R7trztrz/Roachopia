@@ -15,7 +15,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * Exports roach packs and tool artwork without loading JavaFX.
+ * Exports roach packs, tool artwork and shop textures without loading JavaFX.
  *
  * @author Simon Tian
  */
@@ -29,6 +29,8 @@ public final class AssetGenerator {
                 root.resolve("roachopia-desktop/src/main/resources/assets/roaches"));
         count += generateTools(root.resolve("assets-source/tools"),
                 root.resolve("roachopia-desktop/src/main/resources/assets/tools"));
+        count += generateShop(root.resolve("assets-source/shop"),
+                root.resolve("roachopia-desktop/src/main/resources/assets/shop"));
         System.out.println("Generated " + count + " textures in " + root);
     }
 
@@ -67,6 +69,13 @@ public final class AssetGenerator {
             }
         }
         return writeTextures(rendered);
+    }
+
+    static int generateShop(Path sources, Path output) throws Exception {
+        var renderer = new SvgRasterizer(null, 0);
+        return writeTextures(Map.of(
+                output.resolve("rochi.png"), renderer.renderTool(sources.resolve("rochi.svg"), false),
+                output.resolve("lock.png"), renderer.renderTool(sources.resolve("lock.svg"), false)));
     }
 
     static int generateTools(Path sources, Path output) throws Exception {

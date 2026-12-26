@@ -69,11 +69,7 @@ public final class RoachAssets {
                     }
                     result.put(name, packs.get(COMMON).get(name));
                 } else {
-                    Image image = new Image(input);
-                    if (image.isError() || image.getWidth() != 256 || image.getHeight() != 256) {
-                        throw new IOException("Expected a valid 256 x 256 texture: " + path, image.getException());
-                    }
-                    result.put(name, image);
+                    result.put(name, TextureLoader.decode(input, path));
                 }
             }
         }

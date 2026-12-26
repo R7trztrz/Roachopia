@@ -99,6 +99,23 @@ class AssetGeneratorTest {
     }
 
     @Test
+    void exportsShopArtworkWithTransparentMargins() throws Exception {
+        assertEquals(2, AssetGenerator.generateShop(ROOT.resolve("assets-source/shop"), temp));
+        for (String name : new String[]{"rochi.png", "lock.png"}) {
+            var image = ImageIO.read(temp.resolve(name).toFile());
+            assertEquals(256, image.getWidth());
+            assertEquals(256, image.getHeight());
+            assertEquals(255, image.getRGB(128, 128) >>> 24);
+            for (int i = 0; i < 256; i++) {
+                assertEquals(0, image.getRGB(0, i) >>> 24);
+                assertEquals(0, image.getRGB(255, i) >>> 24);
+                assertEquals(0, image.getRGB(i, 0) >>> 24);
+                assertEquals(0, image.getRGB(i, 255) >>> 24);
+            }
+        }
+    }
+
+    @Test
     void missingCommonSourceFailsBeforeWritingAnyTextures() throws IOException {
         Files.createDirectories(temp.resolve("common"));
         Files.copy(RIG, temp.resolve("common/rig.json"));

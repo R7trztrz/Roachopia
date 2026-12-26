@@ -1,0 +1,141 @@
+#shop-pane {
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 14px;
+    -fx-background-color: #fffbf1;
+    -fx-background-radius: 24;
+    -fx-border-color: #33261f;
+    -fx-border-width: 3;
+    -fx-border-radius: 22;
+    -fx-effect: dropshadow(gaussian, rgba(48,37,23,0.22), 16, 0.05, 0, 6);
+}
+#shop-pane .label, #shop-pane .button { -fx-text-fill: #38291f; }
+#shop-pane .button {
+    -fx-background-insets: 0;
+    -fx-background-color: transparent;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+}
+#shop-header {
+    -fx-pref-height: 64;
+    -fx-padding: 0 16;
+    -fx-background-color: #98d8b7;
+    -fx-background-radius: 20 20 0 0;
+    -fx-border-color: transparent transparent #33261f transparent;
+    -fx-border-width: 0 0 3 0;
+}
+#shop-pane .shop-title { -fx-font-weight: bold; -fx-font-size: 24px; }
+#shop-pane .shop-brand {
+    -fx-font-family: Georgia;
+    -fx-font-weight: bold;
+    -fx-font-style: italic;
+    -fx-font-size: 20px;
+    -fx-text-fill: #205942;
+}
+.shop-lines {
+    -fx-max-height: 12;
+    -fx-background-color: #72ba99, #98d8b7, #72ba99;
+    -fx-background-insets: 0 16, 2 16, 5 16;
+}
+#shop-pane #shop-balance {
+    -fx-graphic-text-gap: 6;
+    -fx-background-color: #fff8e7;
+    -fx-background-radius: 20;
+    -fx-border-color: #38291f;
+    -fx-border-width: 2;
+    -fx-border-radius: 18;
+    -fx-padding: 3 13;
+    -fx-font-family: "Segoe UI";
+    -fx-font-weight: bold;
+    -fx-font-size: 18px;
+}
+#shop-pane #shop-close {
+    -fx-pref-width: 34;
+    -fx-pref-height: 34;
+    -fx-font-family: Arial;
+    -fx-font-size: 26px;
+    -fx-background-radius: 17;
+}
+#shop-pane #shop-close:hover { -fx-background-color: #fff8e7; }
+#shop-sidebar {
+    -fx-pref-width: 166;
+    -fx-padding: 13 10;
+    -fx-background-color: #f5ebd7;
+    -fx-background-radius: 0 0 0 20;
+    -fx-border-color: #dfcfb2;
+    -fx-border-width: 0 2 0 0;
+}
+#shop-pane .shop-tab {
+    -fx-padding: 0 12;
+    -fx-pref-height: 43;
+    -fx-graphic-text-gap: 10;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-border-width: 2;
+    -fx-border-color: transparent;
+    -fx-background-radius: 12;
+    -fx-border-radius: 11;
+}
+#shop-pane .shop-tab.shop-future { -fx-text-fill: #827665; }
+#shop-pane .shop-tab:hover { -fx-background-color: #fff9e9; }
+#shop-pane .shop-tab:current {
+    -fx-background-color: #bce7ce;
+    -fx-border-color: #377458;
+    -fx-text-fill: #184d38;
+}
+#shop-sidebar .shop-brand { -fx-font-size: 18px; }
+#shop-pane .shop-company { -fx-font-size: 13px; -fx-text-fill: #266348; }
+#shop-shelf { -fx-padding: 14 16 15 16; }
+#shop-cards { -fx-pref-height: 157; }
+.shop-card {
+    -fx-background-color: #fffef8;
+    -fx-background-radius: 16;
+    -fx-border-color: #e2d3bb;
+    -fx-border-width: 2;
+    -fx-border-radius: 15;
+}
+.shop-card.locked {
+    -fx-background-color: #f5efe3;
+    -fx-border-style: dashed;
+}
+.shop-card.equipped {
+    -fx-background-color: #e4f6e8;
+    -fx-border-color: #287758;
+    -fx-border-width: 3;
+}
+#shop-pane .shop-level, #shop-pane .shop-price {
+    -fx-font-family: "Segoe UI";
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-text-fill: #776550;
+}
+#shop-pane .shop-name { -fx-font-size: 15px; -fx-font-weight: bold; }
+#shop-pane .shop-price { -fx-text-fill: #8a5719; -fx-font-size: 14px; }
+#shop-pane .insufficient_funds .shop-price { -fx-text-fill: #ae4636; }
+#shop-pane .shop-badge {
+    -fx-background-color: #f1ebdf;
+    -fx-text-fill: #726551;
+    -fx-background-radius: 14;
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 12px;
+    -fx-padding: 1 9;
+}
+#shop-pane .equipped .shop-badge { -fx-background-color: #cdebd5; -fx-text-fill: #176547; }
+.shop-detail {
+    -fx-background-color: #faf3e4;
+    -fx-background-radius: 16;
+    -fx-border-color: #e1d1b5;
+    -fx-border-radius: 16;
+    -fx-padding: 12 16;
+    -fx-font-size: 13px;
+}
+#shop-pane .shop-detail .shop-name { -fx-font-size: 19px; }
+#shop-pane .shop-detail .shop-level, #shop-pane .shop-quote { -fx-text-fill: #20664d; }
+#shop-pane .shop-quote { -fx-font-size: 16px; }
+#shop-pane .shop-description { -fx-text-fill: #655645; }
+#shop-pane .shop-heading {
+    -fx-font-weight: bold;
+    -fx-text-fill: #776b5c;
+    -fx-border-color: #dfcfb2;
+    -fx-border-width: 1 0;
+    -fx-padding: 4 0;
+}

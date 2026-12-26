@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
@@ -15,6 +16,8 @@ import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
+import com.r7trztrz.roachopia.desktop.shop.ShopCatalog;
+import com.r7trztrz.roachopia.desktop.shop.ShopPane;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -56,6 +59,7 @@ public final class OverlayWindow {
     private final StackPane root;
     private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
+    private final ShopPane shop;
     private final GameSession session;
     private final OverlayInputHandler bindings = new OverlayInputHandler();
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -83,10 +87,15 @@ public final class OverlayWindow {
         var world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         var toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
+        shop = new ShopPane(new ShopAssets(toolAssets), new ShopCatalog(catalog, player));
+        toolbar.onShopAction(this::toggleShop);
         Button close = createCloseButton();
         session = new GameSession(world, player, canvas, new GameRenderer(canvas, assets), toolAssets,
-                toolAssets.animations(), RandomGenerator.getDefault(), toolbar, close);
-        session.tools.onSale(toolbar::recordSale);
+                toolAssets.animations(), RandomGenerator.getDefault(), toolbar, close, shop);
+        session.tools.onSale(sale -> {
+            toolbar.recordSale(sale);
+            shop.refresh();
+        });
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
         developer = sandbox == null ? null : new DeveloperWindow(this, catalog, sandbox, this::clearDesktop);
@@ -133,7 +142,7 @@ public final class OverlayWindow {
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
         root = new OverlayPane(toolbar);
-        root.getChildren().addAll(canvas, toolbar, close, session.layers.carry, session.layers.cans);
+        root.getChildren().addAll(canvas, toolbar, close, session.layers.carry, session.layers.cans, shop);
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
@@ -174,6 +183,7 @@ public final class OverlayWindow {
         stage.setOnHidden(event -> {
             Screen.getScreens().removeListener(displays);
             loop.stop();
+            shop.hide();
             clearToolInput();
             if (developer != null) {
                 developer.refresh(session.world, session.player.wallet().balance(), PointerZone.OUTSIDE, session.tools);
@@ -215,8 +225,18 @@ public final class OverlayWindow {
         }
     }
 
+    private void toggleShop() {
+        if (shop.isVisible()) {
+            shop.hide();
+        } else if (!toolbar.isDragging()) {
+            putAwayTool();
+            shop.show();
+        }
+    }
+
     private void toggleTool(ToolCategory slot) {
         if (toolbar.prepareSelection()) {
+            shop.hide();
             session.tools.toggle(slot);
             syncToolMode();
         }
@@ -262,6 +282,7 @@ public final class OverlayWindow {
     void applyDeveloperChange(Runnable change, boolean reset) {
         putAwayTool();
         change.run();
+        shop.refresh();
         if (reset) {
             toolbar.clearProceeds();
         }
@@ -331,6 +352,7 @@ public final class OverlayWindow {
     }
 
     private void resizeCanvas(double width, double height) {
+        shop.fit(width, height);
         canvas.setWidth(width);
         canvas.setHeight(height);
 

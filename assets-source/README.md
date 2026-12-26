@@ -1,4 +1,4 @@
-# Roach and tool artwork
+# Roach, tool and shop artwork
 
 The common set uses the V2 artwork and V5.1 animation geometry. Keep the full
 512 × 512 viewBox on every SVG. Do not trim transparent margins.
@@ -74,3 +74,11 @@ To occlude carried items, mark the foreground geometry in the source SVG
 with `data-foreground="true"` and register a sibling `-front.png` in the
 foreground map. Draw the full texture, carried items, then the foreground
 with the same placement as the full texture. Icons use the full image only.
+
+## Shop artwork
+
+The generator also exports the square shop/rochi.svg portrait and shop/lock.svg
+icon to transparent 256 x 256 PNGs in the desktop assets/shop directory. Keep
+the brand text separate from the portrait. The television, coin and product
+images are shared with the toolbar. Locked products use a cached black copy
+of the full tool image with unchanged alpha, so no silhouette files are needed.

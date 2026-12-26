@@ -32,12 +32,14 @@ public final class SettingsStore {
             .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
             .build();
 
+    private final Path gameRoot;
     private final Path file;
     private final boolean developer;
     private DesktopSettings current = DesktopSettings.defaults();
     private boolean readOnly;
 
     public SettingsStore(Path gameRoot, boolean developer) {
+        this.gameRoot = gameRoot;
         this.developer = developer;
         Path root = gameRoot.resolve("config");
         file = (developer ? root.resolve("dev") : root).resolve("settings.json");
@@ -76,6 +78,10 @@ public final class SettingsStore {
                 }
             }
         }
+    }
+
+    public Path gameRoot() {
+        return gameRoot;
     }
 
     public boolean developer() {

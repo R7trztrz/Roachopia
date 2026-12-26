@@ -86,6 +86,11 @@ public final class PlayerSaveStore {
         }
     }
 
+    /** Lock a stable sibling because publishing replaces the primary file itself. */
+    SaveLock lock() throws IOException {
+        return SaveLock.acquire(primary.resolveSibling("player.lock"));
+    }
+
     public Loaded loadOrCreate() throws IOException {
         var main = read(primary);
         if (main.save != null) {

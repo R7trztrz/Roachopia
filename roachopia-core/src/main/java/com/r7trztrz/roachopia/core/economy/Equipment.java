@@ -24,6 +24,13 @@ public final class Equipment {
     private final EnumMap<ToolCategory, ToolId> equipped = new EnumMap<>(ToolCategory.class);
     private final EnumMap<ToolCategory, Long> revisions = new EnumMap<>(ToolCategory.class);
 
+    private long progressRevision;
+
+    /** Includes ownership resets even when every starter was already equipped. */
+    public long progressRevision() {
+        return progressRevision;
+    }
+
     public Equipment(ToolCatalog catalog) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         reset();
@@ -50,6 +57,7 @@ public final class Equipment {
     }
 
     void reset() {
+        progressRevision++;
         owned.clear();
         for (ToolCategory category : ToolCategory.values()) {
             ToolId starter = catalog.starter(category).id();
@@ -104,6 +112,7 @@ public final class Equipment {
             return false;
         }
         if (equipped.put(id.category(), id) != id) {
+            progressRevision++;
             revisions.merge(id.category(), 1L, Long::sum);
         }
         return true;

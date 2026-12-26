@@ -1,8 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
-import com.r7trztrz.roachopia.core.economy.DeveloperProgress;
 import com.r7trztrz.roachopia.core.economy.Equipment;
-import com.r7trztrz.roachopia.core.economy.PlayerState;
+import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.world.GameWorld;
@@ -10,10 +9,10 @@ import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
-import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
+import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.application.ConditionalFeature;
@@ -67,16 +66,15 @@ public final class OverlayWindow {
     private int frameLimit = 60;
     private boolean firstShow = true;
 
-    public OverlayWindow(SettingsStore settings) throws IOException {
+    public OverlayWindow(SettingsStore settings, ToolCatalog catalog, PlayerSession progress) throws IOException {
         // Prevent an opaque, always-on-top fallback on unsupported platforms.
         if (!Platform.isSupported(ConditionalFeature.TRANSPARENT_WINDOW)) {
             throw new UnsupportedOperationException("Transparent windows are unavailable.");
         }
 
         // Resolve the complete pack once, before showing the always-on-top window.
-        var catalog = ToolCatalogLoader.load();
-        var sandbox = settings.developer() ? new DeveloperProgress(catalog) : null;
-        var player = sandbox == null ? new PlayerState(catalog) : sandbox.player();
+        var sandbox = progress.sandbox().orElse(null);
+        var player = progress.player();
         Equipment equipment = player.equipment();
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();

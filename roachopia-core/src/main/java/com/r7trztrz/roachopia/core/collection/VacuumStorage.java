@@ -22,6 +22,13 @@ import java.util.UUID;
 public final class VacuumStorage {
     private final EnumMap<ToolId, List<Corpse>> loads = new EnumMap<>(ToolId.class);
 
+    private long revision;
+
+    /** Session-local marker for intake, sales, ejection and reset. */
+    public long revision() {
+        return revision;
+    }
+
     /** Reject inconsistent batches rather than silently losing or duplicating sale value. */
     public static VacuumStorage restore(ToolCatalog catalog, Set<ToolId> owned, Map<ToolId, List<Corpse>> saved) {
         var storage = new VacuumStorage();
@@ -57,15 +64,21 @@ public final class VacuumStorage {
     int append(ToolId id, Corpse body) {
         var load = loads.computeIfAbsent(id, ignored -> new ArrayList<>());
         load.add(body);
+        revision++;
         return load.size();
     }
 
     /** Explicit player progress reset, never part of a desktop clear. */
     public void reset() {
-        loads.clear();
+        if (!loads.isEmpty()) {
+            loads.clear();
+            revision++;
+        }
     }
 
     void clear(ToolId id) {
-        loads.remove(id);
+        if (loads.remove(id) != null) {
+            revision++;
+        }
     }
 }

@@ -105,6 +105,22 @@ class DeveloperWindowTest {
         });
     }
 
+    @Test
+    void hiddenOverlayProgressSurvivesImmediateExitAndRestart(@TempDir Path root) throws Exception {
+        run(root, true, main -> {
+            pressF4(main);
+            var scene = find("#developer-tools").getScene();
+            ((Button) scene.lookup("#dev-reset-progress")).fire();
+            ((Button) scene.lookup("#dev-add-coins")).fire();
+        });
+        run(root, true, main -> {
+            pressF4(main);
+            var scene = find("#developer-tools").getScene();
+            assertEquals("金币余额  1000", ((Label) scene.lookup("#dev-balance")).getText());
+            assertEquals(1, ((ChoiceBox<?>) scene.lookup("#dev-collection")).getItems().size());
+        });
+    }
+
     private void run(Path root, boolean developer, java.util.function.Consumer<Stage> check) throws Exception {
         var store = new SettingsStore(root, developer);
         FutureTask<Void> scenario = new FutureTask<>(() -> {

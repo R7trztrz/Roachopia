@@ -2,6 +2,8 @@ package com.r7trztrz.roachopia.desktop.persistence;
 
 import com.r7trztrz.roachopia.core.economy.PlayerState;
 import com.r7trztrz.roachopia.core.entity.Corpse;
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
+import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
@@ -11,6 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -39,7 +42,7 @@ public final class PlayerSaveMapper {
         for (var id : vacuums) {
             storage.put(id, player.vacuums().contents(id).stream()
                     .map(body -> new PlayerSave.StoredBody(body.id(), body.heading(), body.appearance(),
-                            body.killingTool(), body.splattered(), body.saleValue())).toList());
+                            body.killingTool(), body.splattered(), body.saleValue(), snapshot(body.origin()))).toList());
         }
         var created = player.createdAt();
         var updated = now.isBefore(created) ? created : now;
@@ -84,9 +87,20 @@ public final class PlayerSaveMapper {
         }
     }
 
+    private static PlayerSave.StoredOrigin snapshot(SpawnOrigin origin) {
+        return new PlayerSave.StoredOrigin(origin.trigger(), origin.platform().map(Enum::name).orElse(""),
+                origin.userId().orElse(""));
+    }
+
+    private static SpawnOrigin restoreOrigin(PlayerSave.StoredOrigin origin) {
+        var platform = Optional.of(origin.platform()).filter(value -> !value.isEmpty()).map(LivePlatform::valueOf);
+        var userId = Optional.of(origin.userId()).filter(value -> !value.isEmpty());
+        return new SpawnOrigin(origin.trigger(), platform, userId);
+    }
+
     private static Corpse storedBody(PlayerSave.StoredBody body) {
         // Vacuum sales and ejections never pass through the ground pickup delay.
         return new Corpse(body.id(), 0, 0, body.heading(), body.appearance(), body.killingTool(),
-                body.splattered(), body.saleValue(), 0);
+                body.splattered(), body.saleValue(), 0, restoreOrigin(body.origin()));
     }
 }

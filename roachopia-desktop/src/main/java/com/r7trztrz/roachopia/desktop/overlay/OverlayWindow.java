@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
@@ -178,7 +179,7 @@ public final class OverlayWindow {
             Screen.getScreens().addListener(displays);
             if (firstShow) {
                 firstShow = false;
-                spawnRoach();
+                spawnRoaches(1, SpawnOrigin.INITIAL);
             }
             if (panel != null) {
                 panel.start(metrics, session.world, frameLimit);
@@ -402,15 +403,19 @@ public final class OverlayWindow {
 
     /** Both automatic and manual arrivals use the world's population limit. */
     public void spawnRoach() {
-        spawnRoaches(1);
+        spawnRoaches(1, SpawnOrigin.MANUAL);
     }
 
     void spawnRoaches(int count) {
+        spawnRoaches(count, SpawnOrigin.DEVELOPER);
+    }
+
+    private void spawnRoaches(int count, SpawnOrigin origin) {
         if (!stage.isShowing()) {
             return;
         }
         for (int i = 0; i < count && session.world.canSpawn(); i++) {
-            session.world.spawnRoach();
+            session.world.spawnRoach(origin);
         }
         population.set(session.world.roaches().size());
         if (developer != null) {

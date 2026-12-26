@@ -1,14 +1,14 @@
 package com.r7trztrz.roachopia.desktop.persistence;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
 /**
- * Dispatch by schema before binding version-specific fields. Version one is the
- * first published format; add explicit upgrade steps here when its successor ships.
+ * Upgrades a private copy before strict binding and domain validation.
  *
  * @author Simon Tian
  */
@@ -17,7 +17,30 @@ public final class SaveMigration {
     }
 
     static JsonNode current(JsonNode root) throws IOException {
-        return migrate(root, PlayerSave.VERSION, Map.of());
+        try {
+            return migrate(root, PlayerSave.VERSION, Map.of(1, SaveMigration::addOrigins));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid legacy save", invalid);
+        }
+    }
+
+    /** Old vacuum loads contained no evidence of who spawned the individual. */
+    private static JsonNode addOrigins(JsonNode document) {
+        for (var slot : document.path("vacuumStorage")) {
+            if (!slot.isArray()) {
+                continue;
+            }
+            for (var node : slot) {
+                if (node instanceof ObjectNode body) {
+                    // A v1 document carrying a v2 field must not inject an unverified attribution.
+                    if (body.has("origin")) {
+                        throw new IllegalArgumentException("Unexpected origin in v1 player save");
+                    }
+                    body.putObject("origin").put("trigger", "UNKNOWN").put("platform", "").put("userId", "");
+                }
+            }
+        }
+        return ((ObjectNode) document).put("schemaVersion", 2);
     }
 
     /** Each step is keyed by its input version and must produce exactly the next schema. */

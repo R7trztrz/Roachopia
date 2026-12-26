@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.world;
 
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
 import com.r7trztrz.roachopia.core.roach.Roach;
 
 import java.util.random.RandomGenerator;
@@ -28,7 +29,7 @@ enum EntryEdge {
         return random.nextBoolean() ? LEFT : RIGHT;
     }
 
-    Roach spawn(double width, double height, double radius, RandomGenerator random) {
+    Roach spawn(double width, double height, double radius, RandomGenerator random, SpawnOrigin origin) {
         double length = horizontal() ? width : height;
         double along = radius + random.nextDouble() * (length - 2 * radius);
         double min = -maxTilt(along - radius, radius);
@@ -36,7 +37,7 @@ enum EntryEdge {
         double tilt = min + random.nextDouble() * (max - min);
         double x = horizontal() ? along : this == LEFT ? -radius : width + radius;
         double y = horizontal() ? (this == TOP ? -radius : height + radius) : along;
-        return Roach.entering(x, y, inward + tangentSign * tilt);
+        return Roach.entering(x, y, inward + tangentSign * tilt, origin);
     }
 
     static void resizeEntry(Roach roach, double radius, double width, double height,

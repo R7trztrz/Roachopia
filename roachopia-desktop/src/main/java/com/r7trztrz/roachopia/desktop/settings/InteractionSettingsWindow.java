@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.desktop.settings;
 
 import com.r7trztrz.roachopia.core.interaction.InteractionRules;
 import com.r7trztrz.roachopia.core.interaction.SpawnPolicy;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -32,55 +33,55 @@ import java.util.function.Consumer;
 public final class InteractionSettingsWindow {
     private final Stage stage = new Stage();
     private final SettingsStore store;
-    private final TextField chats = field("danmaku", "每投放一只需要的弹幕条数");
-    private final TextField gifts = field("gold", "每投放一只需要的金瓜子数");
-    private final TextField maximum = field("max-roaches", "同屏数量上限");
-    private final Label warning = label("同屏数量较高，可能影响游戏和直播的流畅度。", "performance-warning");
-    private final TextField capacity = field("capacity", "待投放上限");
-    private final TextField rate = field("rate", "每秒投放数量");
-    private final CheckBox instant = new CheckBox("瞬间投放");
+    private final TextField chats = field("danmaku", I18n.INTERACTION.text("chat.access"));
+    private final TextField gifts = field("gold", I18n.INTERACTION.text("gift.access"));
+    private final TextField maximum = field("max-roaches", I18n.INTERACTION.text("maxRoaches"));
+    private final Label warning = label(I18n.INTERACTION.text("performance"), "performance-warning");
+    private final TextField capacity = field("capacity", I18n.INTERACTION.text("capacity"));
+    private final TextField rate = field("rate", I18n.INTERACTION.text("rate.access"));
+    private final CheckBox instant = new CheckBox(I18n.INTERACTION.text("instant"));
     private final Consumer<DesktopSettings> onSaved;
     private final Label notice = new Label();
-    private final Button save = new Button("保存设置");
+    private final Button save = new Button(I18n.COMMON.text("save"));
 
     public InteractionSettingsWindow(Window owner, SettingsStore store, Consumer<DesktopSettings> onSaved) {
         this.onSaved = onSaved;
         this.store = store;
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
-        stage.setTitle("直播互动设置 · Roachopia");
+        stage.setTitle(I18n.INTERACTION.text("window"));
         stage.setResizable(false);
         var mascot = new ImageView(new Image(resource("/assets/shop/rochi.png"), 66, 66, true, true));
-        var title = new VBox(4, label("直播互动设置", "title"),
-                label("设置小强的触发条件和投放节奏", "muted"));
+        var title = new VBox(4, label(I18n.INTERACTION.text("title"), "title"),
+                label(I18n.INTERACTION.text("subtitle"), "muted"));
         var header = new HBox(12, title, spacer(), mascot);
         header.setAlignment(Pos.CENTER_LEFT);
-        var every = "每";
+        var every = I18n.INTERACTION.text("every");
         var rows = new VBox(12,
-                row("普通弹幕", every, "条弹幕投放 1 只", chats),
-                row("付费礼物", every, "金瓜子投放 1 只", gifts));
+                row(I18n.INTERACTION.text("chat"), every, I18n.INTERACTION.text("chat.unit"), chats),
+                row(I18n.INTERACTION.text("gift"), every, I18n.INTERACTION.text("gift.unit"), gifts));
         rows.getStyleClass().add("rules");
         instant.setId("instant");
-        var speed = row("投放速度", "", "只 / 秒", rate);
+        var speed = row(I18n.INTERACTION.text("rate"), "", I18n.INTERACTION.text("rate.unit"), rate);
         speed.disableProperty().bind(instant.selectedProperty());
-        var mode = new HBox(14, instant, label("有空位时立即补满，仍受桌面上限限制", "muted"));
+        var mode = new HBox(14, instant, label(I18n.INTERACTION.text("instant.hint"), "muted"));
         mode.setAlignment(Pos.CENTER_LEFT);
         warning.setId("population-warning");
-        var hint = label("只统计活体，尸体和污渍不占用名额。", "muted");
+        var hint = label(I18n.INTERACTION.text("populationHint"), "muted");
         hint.visibleProperty().bind(warning.visibleProperty().not());
         var help = new StackPane(hint, warning);
         help.setAlignment(Pos.CENTER_LEFT);
-        var unit = "只";
-        var population = new VBox(4, row("同屏数量上限", "", unit, maximum), help);
-        var pacing = new VBox(12, population, row("待投放上限", "", unit, capacity), speed, mode);
+        var unit = I18n.INTERACTION.text("unit");
+        var population = new VBox(4, row(I18n.INTERACTION.text("maxRoaches"), "", unit, maximum), help);
+        var pacing = new VBox(12, population, row(I18n.INTERACTION.text("capacity"), "", unit, capacity), speed, mode);
         pacing.getStyleClass().add("rules");
         pacing.setDisable(store.isReadOnly());
         notice.setId("rules-notice");
-        var reset = new Button("恢复默认");
+        var reset = new Button(I18n.COMMON.text("reset"));
         reset.setId("reset-rules");
         reset.setOnAction(event -> edit(InteractionRules.DEFAULT, SpawnPolicy.DEFAULT));
         reset.getStyleClass().add("reset");
-        var cancel = new Button("取消");
+        var cancel = new Button(I18n.COMMON.text("cancel"));
         cancel.setId("cancel-rules");
         cancel.setCancelButton(true);
         cancel.setOnAction(event -> stage.close());
@@ -158,8 +159,8 @@ public final class InteractionSettingsWindow {
         var button = new Button(delta < 0 ? "−" : "+");
         button.setId(field.getId() + (delta < 0 ? "-minus" : "-plus"));
         button.getStyleClass().add("step");
-        button.setAccessibleText(delta < 0 ? "减少" + field.getAccessibleText()
-                : "增加" + field.getAccessibleText());
+        button.setAccessibleText(delta < 0 ? I18n.COMMON.format("decrease", field.getAccessibleText())
+                : I18n.COMMON.format("increase", field.getAccessibleText()));
         button.disableProperty().bind(Bindings.createBooleanBinding(() -> {
             long value = parse(field);
             return delta < 0 ? value <= 1 : value == 0 || value >= limit(field);
@@ -212,13 +213,13 @@ public final class InteractionSettingsWindow {
         warning.setVisible(parse(maximum) > SpawnPolicy.DEFAULT.maxRoaches());
         String error = "";
         if (store.isReadOnly()) {
-            error = "设置文件只读，无法保存更改。";
+            error = I18n.INTERACTION.text("readOnly");
         } else if (!valid(chats) || !valid(gifts)) {
-            error = "请输入大于 0 的整数，且不能超出数值范围。";
+            error = I18n.INTERACTION.text("invalidThreshold");
         } else {
             for (var field : new TextField[]{maximum, capacity, rate}) {
                 if (!valid(field)) {
-                    error = field.getAccessibleText() + "应为 1 至 " + String.format(java.util.Locale.CHINA, "%,d", limit(field)) + " 的整数。";
+                    error = I18n.INTERACTION.format("range", field.getAccessibleText(), limit(field));
                     break;
                 }
             }
@@ -235,7 +236,7 @@ public final class InteractionSettingsWindow {
             onSaved.accept(store.current());
             stage.close();
         } catch (IOException failure) {
-            notice.setText("保存失败，请检查设置目录的写入权限。");
+            notice.setText(I18n.INTERACTION.text("save.error"));
         }
     }
 }

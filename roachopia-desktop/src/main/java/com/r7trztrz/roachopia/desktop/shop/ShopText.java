@@ -1,8 +1,8 @@
 package com.r7trztrz.roachopia.desktop.shop;
 
-import java.text.MessageFormat;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
+
 import java.util.Locale;
-import java.util.ResourceBundle;
 
 /**
  * Localized labels shared by the catalog and comparison rows.
@@ -10,8 +10,6 @@ import java.util.ResourceBundle;
  * @author Simon Tian
  */
 final class ShopText {
-    private static final ResourceBundle TEXT = ResourceBundle.getBundle("i18n.shop", Locale.SIMPLIFIED_CHINESE);
-
     private ShopText() {
     }
 
@@ -20,10 +18,10 @@ final class ShopText {
     }
 
     static String format(String key, Object... values) {
-        return new MessageFormat(text(key), TEXT.getLocale()).format(values);
+        return I18n.SHOP.format(key, values);
     }
 
     static String text(String key) {
-        return TEXT.getString(key);
+        return I18n.SHOP.text(key);
     }
 }

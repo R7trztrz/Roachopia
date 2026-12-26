@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.DeveloperProgress;
 import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -10,7 +11,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-import java.util.Locale;
 
 /**
  * Sandbox-only wallet and ownership controls. Progress changes use the same
@@ -32,10 +32,10 @@ final class EconomyInspector extends VBox {
         summary.setId("dev-upgrade-cost");
         var input = new TextField();
         input.setId("dev-amount");
-        input.setPromptText("输入非负整数");
+        input.setPromptText(I18n.DEVELOPER.text("economy.input"));
         input.setPrefColumnCount(10);
         HBox.setHgrow(input, Priority.ALWAYS);
-        var set = command("设置余额", "dev-set-balance", () -> {
+        var set = command(I18n.DEVELOPER.text("economy.set"), "dev-set-balance", () -> {
             String value = input.getText().strip();
             if (!value.matches("[0-9]+")) {
                 throw new NumberFormatException();
@@ -44,17 +44,17 @@ final class EconomyInspector extends VBox {
             change(() -> sandbox.setBalance(amount));
         });
         input.setOnAction(event -> set.fire());
-        var unlock = command("全部解锁", "dev-unlock", () -> {
+        var unlock = command(I18n.DEVELOPER.text("economy.unlock"), "dev-unlock", () -> {
             change(sandbox::unlockAll);
             reload.run();
         });
-        var reset = command("重置进度", "dev-reset-progress", () -> {
+        var reset = command(I18n.DEVELOPER.text("economy.reset"), "dev-reset-progress", () -> {
             overlay.applyDeveloperChange(sandbox::reset, true);
             reload.run();
         });
         reset.getStyleClass().add("clear");
-        reset.setTooltip(new Tooltip("仅重置测试金币、装备和机内装载，保留桌面内容"));
-        var fund = command("补足试购金币", "dev-fund", () -> {
+        reset.setTooltip(new Tooltip(I18n.DEVELOPER.text("economy.resetHint")));
+        var fund = command(I18n.DEVELOPER.text("economy.fund"), "dev-fund", () -> {
             change(sandbox::fundRemaining);
             overlay.showFundingNotice();
         });
@@ -63,7 +63,8 @@ final class EconomyInspector extends VBox {
         error.managedProperty().bind(error.visibleProperty());
         getChildren().addAll(summary, new HBox(5, increment(1000, "dev-add-coins"),
                         increment(10000, "dev-add-10k"), increment(100000, "dev-add-100k")),
-                new HBox(5, input, set, command("清空金币", "dev-clear-coins", () -> change(() -> sandbox.setBalance(0)))),
+                new HBox(5, input, set, command(I18n.DEVELOPER.text("economy.clear"), "dev-clear-coins",
+                        () -> change(() -> sandbox.setBalance(0)))),
                 new HBox(5, fund, unlock, reset), error);
         refresh();
     }
@@ -72,7 +73,7 @@ final class EconomyInspector extends VBox {
         var gear = sandbox.player().equipment();
         if (gear.progressRevision() != revision) {
             revision = gear.progressRevision();
-            summary.setText(String.format(Locale.CHINA, "已拥有 %d / %d     剩余升级成本 %,d",
+            summary.setText(I18n.DEVELOPER.format("economy.summary",
                     gear.ownedTools().size(), ToolId.values().length, sandbox.remainingCost()));
         }
     }
@@ -82,7 +83,7 @@ final class EconomyInspector extends VBox {
     }
 
     private Button increment(long amount, String id) {
-        return command(String.format(Locale.CHINA, "+%,d", amount), id, () -> {
+        return command(I18n.DEVELOPER.format("economy.add", amount), id, () -> {
             Math.addExact(sandbox.player().wallet().balance(), amount);
             change(() -> sandbox.addCoins(amount));
         });
@@ -98,7 +99,7 @@ final class EconomyInspector extends VBox {
             try {
                 action.run();
             } catch (NumberFormatException | ArithmeticException invalid) {
-                error.setText("请输入有效的非负整数，余额不能溢出");
+                error.setText(I18n.DEVELOPER.text("economy.invalid"));
                 error.setVisible(true);
             }
         });

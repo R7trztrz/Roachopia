@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.behavior.MouseProximity;
 import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import javafx.geometry.Pos;
@@ -51,15 +52,17 @@ final class PerformancePanel extends VBox {
         setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE);
         Label shortcut = new Label("F3");
         shortcut.getStyleClass().add("shortcut");
-        var header = row("性能监测", shortcut);
+        var header = row(I18n.DEVELOPER.text("perf.title"), shortcut);
         header.getStyleClass().add("panel-header");
         getChildren().addAll(header, new Separator(),
-                row("帧率 / 上限", fps), row("平均帧间隔", frame), row("P99 帧间隔", p99),
-                new Separator(), row("逻辑更新", logic), row("动画计算", animation),
-                row("绘制提交", submission), new Separator(),
-                row("蟑螂数量", population), row("感知到鼠标", nearby),
-                row("进程 CPU", cpu), row("堆内存", heap),
-                row("累计 GC", gc), row("画布尺寸", canvas));
+                row(I18n.DEVELOPER.text("perf.fps"), fps),
+                row(I18n.DEVELOPER.text("perf.frame"), frame), row(I18n.DEVELOPER.text("perf.p99"), p99),
+                new Separator(), row(I18n.DEVELOPER.text("perf.logic"), logic),
+                row(I18n.DEVELOPER.text("perf.animation"), animation),
+                row(I18n.DEVELOPER.text("perf.submission"), submission), new Separator(),
+                row(I18n.DEVELOPER.text("perf.population"), population), row(I18n.DEVELOPER.text("perf.nearby"), nearby),
+                row(I18n.DEVELOPER.text("perf.cpu"), cpu), row(I18n.DEVELOPER.text("perf.heap"), heap),
+                row(I18n.DEVELOPER.text("perf.gc"), gc), row(I18n.DEVELOPER.text("perf.canvas"), canvas));
     }
 
     void start(FrameMetrics metrics, GameWorld world, int limit) {
@@ -96,16 +99,16 @@ final class PerformancePanel extends VBox {
         var stats = metrics.snapshot();
         var runtime = latestRuntime();
         boolean ready = stats.samples() > 0;
-        fps.setText((ready ? decimal(stats.fps(), "%.1f") : UNAVAILABLE) + " / " + limit);
-        frame.setText(ready ? decimal(stats.frameMs(), "%.2f ms") : UNAVAILABLE);
-        p99.setText(ready ? decimal(stats.p99Ms(), "%.2f ms") : UNAVAILABLE);
-        logic.setText(ready ? decimal(stats.logicMs(), "%.3f ms") : UNAVAILABLE);
-        animation.setText(ready ? decimal(stats.animationMs(), "%.3f ms") : UNAVAILABLE);
-        submission.setText(ready ? decimal(stats.submissionMs(), "%.3f ms") : UNAVAILABLE);
+        fps.setText((ready ? decimal(stats.fps(), I18n.DEVELOPER.text("perf.fpsValue")) : UNAVAILABLE) + " / " + limit);
+        frame.setText(ready ? decimal(stats.frameMs(), I18n.DEVELOPER.text("perf.frameValue")) : UNAVAILABLE);
+        p99.setText(ready ? decimal(stats.p99Ms(), I18n.DEVELOPER.text("perf.frameValue")) : UNAVAILABLE);
+        logic.setText(ready ? decimal(stats.logicMs(), I18n.DEVELOPER.text("perf.duration")) : UNAVAILABLE);
+        animation.setText(ready ? decimal(stats.animationMs(), I18n.DEVELOPER.text("perf.duration")) : UNAVAILABLE);
+        submission.setText(ready ? decimal(stats.submissionMs(), I18n.DEVELOPER.text("perf.duration")) : UNAVAILABLE);
         population.setText(world.roaches().size() + " / " + world.config().maxRoaches());
         long nearbyCount = world.roaches().stream()
                 .filter(roach -> roach.mouseProximity() != MouseProximity.OUTSIDE).count();
-        nearby.setText(nearbyCount + " 只");
+        nearby.setText(I18n.DEVELOPER.format("perf.individuals", nearbyCount));
         canvas.setText(Math.round(world.width()) + " × " + Math.round(world.height()));
         if (runtime == null) {
             cpu.setText(UNAVAILABLE);
@@ -113,10 +116,10 @@ final class PerformancePanel extends VBox {
             gc.setText(UNAVAILABLE);
             return;
         }
-        cpu.setText(decimal(runtime.processCpuPercent(), "%.1f%%"));
-        heap.setText(decimal(runtime.heapBytes() / 1048576.0, "%.1f MiB"));
-        String count = runtime.collections() < 0 ? UNAVAILABLE : runtime.collections() + " 次";
-        String millis = runtime.gcMillis() < 0 ? UNAVAILABLE : runtime.gcMillis() + " ms";
+        cpu.setText(decimal(runtime.processCpuPercent(), I18n.DEVELOPER.text("perf.percent")));
+        heap.setText(decimal(runtime.heapBytes() / 1048576.0, I18n.DEVELOPER.text("perf.memory")));
+        String count = runtime.collections() < 0 ? UNAVAILABLE : I18n.DEVELOPER.format("perf.times", runtime.collections());
+        String millis = runtime.gcMillis() < 0 ? UNAVAILABLE : I18n.DEVELOPER.format("perf.millis", runtime.gcMillis());
         gc.setText(count + " / " + millis);
     }
 

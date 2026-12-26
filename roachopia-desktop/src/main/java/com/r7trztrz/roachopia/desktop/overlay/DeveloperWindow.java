@@ -6,6 +6,7 @@ import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
 import javafx.beans.binding.Bindings;
 import javafx.scene.Scene;
@@ -53,7 +54,7 @@ final class DeveloperWindow {
 
     DeveloperWindow(OverlayWindow overlay, ToolCatalog catalog, DeveloperProgress sandbox, Runnable clear) {
         var equipment = sandbox.player().equipment();
-        stage.setTitle("Roachopia · 开发工具");
+        stage.setTitle(I18n.DEVELOPER.text("title"));
         stage.setAlwaysOnTop(true);
         stage.setResizable(false);
 
@@ -69,7 +70,7 @@ final class DeveloperWindow {
                 picker.setOnAction(null);
                 var owned = choices.stream().filter(tool -> equipment.owns(tool.id())).toList();
                 picker.getItems().setAll(owned.stream()
-                        .map(tool -> "Lv." + tool.level() + "   " + ToolMessages.name(tool.id()))
+                        .map(tool -> I18n.DEVELOPER.format("equipment.tool", tool.level(), ToolMessages.name(tool.id())))
                         .toList());
                 picker.getSelectionModel().select(owned.indexOf(equipment.equipped(category)));
                 picker.setOnAction(event -> {
@@ -99,7 +100,7 @@ final class DeveloperWindow {
             HBox.setHgrow(spawn, Priority.ALWAYS);
             spawn.setMaxWidth(Double.MAX_VALUE);
         }
-        Button reset = new Button("清空桌面");
+        Button reset = new Button(I18n.DEVELOPER.text("clear"));
         reset.setId("dev-clear");
         reset.getStyleClass().add("clear");
         reset.setOnAction(event -> clear.run());
@@ -117,12 +118,12 @@ final class DeveloperWindow {
             index++;
         }
         inventory = new CollectionInspector(catalog);
-        var root = new VBox(5, heading("装备切换"), slots,
-                heading("经济调试"), balance, economy,
-                heading("桌面状态"), counts, pointer, actions,
-                heading("投放队列"), queueControls(overlay.arrivals()),
-                heading("拾取与估值"), inventory,
-                heading("判定显示"), options);
+        var root = new VBox(5, heading(I18n.DEVELOPER.text("equipment")), slots,
+                heading(I18n.DEVELOPER.text("economy")), balance, economy,
+                heading(I18n.DEVELOPER.text("desktop")), counts, pointer, actions,
+                heading(I18n.DEVELOPER.text("queue")), queueControls(overlay.arrivals()),
+                heading(I18n.DEVELOPER.text("inventory")), inventory,
+                heading(I18n.DEVELOPER.text("guides")), options);
         root.setId("developer-tools");
         var scroll = new ScrollPane(root);
         scroll.setFitToWidth(true);
@@ -145,19 +146,19 @@ final class DeveloperWindow {
         stats.textProperty().bind(Bindings.createStringBinding(() -> {
             var snapshot = diagnostics.get();
             var policy = snapshot.policy();
-            String speed = policy.instant() ? "瞬间投放"
-                    : policy.perSecond() + " 只/秒";
-            return "待投放 " + snapshot.pending() + " / " + policy.capacity() + "    "
-                    + snapshot.batches() + " 批\n" + speed + "    累计丢弃 " + snapshot.discarded() + " 只";
+            String speed = policy.instant() ? I18n.INTERACTION.text("instant")
+                    : I18n.DEVELOPER.format("queue.speed", policy.perSecond());
+            return I18n.DEVELOPER.format("queue.stats", snapshot.pending(), policy.capacity(),
+                    snapshot.batches(), speed, snapshot.discarded());
         }, diagnostics));
         var actions = new HBox(7);
         for (int count : new int[]{100, 1000}) {
-            var add = new Button("队列 +" + count);
+            var add = new Button(I18n.DEVELOPER.format("queue.add", count));
             add.setId("dev-queue-" + count);
             add.setOnAction(event -> arrivals.enqueueDebug(count));
             actions.getChildren().add(add);
         }
-        var clear = new Button("清空队列");
+        var clear = new Button(I18n.INTERACTION.text("queue.clear"));
         clear.setId("dev-queue-clear");
         clear.disableProperty().bind(arrivals.pendingProperty().isEqualTo(0));
         clear.setOnAction(event -> arrivals.clear());
@@ -206,9 +207,9 @@ final class DeveloperWindow {
             lastCount = count;
             lastCapacity = capacity;
             String cargo = capacity == 0 ? "" : vacuum
-                    ? "     机内  " + count + " / " + capacity
-                    : "     携带  " + count + " / " + capacity;
-            pointer.setText("鼠标区域  " + zone.label + cargo);
+                    ? I18n.DEVELOPER.format("pointer.vacuum", count, capacity)
+                    : I18n.DEVELOPER.format("pointer.cargo", count, capacity);
+            pointer.setText(I18n.DEVELOPER.format("pointer", zone.label, cargo));
         }
     }
 
@@ -220,7 +221,7 @@ final class DeveloperWindow {
         wasDragging = tools.draggingCanister();
         nextInventoryUpdate = world.gameTimeSeconds() + .1;
         if (coins != lastBalance) {
-            balance.setText("金币余额  " + coins);
+            balance.setText(I18n.DEVELOPER.format("balance", coins));
             lastBalance = coins;
         }
         int nextAlive = world.roaches().size();
@@ -232,8 +233,7 @@ final class DeveloperWindow {
             alive = nextAlive;
             corpses = nextCorpses;
             stains = nextStains;
-            counts.setText("存活  " + alive + " / " + limit
-                    + "     尸体  " + corpses + "     污渍  " + stains);
+            counts.setText(I18n.DEVELOPER.format("counts", alive, limit, corpses, stains));
         }
     }
 

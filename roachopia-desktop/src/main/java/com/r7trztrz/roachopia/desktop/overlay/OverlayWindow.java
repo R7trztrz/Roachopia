@@ -11,6 +11,7 @@ import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
@@ -147,7 +148,7 @@ public final class OverlayWindow {
             }
         });
 
-        stage.setTitle("Roachopia Overlay");
+        stage.setTitle(I18n.DESKTOP.text("overlay.title"));
         stage.setResizable(false);
         stage.setAlwaysOnTop(true);
 
@@ -381,7 +382,7 @@ public final class OverlayWindow {
     private Button createCloseButton() {
         Button close = new Button("×");
         close.setId("overlay-close");
-        close.setAccessibleText("隐藏覆盖层");
+        close.setAccessibleText(I18n.DESKTOP.text("overlay.hide"));
         close.setOnAction(event -> hide());
         StackPane.setAlignment(close, Pos.TOP_RIGHT);
         StackPane.setMargin(close, new Insets(16, 16, 0, 0));

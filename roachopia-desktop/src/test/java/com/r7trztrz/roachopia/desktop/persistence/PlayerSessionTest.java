@@ -249,8 +249,17 @@ class PlayerSessionTest {
             assertTrue(new PurchaseService(s.player()).purchase(SPONGE).successful());
             assertEquals(0, s.player().wallet().balance());
             s.tick(0);
-            awaitTool(SPONGE);
+            // A later change is flushed on close. Only an immediate transaction snapshot
+            // can put the already equipped sponge in the previous generation.
+            s.sandbox().orElseThrow().addCoins(1);
         }
+        var json = new JsonMapper();
+        var previous = json.readValue(file.resolveSibling("player.json.bak").toFile(), PlayerSave.class);
+        var latest = json.readValue(file.toFile(), PlayerSave.class);
+        assertEquals(0, previous.wallet().balance());
+        assertEquals(SPONGE, previous.equipment().equipped().get(ToolCategory.CLEANING));
+        assertEquals(1, latest.wallet().balance());
+        assertEquals(SPONGE, latest.equipment().equipped().get(ToolCategory.CLEANING));
     }
 
     private void await(BooleanSupplier condition) throws InterruptedException {

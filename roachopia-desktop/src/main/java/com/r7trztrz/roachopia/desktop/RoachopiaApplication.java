@@ -88,7 +88,7 @@ public final class RoachopiaApplication extends Application {
             loadingSave = false;
             overlay = new OverlayWindow(settings, catalog, progress);
             content.getChildren().add(createControls(overlay, settings.developer()));
-            overlay.installDeveloperShortcuts(scene);
+            overlay.installWindowShortcuts(scene);
             if (progress.recovered()) {
                 notice.setText("已从备份恢复上一次有效进度。");
             }
@@ -185,7 +185,9 @@ public final class RoachopiaApplication extends Application {
 
         Button resetToolbar = new Button("复位工具栏");
         resetToolbar.setOnAction(event -> overlay.resetToolbar());
-        HBox actions = new HBox(12, show, hide, resetToolbar);
+        Button resetShop = new Button("复位商店");
+        resetShop.setOnAction(event -> overlay.resetShop());
+        HBox actions = new HBox(10, show, hide, resetToolbar, resetShop);
         if (developer) {
             Button debug = new Button("开发工具 (F4)");
             debug.setOnAction(event -> overlay.toggleDeveloperWindow());

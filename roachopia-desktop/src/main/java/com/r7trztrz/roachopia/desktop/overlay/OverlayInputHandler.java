@@ -53,7 +53,6 @@ final class OverlayInputHandler {
                 toolInput.release();
             }
         });
-        scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
         scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             if (event.getButton() == MouseButton.SECONDARY
                     && (tools.selectedTool().isPresent() || tools.draggingCanister())) {
@@ -61,6 +60,16 @@ final class OverlayInputHandler {
                 event.consume();
             }
         });
+    }
+
+    void bindShop(Scene scene, KeyCodeCombination shortcut, Runnable toggle) {
+        scene.addEventFilter(KeyEvent.KEY_RELEASED, event -> heldKeys.remove(event.getCode()));
+        scene.getWindow().focusedProperty().addListener((observable, previous, focused) -> {
+            if (!focused) {
+                reset();
+            }
+        });
+        bindToolKey(scene, shortcut, toggle);
     }
 
     private void bindToolKey(Scene scene, KeyCodeCombination key, Runnable action) {

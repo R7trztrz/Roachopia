@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
 import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
+import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
@@ -14,7 +15,11 @@ import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
+import com.r7trztrz.roachopia.desktop.settings.InputAction;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
+import com.r7trztrz.roachopia.desktop.shop.ShopCatalog;
+import com.r7trztrz.roachopia.desktop.shop.ShopCheckout;
+import com.r7trztrz.roachopia.desktop.shop.ShopPane;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -56,6 +61,8 @@ public final class OverlayWindow {
     private final StackPane root;
     private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
+    private final ShopPane shop;
+    private final KeyCodeCombination shopShortcut;
     private final GameSession session;
     private final OverlayInputHandler bindings = new OverlayInputHandler();
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -83,10 +90,17 @@ public final class OverlayWindow {
         var world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         var toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
+        shop = new ShopPane(new ShopAssets(toolAssets), new ShopCatalog(catalog, player, settings.current()),
+                new ShopCheckout(player, this::shopEquipped), settings);
+        shopShortcut = settings.current().shortcut(InputAction.TOGGLE_SHOP);
+        toolbar.onShopAction(this::toggleShop);
         Button close = createCloseButton();
         session = new GameSession(world, player, canvas, new GameRenderer(canvas, assets), toolAssets,
-                toolAssets.animations(), RandomGenerator.getDefault(), toolbar, close);
-        session.tools.onSale(toolbar::recordSale);
+                toolAssets.animations(), RandomGenerator.getDefault(), toolbar, close, shop);
+        session.tools.onSale(sale -> {
+            toolbar.recordSale(sale);
+            shop.refresh();
+        });
         stage = new Stage(StageStyle.TRANSPARENT);
         metrics = settings.developer() ? new FrameMetrics() : null;
         developer = sandbox == null ? null : new DeveloperWindow(this, catalog, sandbox, this::clearDesktop);
@@ -133,7 +147,7 @@ public final class OverlayWindow {
         // Keep the canvas out of preferred-size calculations so the root can shrink.
         canvas.setManaged(false);
         root = new OverlayPane(toolbar);
-        root.getChildren().addAll(canvas, toolbar, close, session.layers.carry, session.layers.cans);
+        root.getChildren().addAll(canvas, toolbar, close, session.layers.carry, session.layers.cans, shop);
         root.layoutBoundsProperty().addListener((observable, previous, bounds) ->
                 resizeCanvas(bounds.getWidth(), bounds.getHeight()));
         Scene scene = new Scene(root, Color.TRANSPARENT);
@@ -144,11 +158,11 @@ public final class OverlayWindow {
                 clearToolInput();
             }
         });
-        installDeveloperShortcuts(scene);
-        if (developer != null) {
-            installDeveloperShortcuts(developer.scene());
-        }
         stage.setScene(scene);
+        installWindowShortcuts(scene);
+        if (developer != null) {
+            installWindowShortcuts(developer.scene());
+        }
 
         // All exit paths, including controller shutdown, hide the same stage.
         ListChangeListener<Screen> displays = change -> {
@@ -174,6 +188,7 @@ public final class OverlayWindow {
         stage.setOnHidden(event -> {
             Screen.getScreens().removeListener(displays);
             loop.stop();
+            shop.hideImmediately();
             clearToolInput();
             if (developer != null) {
                 developer.refresh(session.world, session.player.wallet().balance(), PointerZone.OUTSIDE, session.tools);
@@ -215,8 +230,18 @@ public final class OverlayWindow {
         }
     }
 
+    private void toggleShop() {
+        if (shop.isOpen()) {
+            shop.hide();
+        } else if (!toolbar.isDragging()) {
+            putAwayTool();
+            shop.show();
+        }
+    }
+
     private void toggleTool(ToolCategory slot) {
         if (toolbar.prepareSelection()) {
+            shop.hideImmediately();
             session.tools.toggle(slot);
             syncToolMode();
         }
@@ -240,12 +265,18 @@ public final class OverlayWindow {
     private void clearToolInput() {
         bindings.reset();
         toolbar.cancelDrag();
+        shop.cancelDrag();
         root.requestLayout();
         putAwayTool();
     }
 
-    /** Developer accelerators stay local to the game windows. */
-    public void installDeveloperShortcuts(Scene scene) {
+    /** The shop shortcut stays local to game windows and never reveals a hidden overlay. */
+    public void installWindowShortcuts(Scene scene) {
+        bindings.bindShop(scene, shopShortcut, () -> {
+            if (stage.isShowing()) {
+                toggleShop();
+            }
+        });
         if (developer != null) {
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F4), this::toggleDeveloperWindow);
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F3), this::togglePanel);
@@ -259,10 +290,25 @@ public final class OverlayWindow {
         }
     }
 
+    /** Equipping changes the slot without selecting a pointer tool or closing the shop. */
+    private void shopEquipped(ToolDefinition tool) {
+        shop.animateToolbarIcon(toolbar.refreshTool(tool));
+        if (developer != null) {
+            developer.reloadEquipment();
+            developer.refresh(session.world, session.player.wallet().balance(), session.input.zone(), session.tools);
+        }
+    }
+
+    void showFundingNotice() {
+        shop.notifyProgress(false);
+    }
+
     void applyDeveloperChange(Runnable change, boolean reset) {
         putAwayTool();
         change.run();
+        shop.refresh();
         if (reset) {
+            shop.notifyProgress(true);
             toolbar.clearProceeds();
         }
         for (var slot : ToolCategory.values()) {
@@ -316,6 +362,10 @@ public final class OverlayWindow {
         }
     }
 
+    public void resetShop() {
+        shop.resetPosition();
+    }
+
     public void resetToolbar() {
         toolbar.reset();
     }
@@ -331,6 +381,7 @@ public final class OverlayWindow {
     }
 
     private void resizeCanvas(double width, double height) {
+        shop.fit(width, height);
         canvas.setWidth(width);
         canvas.setHeight(height);
 

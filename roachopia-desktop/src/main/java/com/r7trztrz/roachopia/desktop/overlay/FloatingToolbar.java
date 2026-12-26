@@ -94,6 +94,10 @@ final class FloatingToolbar extends HBox {
         Region divider = new Region();
         divider.getStyleClass().add("toolbar-divider");
         shop = iconButton(assets, Icon.SHOP, 44);
+        String shopHint = ToolMessages.toolbarLabel("shop") + " · "
+                + settings.current().shortcut(InputAction.TOGGLE_SHOP).getDisplayText();
+        shop.getTooltip().setText(shopHint);
+        shop.setAccessibleText(shopHint);
         proceeds.setId("shop-proceeds");
         proceeds.setGraphic(image(assets.icon(Icon.COIN), 15));
         proceeds.setVisible(false);
@@ -107,6 +111,11 @@ final class FloatingToolbar extends HBox {
         shop.setGraphic(shopIcon);
         expanded.addAll(List.of(divider, shop, fold));
         displayState();
+    }
+
+    /** A normal button action is distinct from dragging cargo into the sale zone. */
+    void onShopAction(Runnable action) {
+        shop.setOnAction(event -> action.run());
     }
 
     /** Ignore selection while the pointer owns a drag, even before it crosses the threshold. */
@@ -265,7 +274,7 @@ final class FloatingToolbar extends HBox {
         dragPosition = null;
     }
 
-    void refreshTool(ToolDefinition tool) {
+    ImageView refreshTool(ToolDefinition tool) {
         var button = slots.get(tool.category());
         var bindings = settings.current();
         InputAction action = InputAction.forSlot(tool.category());
@@ -285,6 +294,7 @@ final class FloatingToolbar extends HBox {
         button.setAccessibleText(text);
         button.getTooltip().setText(text);
         button.setGraphic(graphic);
+        return image;
     }
 
     private static Button iconButton(ToolAssets assets, Icon icon, double size) {

@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.desktop.settings;
 
+import com.r7trztrz.roachopia.desktop.shop.ShopCategory;
 import javafx.scene.input.KeyCodeCombination;
 
 import java.util.EnumMap;
@@ -12,8 +13,19 @@ import java.util.Objects;
  *
  * @author Simon Tian
  */
-public record DesktopSettings(int schemaVersion, Toolbar toolbar, Map<InputAction, String> keyBindings) {
-    public static final int VERSION = 1;
+public record DesktopSettings(int schemaVersion, Toolbar toolbar, Shop shop, Map<InputAction, String> keyBindings) {
+    public static final int VERSION = 3;
+
+    /**
+     * A null center restores the default shop placement without changing the last tab.
+     *
+     * @author Simon Tian
+     */
+    public record Shop(Anchor anchor, ShopCategory category, boolean animationsEnabled) {
+        public Shop {
+            Objects.requireNonNull(category, "category");
+        }
+    }
 
     /**
      * Preferred center as fractions of the usable screen, before edge clamping.
@@ -23,7 +35,7 @@ public record DesktopSettings(int schemaVersion, Toolbar toolbar, Map<InputActio
     public record Anchor(double x, double y) {
         public Anchor {
             if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
-                throw new IllegalArgumentException("Toolbar anchor must be within the screen");
+                throw new IllegalArgumentException("Anchor must be within the screen");
             }
         }
     }
@@ -41,6 +53,7 @@ public record DesktopSettings(int schemaVersion, Toolbar toolbar, Map<InputActio
             throw new IllegalArgumentException("Unsupported settings version: " + schemaVersion);
         }
         Objects.requireNonNull(toolbar, "toolbar");
+        Objects.requireNonNull(shop, "shop");
         var bindings = new EnumMap<InputAction, String>(InputAction.class);
         bindings.putAll(keyBindings);
         var used = new HashSet<KeyCodeCombination>();
@@ -58,7 +71,7 @@ public record DesktopSettings(int schemaVersion, Toolbar toolbar, Map<InputActio
         for (var action : InputAction.values()) {
             bindings.put(action, action.defaultBinding());
         }
-        return new DesktopSettings(VERSION, new Toolbar(null, false), bindings);
+        return new DesktopSettings(VERSION, new Toolbar(null, false), new Shop(null, ShopCategory.COMBAT, true), bindings);
     }
 
     public KeyCodeCombination shortcut(InputAction action) {
@@ -66,12 +79,16 @@ public record DesktopSettings(int schemaVersion, Toolbar toolbar, Map<InputActio
     }
 
     public DesktopSettings withToolbar(Toolbar replacement) {
-        return new DesktopSettings(schemaVersion, replacement, keyBindings);
+        return new DesktopSettings(schemaVersion, replacement, shop, keyBindings);
+    }
+
+    public DesktopSettings withShop(Shop replacement) {
+        return new DesktopSettings(schemaVersion, toolbar, replacement, keyBindings);
     }
 
     public DesktopSettings withBinding(InputAction action, String binding) {
         var updated = new EnumMap<>(keyBindings);
         updated.put(action, binding);
-        return new DesktopSettings(schemaVersion, toolbar, updated);
+        return new DesktopSettings(schemaVersion, toolbar, shop, updated);
     }
 }

@@ -94,6 +94,10 @@ final class FloatingToolbar extends HBox {
         Region divider = new Region();
         divider.getStyleClass().add("toolbar-divider");
         shop = iconButton(assets, Icon.SHOP, 44);
+        String shopHint = ToolMessages.toolbarLabel("shop") + " · "
+                + settings.current().shortcut(InputAction.TOGGLE_SHOP).getDisplayText();
+        shop.getTooltip().setText(shopHint);
+        shop.setAccessibleText(shopHint);
         proceeds.setId("shop-proceeds");
         proceeds.setGraphic(image(assets.icon(Icon.COIN), 15));
         proceeds.setVisible(false);

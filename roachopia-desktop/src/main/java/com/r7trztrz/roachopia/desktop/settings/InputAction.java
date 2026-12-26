@@ -18,7 +18,8 @@ public enum InputAction {
     SELECT_CLEANING(KeyCode.DIGIT2),
     SELECT_COLLECTION(KeyCode.DIGIT3),
     CANCEL_TOOL(KeyCode.ESCAPE),
-    EJECT_CANISTER(KeyCode.E);
+    EJECT_CANISTER(KeyCode.E),
+    TOGGLE_SHOP(KeyCode.B);
 
     private final KeyCode defaultKey;
 

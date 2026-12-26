@@ -41,8 +41,45 @@ class SettingsStoreTest {
         assertEquals("DIGIT3", store.current().keyBindings().get(SELECT_COLLECTION));
         assertEquals("ESCAPE", store.current().keyBindings().get(CANCEL_TOOL));
         assertEquals("E", store.current().keyBindings().get(EJECT_CANISTER));
+        assertEquals("B", store.current().keyBindings().get(TOGGLE_SHOP));
+        assertNull(store.current().shop().anchor());
         assertTrue(Files.readString(file()).contains("schemaVersion"));
         assertThrows(UnsupportedOperationException.class, () -> store.current().keyBindings().clear());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DIGIT1", "B"})
+    void upgradePreservesToolbarAndAvoidsReusingTheShopKey(String combat) throws IOException {
+        Files.createDirectories(file().getParent());
+        Files.writeString(file(), """
+                {"schemaVersion":1,"toolbar":{"anchor":{"x":0.3,"y":0.8},"collapsed":true},
+                 "keyBindings":{"SELECT_COMBAT":"%s","SELECT_CLEANING":"DIGIT2","SELECT_COLLECTION":"DIGIT3",
+                                "CANCEL_TOOL":"ESCAPE","EJECT_CANISTER":"R"}}
+                """.formatted(combat));
+        var store = new SettingsStore(gameRoot, false);
+        assertFalse(store.isReadOnly());
+        var migrated = store.current();
+        assertEquals(2, migrated.schemaVersion());
+        assertEquals(new DesktopSettings.Toolbar(new DesktopSettings.Anchor(.3, .8), true), migrated.toolbar());
+        assertEquals(DesktopSettings.defaults().shop(), migrated.shop());
+        assertEquals(combat, migrated.keyBindings().get(SELECT_COMBAT));
+        assertEquals("R", migrated.keyBindings().get(EJECT_CANISTER));
+        assertEquals(combat.equals("B") ? "CTRL+B" : "B", migrated.keyBindings().get(TOGGLE_SHOP));
+        assertTrue(Files.readString(file()).contains("TOGGLE_SHOP"));
+        assertEquals(migrated, new SettingsStore(gameRoot, false).current());
+    }
+
+    @Test
+    void invalidLegacyBindingsCannotBePublishedDuringUpgrade() throws IOException {
+        Files.createDirectories(file().getParent());
+        String broken = """
+                {"schemaVersion":1,"toolbar":{"anchor":null,"collapsed":false},
+                 "keyBindings":{"SELECT_COMBAT":"B","SELECT_CLEANING":"B","SELECT_COLLECTION":"DIGIT3",
+                                "CANCEL_TOOL":"ESCAPE","EJECT_CANISTER":"E"}}
+                """;
+        Files.writeString(file(), broken);
+        assertTrue(new SettingsStore(gameRoot, false).isReadOnly());
+        assertEquals(broken, Files.readString(file()));
     }
 
     @Test
@@ -99,7 +136,7 @@ class SettingsStoreTest {
         String broken = switch (scenario) {
             case "duplicate" -> valid.replace("DIGIT1", "DIGIT2");
             case "unknownKey" -> valid.replace("DIGIT1", "UNKNOWN_KEY");
-            case "future" -> valid.replaceFirst("1", "2");
+            case "future" -> valid.replaceFirst("2", "3");
             case "invalidAnchor" -> valid.replace("null", "{\"x\":1.1,\"y\":0}");
             case "wrongType" -> valid.replace("false", "\"false\"");
             case "trailing" -> valid + "{}";

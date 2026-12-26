@@ -16,6 +16,7 @@
     -fx-padding: 0;
 }
 #shop-header {
+    -fx-cursor: move;
     -fx-pref-height: 64;
     -fx-padding: 0 16;
     -fx-background-color: #98d8b7;

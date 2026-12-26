@@ -15,6 +15,7 @@ import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
+import com.r7trztrz.roachopia.desktop.settings.InputAction;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import com.r7trztrz.roachopia.desktop.shop.ShopCatalog;
 import com.r7trztrz.roachopia.desktop.shop.ShopCheckout;
@@ -61,6 +62,7 @@ public final class OverlayWindow {
     private final FloatingToolbar toolbar;
     private final Canvas canvas = new Canvas();
     private final ShopPane shop;
+    private final KeyCodeCombination shopShortcut;
     private final GameSession session;
     private final OverlayInputHandler bindings = new OverlayInputHandler();
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
@@ -89,7 +91,8 @@ public final class OverlayWindow {
         var toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
         shop = new ShopPane(new ShopAssets(toolAssets), new ShopCatalog(catalog, player, settings.current()),
-                new ShopCheckout(player, this::shopEquipped));
+                new ShopCheckout(player, this::shopEquipped), settings);
+        shopShortcut = settings.current().shortcut(InputAction.TOGGLE_SHOP);
         toolbar.onShopAction(this::toggleShop);
         Button close = createCloseButton();
         session = new GameSession(world, player, canvas, new GameRenderer(canvas, assets), toolAssets,
@@ -155,11 +158,11 @@ public final class OverlayWindow {
                 clearToolInput();
             }
         });
-        installDeveloperShortcuts(scene);
-        if (developer != null) {
-            installDeveloperShortcuts(developer.scene());
-        }
         stage.setScene(scene);
+        installWindowShortcuts(scene);
+        if (developer != null) {
+            installWindowShortcuts(developer.scene());
+        }
 
         // All exit paths, including controller shutdown, hide the same stage.
         ListChangeListener<Screen> displays = change -> {
@@ -262,12 +265,18 @@ public final class OverlayWindow {
     private void clearToolInput() {
         bindings.reset();
         toolbar.cancelDrag();
+        shop.cancelDrag();
         root.requestLayout();
         putAwayTool();
     }
 
-    /** Developer accelerators stay local to the game windows. */
-    public void installDeveloperShortcuts(Scene scene) {
+    /** The shop shortcut stays local to game windows and never reveals a hidden overlay. */
+    public void installWindowShortcuts(Scene scene) {
+        bindings.bindShop(scene, shopShortcut, () -> {
+            if (stage.isShowing()) {
+                toggleShop();
+            }
+        });
         if (developer != null) {
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F4), this::toggleDeveloperWindow);
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F3), this::togglePanel);
@@ -346,6 +355,10 @@ public final class OverlayWindow {
             super.layoutChildren();
             toolbar.place(getWidth(), getHeight());
         }
+    }
+
+    public void resetShop() {
+        shop.resetPosition();
     }
 
     public void resetToolbar() {

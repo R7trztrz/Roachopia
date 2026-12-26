@@ -2,6 +2,9 @@ package com.r7trztrz.roachopia.desktop.shop;
 
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings.Shop;
+import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -15,9 +18,11 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.EnumMap;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * Reusable store window in overlay coordinates. Its local layout stays at design
@@ -28,7 +33,6 @@ import java.util.Locale;
 public final class ShopPane extends BorderPane {
     private static final double WIDTH = 900;
     private static final double HEIGHT = 560;
-    private static final double MARGIN = 12;
     private static final PseudoClass CURRENT = PseudoClass.getPseudoClass("current");
 
     private final ShopAssets assets;
@@ -36,9 +40,31 @@ public final class ShopPane extends BorderPane {
     private final ShopShelf shelf;
     private final Label balance = new Label();
     private final EnumMap<ShopCategory, Button> tabs = new EnumMap<>(ShopCategory.class);
-    private ShopCategory category = ShopCategory.COMBAT;
+    private final ShopPlacement placement;
+    private final Consumer<Shop> save;
+    private Shop state;
 
-    public ShopPane(ShopAssets assets, ShopCatalog catalog, ShopCheckout checkout) {
+    ShopPane(ShopAssets assets, ShopCatalog catalog, ShopCheckout checkout) {
+        this(assets, catalog, checkout, DesktopSettings.defaults().shop(), ignored -> {});
+    }
+
+    public ShopPane(ShopAssets assets, ShopCatalog catalog, ShopCheckout checkout, SettingsStore settings) {
+        this(assets, catalog, checkout, settings.current().shop(), next -> {
+            if (!settings.isReadOnly() && !settings.current().shop().equals(next)) {
+                try {
+                    settings.save(settings.current().withShop(next));
+                } catch (IOException error) {
+                    System.getLogger(ShopPane.class.getName()).log(System.Logger.Level.WARNING,
+                            "Cannot save shop preferences", error);
+                }
+            }
+        });
+    }
+
+    private ShopPane(ShopAssets assets, ShopCatalog catalog, ShopCheckout checkout,
+                     Shop initial, Consumer<Shop> save) {
+        state = initial;
+        this.save = save;
         this.assets = assets;
         this.catalog = catalog;
         shelf = new ShopShelf(assets, catalog, product -> {
@@ -54,7 +80,12 @@ public final class ShopPane extends BorderPane {
         setVisible(false);
         setPickOnBounds(true);
         resize(WIDTH, HEIGHT);
-        setTop(header());
+        var bar = header();
+        setTop(bar);
+        placement = new ShopPlacement(this, bar, state.anchor(), anchor -> {
+            state = new Shop(anchor, state.category());
+            save.accept(state);
+        });
         setLeft(sidebar());
         setCenter(shelf);
     }
@@ -99,7 +130,10 @@ public final class ShopPane extends BorderPane {
                 tab.setGraphic(icon);
             }
             tab.setOnAction(event -> {
-                category = entry;
+                if (state.category() != entry) {
+                    state = new Shop(state.anchor(), entry);
+                    save.accept(state);
+                }
                 refresh(true);
             });
             tabs.put(entry, tab);
@@ -121,6 +155,7 @@ public final class ShopPane extends BorderPane {
     }
 
     public void hide() {
+        cancelDrag();
         setVisible(false);
     }
 
@@ -132,23 +167,21 @@ public final class ShopPane extends BorderPane {
     private void refresh(boolean resetSelection) {
         if (isVisible()) {
             balance.setText(coins(catalog.balance()));
-            tabs.forEach((entry, tab) -> tab.pseudoClassStateChanged(CURRENT, entry == category));
-            shelf.display(category, resetSelection);
+            tabs.forEach((entry, tab) -> tab.pseudoClassStateChanged(CURRENT, entry == state.category()));
+            shelf.display(state.category(), resetSelection);
         }
     }
 
     public void fit(double width, double height) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        double margin = Math.min(MARGIN, Math.min(width, height) / 4);
-        double scale = Math.min(1, Math.min((width - 2 * margin) / WIDTH, (height - 2 * margin) / HEIGHT));
-        setScaleX(scale);
-        setScaleY(scale);
-        // Keep the default toolbar accessible when the display has room below the shop.
-        double space = height - HEIGHT * scale;
-        double up = Math.min(52, Math.max(0, space / 2 - margin));
-        relocate(Math.round((width - WIDTH) / 2), Math.round((height - HEIGHT) / 2 - up));
+        placement.fit(width, height);
+    }
+
+    public void cancelDrag() {
+        placement.cancel();
+    }
+
+    public void resetPosition() {
+        placement.reset();
     }
 
     static String coins(long amount) {

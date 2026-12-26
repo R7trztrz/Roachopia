@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 
@@ -13,6 +14,8 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashSet;
+import java.util.List;
 
 /**
  * Owns one settings file per desktop session. A failed load must never silently
@@ -44,9 +47,23 @@ public final class SettingsStore {
         Path root = gameRoot.resolve("config");
         file = (developer ? root.resolve("dev") : root).resolve("settings.json");
         try {
-            var loaded = JSON.readValue(Files.readAllBytes(file), DesktopSettings.class);
+            var document = JSON.readTree(Files.readAllBytes(file));
+            var version = document.path("schemaVersion");
+            boolean legacy = version.isInt() && version.intValue() == 1;
+            if (legacy) {
+                upgradeV1((ObjectNode) document);
+            }
+            var loaded = JSON.treeToValue(document, DesktopSettings.class);
             validate(loaded);
             current = loaded;
+            if (legacy) {
+                try {
+                    write(loaded, true);
+                } catch (IOException failure) {
+                    readOnly = true;
+                    LOG.log(System.Logger.Level.WARNING, "Cannot persist upgraded settings", failure);
+                }
+            }
         } catch (NoSuchFileException missing) {
             try {
                 // Do not replace a file created by another instance during startup.
@@ -57,6 +74,28 @@ public final class SettingsStore {
         } catch (IOException | IllegalArgumentException error) {
             fallback(error);
         }
+    }
+
+    /** Preserve all five legacy shortcuts, including custom assignments of the new default. */
+    private static void upgradeV1(ObjectNode document) throws IOException {
+        if (document.has("shop") || !(document.get("keyBindings") instanceof ObjectNode keys)
+                || keys.has(InputAction.TOGGLE_SHOP.name())) {
+            throw new IOException("Invalid version-one settings");
+        }
+        var used = new HashSet<KeyCodeCombination>();
+        for (var key : keys) {
+            if (!key.isTextual()) {
+                throw new IOException("Invalid shortcut in version-one settings");
+            }
+            used.add(InputAction.parse(key.textValue()));
+        }
+        var candidates = List.of(InputAction.TOGGLE_SHOP.defaultBinding(), "CTRL+B", "SHIFT+B",
+                "ALT+B", "CTRL+SHIFT+B", "CTRL+ALT+B");
+        var binding = candidates.stream().filter(key -> !used.contains(InputAction.parse(key)))
+                .findFirst().orElseThrow(() -> new IOException("No available shop shortcut"));
+        keys.put(InputAction.TOGGLE_SHOP.name(), binding);
+        document.set("shop", JSON.valueToTree(DesktopSettings.defaults().shop()));
+        document.put("schemaVersion", DesktopSettings.VERSION);
     }
 
     private void fallback(Exception error) {

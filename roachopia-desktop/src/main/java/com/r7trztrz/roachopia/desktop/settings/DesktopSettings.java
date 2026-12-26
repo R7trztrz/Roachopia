@@ -14,14 +14,14 @@ import java.util.Objects;
  * @author Simon Tian
  */
 public record DesktopSettings(int schemaVersion, Toolbar toolbar, Shop shop, Map<InputAction, String> keyBindings) {
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /**
      * A null center restores the default shop placement without changing the last tab.
      *
      * @author Simon Tian
      */
-    public record Shop(Anchor anchor, ShopCategory category) {
+    public record Shop(Anchor anchor, ShopCategory category, boolean animationsEnabled) {
         public Shop {
             Objects.requireNonNull(category, "category");
         }
@@ -71,7 +71,7 @@ public record DesktopSettings(int schemaVersion, Toolbar toolbar, Shop shop, Map
         for (var action : InputAction.values()) {
             bindings.put(action, action.defaultBinding());
         }
-        return new DesktopSettings(VERSION, new Toolbar(null, false), new Shop(null, ShopCategory.COMBAT), bindings);
+        return new DesktopSettings(VERSION, new Toolbar(null, false), new Shop(null, ShopCategory.COMBAT, true), bindings);
     }
 
     public KeyCodeCombination shortcut(InputAction action) {

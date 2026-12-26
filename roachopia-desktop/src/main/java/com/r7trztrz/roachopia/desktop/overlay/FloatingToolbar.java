@@ -274,7 +274,7 @@ final class FloatingToolbar extends HBox {
         dragPosition = null;
     }
 
-    void refreshTool(ToolDefinition tool) {
+    ImageView refreshTool(ToolDefinition tool) {
         var button = slots.get(tool.category());
         var bindings = settings.current();
         InputAction action = InputAction.forSlot(tool.category());
@@ -294,6 +294,7 @@ final class FloatingToolbar extends HBox {
         button.setAccessibleText(text);
         button.getTooltip().setText(text);
         button.setGraphic(graphic);
+        return image;
     }
 
     private static Button iconButton(ToolAssets assets, Icon icon, double size) {

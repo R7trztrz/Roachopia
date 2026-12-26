@@ -188,7 +188,7 @@ public final class OverlayWindow {
         stage.setOnHidden(event -> {
             Screen.getScreens().removeListener(displays);
             loop.stop();
-            shop.hide();
+            shop.hideImmediately();
             clearToolInput();
             if (developer != null) {
                 developer.refresh(session.world, session.player.wallet().balance(), PointerZone.OUTSIDE, session.tools);
@@ -231,7 +231,7 @@ public final class OverlayWindow {
     }
 
     private void toggleShop() {
-        if (shop.isVisible()) {
+        if (shop.isOpen()) {
             shop.hide();
         } else if (!toolbar.isDragging()) {
             putAwayTool();
@@ -241,7 +241,7 @@ public final class OverlayWindow {
 
     private void toggleTool(ToolCategory slot) {
         if (toolbar.prepareSelection()) {
-            shop.hide();
+            shop.hideImmediately();
             session.tools.toggle(slot);
             syncToolMode();
         }
@@ -292,11 +292,15 @@ public final class OverlayWindow {
 
     /** Equipping changes the slot without selecting a pointer tool or closing the shop. */
     private void shopEquipped(ToolDefinition tool) {
-        toolbar.refreshTool(tool);
+        shop.animateToolbarIcon(toolbar.refreshTool(tool));
         if (developer != null) {
             developer.reloadEquipment();
             developer.refresh(session.world, session.player.wallet().balance(), session.input.zone(), session.tools);
         }
+    }
+
+    void showFundingNotice() {
+        shop.notifyProgress(false);
     }
 
     void applyDeveloperChange(Runnable change, boolean reset) {
@@ -304,6 +308,7 @@ public final class OverlayWindow {
         change.run();
         shop.refresh();
         if (reset) {
+            shop.notifyProgress(true);
             toolbar.clearProceeds();
         }
         for (var slot : ToolCategory.values()) {

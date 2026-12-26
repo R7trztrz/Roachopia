@@ -12,10 +12,12 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.util.ArrayList;
@@ -32,6 +34,7 @@ final class DeveloperWindow {
     private final List<Runnable> reload = new ArrayList<>();
     private final Label counts = new Label();
     private final CollectionInspector inventory;
+    private final EconomyInspector economy;
     private double nextInventoryUpdate;
     private boolean wasDragging;
     private final Label pointer = new Label();
@@ -79,24 +82,7 @@ final class DeveloperWindow {
         }
 
         reloadEquipment();
-        var coins = new Button("+1,000 金币");
-        coins.setId("dev-add-coins");
-        coins.setOnAction(event -> overlay.applyDeveloperChange(() -> sandbox.addCoins(1000), false));
-        var unlock = new Button("全部解锁");
-        unlock.setId("dev-unlock");
-        unlock.setOnAction(event -> {
-            overlay.applyDeveloperChange(sandbox::unlockAll, false);
-            reloadEquipment();
-        });
-        var initial = new Button("重置进度");
-        initial.setId("dev-reset-progress");
-        initial.getStyleClass().add("clear");
-        initial.setTooltip(new javafx.scene.control.Tooltip("仅重置测试金币、装备和机内装载，保留桌面内容"));
-        initial.setOnAction(event -> {
-            overlay.applyDeveloperChange(sandbox::reset, true);
-            reloadEquipment();
-        });
-        var progress = new HBox(6, coins, unlock, initial);
+        economy = new EconomyInspector(sandbox, overlay, this::reloadEquipment);
         counts.setId("dev-counts");
         balance.setId("dev-balance");
         var actions = new HBox(7);
@@ -128,11 +114,15 @@ final class DeveloperWindow {
             index++;
         }
         inventory = new CollectionInspector(catalog);
-        var root = new VBox(5, heading("装备切换"), slots, progress, heading("桌面状态"), counts, balance, pointer,
-                actions, heading("拾取与估值"), inventory, heading("判定显示"), options);
-        root.setPrefWidth(360);
+        var root = new VBox(5, heading("装备切换"), slots, heading("经济调试"), balance, economy,
+                heading("桌面状态"), counts, pointer, actions, heading("拾取与估值"), inventory,
+                heading("判定显示"), options);
         root.setId("developer-tools");
-        var scene = new Scene(root);
+        var scroll = new ScrollPane(root);
+        scroll.setFitToWidth(true);
+        scroll.setPrefViewportWidth(378);
+        scroll.setPrefViewportHeight(Math.min(804, Screen.getPrimary().getVisualBounds().getHeight() - 80));
+        var scene = new Scene(scroll);
         scene.getStylesheets().add(getClass().getResource("/styles/developer.css").toExternalForm());
         stage.setScene(scene);
     }
@@ -188,6 +178,7 @@ final class DeveloperWindow {
 
     void refresh(GameWorld world, long coins, PointerZone zone, ToolController tools) {
         showPointer(zone, tools);
+        economy.refresh();
         // Bound inventory scans on an unlimited desktop independently of the render rate.
         inventory.refresh(world, tools);
         wasDragging = tools.draggingCanister();

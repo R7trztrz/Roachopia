@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop;
 
 import com.r7trztrz.roachopia.core.world.GameWorldConfig;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
 import com.r7trztrz.roachopia.desktop.settings.InputAction;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import com.r7trztrz.roachopia.desktop.shop.ShopCategory;
@@ -453,6 +454,8 @@ class OverlayWindowTest {
                 assertEquals(3, shop.lookupAll(".shop-card.locked").size());
                 assertLoopActivity((Canvas) root.getChildrenUnmodifiable().get(0), true);
                 ((Button) shop.lookup("#shop-close")).fire();
+                assertTrue(shop.isMouseTransparent());
+                waitForPulses(250);
                 assertFalse(shop.isVisible());
                 assertTrue(root.getScene().getWindow().isShowing());
                 icon.fire();
@@ -500,7 +503,7 @@ class OverlayWindowTest {
                 tap(bar, KeyCode.ESCAPE);
                 assertTrue(shop.isVisible());
                 tap(main, KeyCode.F7);
-                assertFalse(shop.isVisible());
+                assertFalse(((ShopPane) shop).isOpen());
                 ((Button) bar.lookup("#toolbar-fold")).fire();
                 tap(bar, KeyCode.F7);
                 assertTrue(shop.isVisible());
@@ -536,6 +539,7 @@ class OverlayWindowTest {
                 if (!shop.isVisible()) {
                     tap(bar, KeyCode.B);
                 }
+                waitForPulses(250);
                 shop.fit(1280, 800);
                 var start = shop.localToParent(shop.getLayoutBounds());
                 for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_DRAGGED)) {
@@ -547,6 +551,7 @@ class OverlayWindowTest {
                 assertNull(settings.current().shop().anchor());
                 tap(bar, KeyCode.B);
                 tap(bar, KeyCode.B);
+                waitForPulses(250);
                 assertEquals(start.getMinX(), shop.localToParent(shop.getLayoutBounds()).getMinX(), 1);
                 assertNull(new SettingsStore(gameRoot, false).current().shop().anchor());
                 gesture(header, 50, 30);
@@ -561,6 +566,7 @@ class OverlayWindowTest {
                 assertTrue(tiny.getMinX() >= 0 && tiny.getMaxX() <= 640);
                 assertTrue(tiny.getMinY() >= 0 && tiny.getMaxY() <= 360);
                 assertEquals(anchor, settings.current().shop().anchor());
+                waitForPulses(250);
                 shop.fit(1280, 800);
                 assertEquals(moved.getMinX(), shop.localToParent(shop.getLayoutBounds()).getMinX(), 1);
                 gesture(header, 10000, 10000);
@@ -580,11 +586,13 @@ class OverlayWindowTest {
                 tap(bar, KeyCode.B);
                 layout(bar);
                 shop = (ShopPane) bar.getParent().lookup("#shop-pane");
+                waitForPulses(250);
                 shop.fit(1280, 800);
                 assertEquals(1268, shop.localToParent(shop.getLayoutBounds()).getMaxX(), 1);
                 assertTrue(((Button) shop.lookup("#shop-tab-cleaning")).getPseudoClassStates()
                         .contains(javafx.css.PseudoClass.getPseudoClass("current")));
                 button(restarted, "复位商店").fire();
+                waitForPulses(250);
                 assertEquals(start.getMinX(), shop.localToParent(shop.getLayoutBounds()).getMinX(), 1);
                 assertEquals(start.getMinY(), shop.localToParent(shop.getLayoutBounds()).getMinY(), 1);
                 var reset = new SettingsStore(gameRoot, false).current();
@@ -599,6 +607,72 @@ class OverlayWindowTest {
         });
         Platform.runLater(scenario);
         scenario.get(20, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void disablingAnimationsPreservesInstantVisibilityAndPreferences(@TempDir Path gameRoot) throws Exception {
+        var settings = new SettingsStore(gameRoot, false);
+        settings.save(settings.current().withShop(new DesktopSettings.Shop(null, ShopCategory.COMBAT, false)));
+        var scenario = new FutureTask<Void>(() -> {
+            var controller = new Stage();
+            try {
+                new RoachopiaApplication().start(controller, settings);
+                button(controller, "显示覆盖层").fire();
+                var bar = toolbar();
+                var shop = (ShopPane) bar.getParent().lookup("#shop-pane");
+                tap(bar, KeyCode.B);
+                assertEquals(1, shop.getOpacity());
+                ((Button) shop.lookup("#shop-tab-cleaning")).fire();
+                gesture(shop.lookup("#shop-header"), 35, 40);
+                tap(bar, KeyCode.B);
+                assertFalse(shop.isVisible());
+                assertFalse(new SettingsStore(gameRoot, false).current().shop().animationsEnabled());
+            } finally {
+                controller.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void reopeningDuringFadeKeepsTheFittedScaleAndClearsInputOnShutdown(@TempDir Path gameRoot) throws Exception {
+        var settings = new SettingsStore(gameRoot, false);
+        var scenario = new FutureTask<Void>(() -> {
+            var controller = new Stage();
+            try {
+                new RoachopiaApplication().start(controller, settings);
+                button(controller, "显示覆盖层").fire();
+                var bar = toolbar();
+                var shop = (ShopPane) bar.getParent().lookup("#shop-pane");
+                shop.fit(640, 360);
+                double fitted = shop.getScaleX();
+                tap(bar, KeyCode.B);
+                assertEquals(0, shop.getOpacity());
+                waitForPulses(260);
+                tap(bar, KeyCode.B);
+                assertTrue(shop.isVisible());
+                assertTrue(shop.isMouseTransparent());
+                assertFalse(shop.isOpen());
+                tap(bar, KeyCode.B);
+                waitForPulses(260);
+                assertTrue(shop.isOpen());
+                assertFalse(shop.isMouseTransparent());
+                assertEquals(1, shop.getOpacity());
+                assertEquals(fitted, shop.getScaleX());
+                assertNull(settings.current().shop().anchor());
+                tap(bar, KeyCode.B);
+                button(controller, "隐藏覆盖层").fire();
+                assertFalse(shop.isVisible());
+                assertFalse(shop.isOpen());
+            } finally {
+                controller.close();
+            }
+            return null;
+        });
+        Platform.runLater(scenario);
+        scenario.get(15, TimeUnit.SECONDS);
     }
 
     private void assertSelected(javafx.scene.Parent bar, Button expected) {

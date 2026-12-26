@@ -59,7 +59,7 @@ class SettingsStoreTest {
         var store = new SettingsStore(gameRoot, false);
         assertFalse(store.isReadOnly());
         var migrated = store.current();
-        assertEquals(2, migrated.schemaVersion());
+        assertEquals(DesktopSettings.VERSION, migrated.schemaVersion());
         assertEquals(new DesktopSettings.Toolbar(new DesktopSettings.Anchor(.3, .8), true), migrated.toolbar());
         assertEquals(DesktopSettings.defaults().shop(), migrated.shop());
         assertEquals(combat, migrated.keyBindings().get(SELECT_COMBAT));
@@ -67,6 +67,26 @@ class SettingsStoreTest {
         assertEquals(combat.equals("B") ? "CTRL+B" : "B", migrated.keyBindings().get(TOGGLE_SHOP));
         assertTrue(Files.readString(file()).contains("TOGGLE_SHOP"));
         assertEquals(migrated, new SettingsStore(gameRoot, false).current());
+    }
+
+    @Test
+    void upgradesV2WithoutChangingShopPreferences() throws IOException {
+        Files.createDirectories(file().getParent());
+        Files.writeString(file(), """
+                {"schemaVersion":2,"toolbar":{"anchor":null,"collapsed":true},
+                 "shop":{"anchor":{"x":0.3,"y":0.6},"category":"CLEANING"},
+                 "keyBindings":{"SELECT_COMBAT":"DIGIT1","SELECT_CLEANING":"DIGIT2","SELECT_COLLECTION":"DIGIT3",
+                                "CANCEL_TOOL":"ESCAPE","EJECT_CANISTER":"E","TOGGLE_SHOP":"F7"}}
+                """);
+        var store = new SettingsStore(gameRoot, false);
+        var shop = store.current().shop();
+        assertFalse(store.isReadOnly());
+        assertTrue(shop.animationsEnabled());
+        assertEquals(new DesktopSettings.Anchor(.3, .6), shop.anchor());
+        assertEquals("CLEANING", shop.category().name());
+        assertEquals("F7", store.current().keyBindings().get(TOGGLE_SHOP));
+        store.save(store.current().withShop(new DesktopSettings.Shop(shop.anchor(), shop.category(), false)));
+        assertFalse(new SettingsStore(gameRoot, false).current().shop().animationsEnabled());
     }
 
     @Test
@@ -136,7 +156,7 @@ class SettingsStoreTest {
         String broken = switch (scenario) {
             case "duplicate" -> valid.replace("DIGIT1", "DIGIT2");
             case "unknownKey" -> valid.replace("DIGIT1", "UNKNOWN_KEY");
-            case "future" -> valid.replaceFirst("2", "3");
+            case "future" -> valid.replaceFirst("3", "4");
             case "invalidAnchor" -> valid.replace("null", "{\"x\":1.1,\"y\":0}");
             case "wrongType" -> valid.replace("false", "\"false\"");
             case "trailing" -> valid + "{}";

@@ -1,11 +1,14 @@
 package com.r7trztrz.roachopia.desktop;
 
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.util.Duration;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.paint.Color;
 import javafx.scene.image.ImageView;
@@ -75,14 +78,7 @@ class DeveloperWindowTest {
             spawn.fire();
             spawn.fire();
             assertTrue(spawn.isDisabled());
-            var shot = debug.getScene().snapshot(null);
-            var preview = new BufferedImage((int) shot.getWidth(), (int) shot.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            for (int y = 0; y < preview.getHeight(); y++) {
-                for (int x = 0; x < preview.getWidth(); x++) {
-                    preview.setRGB(x, y, shot.getPixelReader().getArgb(x, y));
-                }
-            }
-            assertDoesNotThrow(() -> ImageIO.write(preview, "png", Path.of("target", "dev-inventory.png").toFile()));
+            saveSnapshot(debug.getScene().snapshot(null), "dev-inventory.png");
             assertTrue(((Label) main.getScene().lookup("#population")).getText().contains("100 / 100"));
             ((Button) debug.getScene().lookup("#dev-clear")).fire();
             assertFalse(spawn.isDisabled());
@@ -166,6 +162,83 @@ class DeveloperWindowTest {
             assertEquals(0, picker.getSelectionModel().getSelectedIndex());
             assertEquals("金币余额  500", ((Label) debug.lookup("#dev-balance")).getText());
         });
+    }
+
+    @Test
+    void economyControlsValidateAmountsAndKeepTheShopInSync(@TempDir Path root) throws Exception {
+        run(root, true, main -> {
+            pressF4(main);
+            var debug = find("#developer-tools").getScene();
+            button(main, "显示覆盖层").fire();
+            var overlay = find("#floating-toolbar").getScene();
+            ((Button) overlay.lookup("#toolbar-shop")).fire();
+            ((Button) debug.lookup("#dev-reset-progress")).fire();
+            assertEquals("已恢复初始进度", ((Label) overlay.lookup("#shop-message")).getText());
+            var balance = (Label) overlay.lookup("#shop-balance");
+            var amount = (TextField) debug.lookup("#dev-amount");
+            var error = debug.lookup("#dev-economy-error");
+            var set = (Button) debug.lookup("#dev-set-balance");
+            for (var bad : new String[]{"", "-4", "1.2", "999999999999999999999"}) {
+                amount.setText(bad);
+                set.fire();
+                assertTrue(error.isVisible());
+                assertEquals("0", balance.getText());
+            }
+            amount.setText("500");
+            set.fire();
+            assertFalse(error.isVisible());
+            assertEquals("500", balance.getText());
+            ((ToggleButton) overlay.lookup("#shop-card-2")).fire();
+            ((Button) overlay.lookup("#shop-action")).fire();
+            assertEquals("0", balance.getText());
+            assertEquals("-500", ((Label) overlay.lookup("#shop-delta")).getText());
+            assertEquals("已购买并装备 · 苍蝇拍", ((Label) overlay.lookup("#shop-message")).getText());
+            // The replacement button's skin attaches its graphic on the next CSS pass.
+            overlay.getRoot().applyCss();
+            overlay.getRoot().layout();
+            var revealed = (ToggleButton) overlay.lookup("#shop-card-3");
+            assertEquals(1, revealed.getGraphic().lookupAll(".unlock-mask").size());
+            var delay = new PauseTransition(Duration.millis(550));
+            delay.setOnFinished(event -> Platform.exitNestedEventLoop(delay, null));
+            delay.play();
+            Platform.enterNestedEventLoop(delay);
+            assertTrue(revealed.getGraphic().lookupAll(".unlock-mask").isEmpty());
+            assertEquals(1, revealed.lookup(".shop-name").getOpacity());
+            assertTrue(overlay.lookup("#shop-message").isVisible());
+            var parameters = new javafx.scene.SnapshotParameters();
+            parameters.setFill(Color.TRANSPARENT);
+            saveSnapshot(overlay.lookup("#shop-pane").snapshot(parameters, null), "shop-feedback.png");
+            var summary = (Label) debug.lookup("#dev-upgrade-cost");
+            assertTrue(summary.getText().contains("329,500"));
+            ((Button) debug.lookup("#dev-fund")).fire();
+            assertEquals("329,500", balance.getText());
+            assertEquals("+329,500", ((Label) overlay.lookup("#shop-delta")).getText());
+            assertEquals("已补足试购金币", ((Label) overlay.lookup("#shop-message")).getText());
+            ((Button) debug.lookup("#dev-add-10k")).fire();
+            ((Button) debug.lookup("#dev-add-100k")).fire();
+            ((Button) debug.lookup("#dev-fund")).fire();
+            assertEquals("439,500", balance.getText());
+            ((Button) debug.lookup("#dev-clear-coins")).fire();
+            assertEquals("0", balance.getText());
+            assertTrue(summary.getText().contains("4 / 15"));
+            ((Button) debug.lookup("#dev-unlock")).fire();
+            assertTrue(summary.getText().contains("15 / 15"));
+            assertEquals("0", balance.getText());
+            assertTrue(overlay.getRoot().lookupAll(".unlock-mask").isEmpty());
+            ((Button) overlay.lookup("#shop-close")).fire();
+            assertFalse(overlay.lookup("#shop-message").isVisible());
+            assertFalse(overlay.lookup("#shop-delta").isVisible());
+        });
+    }
+
+    private void saveSnapshot(javafx.scene.image.WritableImage shot, String file) {
+        var preview = new BufferedImage((int) shot.getWidth(), (int) shot.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < preview.getHeight(); y++) {
+            for (int x = 0; x < preview.getWidth(); x++) {
+                preview.setRGB(x, y, shot.getPixelReader().getArgb(x, y));
+            }
+        }
+        assertDoesNotThrow(() -> ImageIO.write(preview, "png", Path.of("target", file).toFile()));
     }
 
     private void run(Path root, boolean developer, java.util.function.Consumer<Stage> check) throws Exception {

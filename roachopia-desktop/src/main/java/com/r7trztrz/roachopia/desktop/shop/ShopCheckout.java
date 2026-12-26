@@ -24,7 +24,7 @@ public final class ShopCheckout {
         this.onEquipped = onEquipped;
     }
 
-    void submit(ShopCatalog.Product product) {
+    boolean submit(ShopCatalog.Product product) {
         var id = product.id();
         boolean changed = switch (product.status()) {
             case AVAILABLE -> purchases.purchase(id).successful();
@@ -34,5 +34,6 @@ public final class ShopCheckout {
         if (changed) {
             onEquipped.accept(equipment.equipped(id.category()));
         }
+        return changed;
     }
 }

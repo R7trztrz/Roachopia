@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "window": { "openMillis": 180, "closeMillis": 120, "openScale": 0.96, "closeScale": 0.97 },
+  "browse": { "hoverMillis": 150, "hoverScale": 1.07, "lift": 2, "pressScale": 0.96, "pressMillis": 80, "tabMillis": 140, "detailMillis": 120 },
+  "feedback": { "purchaseMillis": 400, "equipMillis": 240, "purchaseScale": 1.12, "equipScale": 1.07, "badgeScale": 1.16, "unlockMillis": 350, "shakeDegrees": 16, "noticeMillis": 1500, "deltaMillis": 850, "rise": 18 }
+}

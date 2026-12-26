@@ -49,9 +49,15 @@ public final class SettingsStore {
         try {
             var document = JSON.readTree(Files.readAllBytes(file));
             var version = document.path("schemaVersion");
-            boolean legacy = version.isInt() && version.intValue() == 1;
-            if (legacy) {
+            boolean legacy = version.isInt() && (version.intValue() == 1 || version.intValue() == 2);
+            if (legacy && version.intValue() == 1) {
                 upgradeV1((ObjectNode) document);
+            } else if (legacy) {
+                if (!(document.get("shop") instanceof ObjectNode shop) || shop.has("animationsEnabled")) {
+                    throw new IOException("Invalid version-two shop preferences");
+                }
+                shop.put("animationsEnabled", true);
+                ((ObjectNode) document).put("schemaVersion", DesktopSettings.VERSION);
             }
             var loaded = JSON.treeToValue(document, DesktopSettings.class);
             validate(loaded);

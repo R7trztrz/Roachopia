@@ -52,7 +52,25 @@ class ShopAssetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"rochi.png", "lock.png"})
+    @ValueSource(strings = {"180|-1", "0.96|1.9", "1.07|0", "1500|0", "850|false"})
+    void rejectsInvalidAnimationParameters(String mutation) throws IOException {
+        String resource = "/assets/shop/animation.json";
+        try (var input = getClass().getResourceAsStream(resource)) {
+            assertNotNull(input);
+            var encoding = java.nio.charset.StandardCharsets.UTF_8;
+            String source = new String(input.readAllBytes(), encoding);
+            String invalid = source.replace(mutation.substring(0, mutation.indexOf('|')),
+                    mutation.substring(mutation.indexOf('|') + 1));
+            assertNotEquals(source, invalid);
+            var error = assertThrows(IOException.class, () -> new ShopAssets(new ToolAssets(), path ->
+                    resource.equals(path) ? new ByteArrayInputStream(invalid.getBytes(encoding))
+                            : getClass().getResourceAsStream(path)));
+            assertTrue(error.getMessage().contains(resource));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rochi.png", "lock.png", "animation.json"})
     void reportsMissingAndInvalidImages(String file) throws IOException {
         var tools = new ToolAssets();
         var missing = assertThrows(IOException.class, () -> new ShopAssets(tools, path ->

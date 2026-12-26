@@ -1,6 +1,8 @@
 package com.r7trztrz.roachopia.desktop.asset;
 
 import com.r7trztrz.roachopia.core.tool.ToolId;
+import com.r7trztrz.roachopia.desktop.animation.ShopAnimations;
+import com.r7trztrz.roachopia.desktop.config.JsonConfig;
 import javafx.scene.image.Image;
 import javafx.scene.image.WritableImage;
 
@@ -17,6 +19,7 @@ import java.util.function.Function;
  */
 public final class ShopAssets {
     private final ToolAssets tools;
+    private final ShopAnimations animations;
     private final Image host;
     private final Image lock;
     private final EnumMap<ToolId, Image> silhouettes = new EnumMap<>(ToolId.class);
@@ -27,8 +30,13 @@ public final class ShopAssets {
 
     ShopAssets(ToolAssets tools, Function<String, InputStream> resources) throws IOException {
         this.tools = tools;
+        animations = JsonConfig.read(resources, "/assets/shop/animation.json", ShopAnimations.class);
         host = TextureLoader.required(resources, "/assets/shop/rochi.png");
         lock = TextureLoader.required(resources, "/assets/shop/lock.png");
+    }
+
+    public ShopAnimations animations() {
+        return animations;
     }
 
     public Image host() {

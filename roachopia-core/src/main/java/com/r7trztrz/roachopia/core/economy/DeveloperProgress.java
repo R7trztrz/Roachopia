@@ -14,14 +14,17 @@ import java.util.List;
  * @author Simon Tian
  */
 public final class DeveloperProgress {
+    private final ToolCatalog catalog;
     private final PlayerState player;
 
     public DeveloperProgress(ToolCatalog catalog) {
+        this.catalog = catalog;
         player = new PlayerState(catalog);
         unlockAll();
     }
 
-    private DeveloperProgress(PlayerState restored) {
+    private DeveloperProgress(ToolCatalog catalog, PlayerState restored) {
+        this.catalog = catalog;
         player = restored;
     }
 
@@ -35,7 +38,7 @@ public final class DeveloperProgress {
                 loads.put(id, contents);
             }
         }
-        return new DeveloperProgress(PlayerState.restore(catalog, source.playerId(), source.createdAt(),
+        return new DeveloperProgress(catalog, PlayerState.restore(catalog, source.playerId(), source.createdAt(),
                 source.wallet().balance(), gear.ownedTools(), gear.equippedTools(), loads));
     }
 
@@ -58,6 +61,36 @@ public final class DeveloperProgress {
 
     public void addCoins(long amount) {
         player.wallet().credit(amount);
+    }
+
+    /** Sum unowned items, regardless of the level currently equipped. */
+    public long remainingCost() {
+        long total = 0;
+        for (var id : ToolId.values()) {
+            if (!player.equipment().owns(id)) {
+                total = Math.addExact(total, catalog.get(id).price());
+            }
+        }
+        return total;
+    }
+
+    public void fundRemaining() {
+        long cost = remainingCost();
+        if (player.wallet().balance() < cost) {
+            setBalance(cost);
+        }
+    }
+
+    public void setBalance(long amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Negative sandbox balance");
+        }
+        long current = player.wallet().balance();
+        if (current < amount) {
+            addCoins(amount - current);
+        } else if (current > amount) {
+            player.wallet().tryDebit(current - amount);
+        }
     }
 
     public void reset() {

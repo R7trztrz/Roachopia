@@ -1,3 +1,9 @@
+.scroll-pane, .scroll-pane > .viewport {
+    -fx-background-color: #fff7e6;
+    -fx-padding: 0;
+}
+#dev-economy-error { -fx-text-fill: #a33c2b; }
+#dev-upgrade-cost { -fx-text-fill: #614e43; }
 #developer-tools {
     -fx-background-color: #fff7e6;
     -fx-padding: 16 22 24;

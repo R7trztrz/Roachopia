@@ -32,6 +32,21 @@
     -fx-font-size: 20px;
     -fx-text-fill: #205942;
 }
+#shop-pane #shop-message, #shop-pane #shop-delta {
+    -fx-background-radius: 15;
+    -fx-font-weight: bold;
+    -fx-padding: 5 12;
+    -fx-font-size: 13px;
+}
+#shop-pane #shop-message {
+    -fx-background-color: #285f4b;
+    -fx-text-fill: white;
+}
+#shop-pane #shop-delta {
+    -fx-background-color: #fff8e7;
+    -fx-text-fill: #20664d;
+}
+#shop-pane #shop-delta.expense { -fx-text-fill: #b54b35; }
 .shop-lines {
     -fx-max-height: 12;
     -fx-background-color: #72ba99, #98d8b7, #72ba99;

@@ -41,6 +41,9 @@ public final class ShopPane extends BorderPane {
     private final Label balance = new Label();
     private final EnumMap<ShopCategory, Button> tabs = new EnumMap<>(ShopCategory.class);
     private final ShopPlacement placement;
+    private final ShopTransition transition;
+    private final ShopFeedback feedback;
+    private long displayedBalance;
     private final Consumer<Shop> save;
     private Shop state;
 
@@ -67,35 +70,50 @@ public final class ShopPane extends BorderPane {
         this.save = save;
         this.assets = assets;
         this.catalog = catalog;
-        shelf = new ShopShelf(assets, catalog, product -> {
-            if (isVisible()) {
-                checkout.submit(product);
-                // Re-query even after rejection so a stale card cannot stay actionable.
-                refresh();
-            }
-        });
+        feedback = new ShopFeedback(assets.animations(), this::canAnimate);
+        shelf = new ShopShelf(assets, catalog, this::canAnimate, product -> checkout(checkout, product));
         setId("shop-pane");
         getStylesheets().add(ShopPane.class.getResource("/styles/shop.css").toExternalForm());
         setManaged(false);
         setVisible(false);
         setPickOnBounds(true);
         resize(WIDTH, HEIGHT);
+        transition = new ShopTransition(this, assets.animations().window());
         var bar = header();
         setTop(bar);
         placement = new ShopPlacement(this, bar, state.anchor(), anchor -> {
-            state = new Shop(anchor, state.category());
+            state = new Shop(anchor, state.category(), state.animationsEnabled());
             save.accept(state);
         });
         setLeft(sidebar());
         setCenter(shelf);
     }
 
+    private void checkout(ShopCheckout checkout, ShopCatalog.Product product) {
+        if (!isOpen()) {
+            return;
+        }
+        boolean purchased = product.status() == ShopCatalog.Status.AVAILABLE;
+        var next = catalog.products(state.category()).stream()
+                .filter(item -> item.requiredTool().orElse(null) == product.id())
+                .findFirst();
+        boolean changed = checkout.submit(product);
+        refresh();
+        if (changed) {
+            if (canAnimate()) {
+                shelf.celebrate(product, purchased ? next.map(ShopCatalog.Product::id).orElse(null) : null);
+            }
+            feedback.notice(ShopText.format(purchased ? "purchased" : "equipped", product.name()));
+        } else {
+            feedback.notice(ShopText.text(catalog.balance() < product.price() && purchased
+                    ? "status.insufficient_funds" : "checkoutChanged"));
+        }
+    }
+
     private HBox header() {
         var title = label(ToolMessages.toolbarLabel("shop"), "shop-title");
         var brand = label(ShopText.text("brand.platform"), "shop-brand");
-        var lines = new Region();
-        lines.getStyleClass().add("shop-lines");
-        HBox.setHgrow(lines, Priority.ALWAYS);
+        HBox.setHgrow(feedback, Priority.ALWAYS);
         balance.setId("shop-balance");
         balance.setGraphic(image(assets.coin(), 22));
         var close = new Button("×");
@@ -103,7 +121,7 @@ public final class ShopPane extends BorderPane {
         close.setAccessibleText(ShopText.text("close"));
         close.setFocusTraversable(false);
         close.setOnAction(event -> hide());
-        var bar = new HBox(12, image(assets.television(), 48), title, brand, lines, balance, close);
+        var bar = new HBox(12, image(assets.television(), 48), title, brand, feedback, balance, close);
         bar.setId("shop-header");
         bar.setAlignment(Pos.CENTER_LEFT);
         return bar;
@@ -131,10 +149,11 @@ public final class ShopPane extends BorderPane {
             }
             tab.setOnAction(event -> {
                 if (state.category() != entry) {
-                    state = new Shop(state.anchor(), entry);
+                    state = new Shop(state.anchor(), entry, state.animationsEnabled());
                     save.accept(state);
                 }
                 refresh(true);
+                shelf.fadeIn();
             });
             tabs.put(entry, tab);
             side.getChildren().add(tab);
@@ -149,14 +168,48 @@ public final class ShopPane extends BorderPane {
         return side;
     }
 
+    public boolean isOpen() {
+        return transition.isOpen();
+    }
+
+    private boolean animated() {
+        return state.animationsEnabled() && getScene() != null && getScene().getWindow() != null
+                && getScene().getWindow().isShowing();
+    }
+
+    private boolean canAnimate() {
+        return isOpen() && animated();
+    }
+
+    public void animateToolbarIcon(ImageView icon) {
+        feedback.bounceIcon(icon);
+    }
+
+    public void notifyProgress(boolean reset) {
+        if (isOpen()) {
+            feedback.notice(ShopText.text(reset ? "resetProgress" : "funded"));
+        }
+    }
+
     public void show() {
-        setVisible(true);
+        displayedBalance = catalog.balance();
+        transition.change(true, animated());
         refresh(true);
     }
 
     public void hide() {
+        close(animated());
+    }
+
+    public void hideImmediately() {
+        close(false);
+    }
+
+    private void close(boolean animate) {
         cancelDrag();
-        setVisible(false);
+        transition.change(false, animate);
+        shelf.stop();
+        feedback.clear();
     }
 
     /** Refresh on opening or a progress change, never on every animation frame. */
@@ -165,8 +218,11 @@ public final class ShopPane extends BorderPane {
     }
 
     private void refresh(boolean resetSelection) {
-        if (isVisible()) {
-            balance.setText(coins(catalog.balance()));
+        if (isOpen()) {
+            long amount = catalog.balance();
+            balance.setText(coins(amount));
+            feedback.balance(balance.getGraphic(), amount - displayedBalance);
+            displayedBalance = amount;
             tabs.forEach((entry, tab) -> tab.pseudoClassStateChanged(CURRENT, entry == state.category()));
             shelf.display(state.category(), resetSelection);
         }

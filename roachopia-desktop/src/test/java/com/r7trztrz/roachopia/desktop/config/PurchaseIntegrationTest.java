@@ -17,6 +17,31 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class PurchaseIntegrationTest {
     @Test
+    void sandboxFundsOnlyMissingProductsAndNeverReducesAnExistingBudget() throws IOException {
+        var sandbox = new DeveloperProgress(ToolCatalogLoader.load());
+        assertEquals(0, sandbox.remainingCost());
+        sandbox.reset();
+        sandbox.setBalance(500);
+        var player = sandbox.player();
+        var gear = player.equipment();
+        var starter = gear.equipped(ToolCategory.COMBAT).id();
+        var next = gear.nextUnlock(ToolCategory.COMBAT).orElseThrow();
+        assertTrue(new PurchaseService(player).purchase(next.id()).successful());
+        gear.equip(starter);
+        assertEquals(329_500, sandbox.remainingCost());
+        sandbox.fundRemaining();
+        assertEquals(329_500, player.wallet().balance());
+        sandbox.addCoins(1);
+        sandbox.fundRemaining();
+        assertEquals(329_501, player.wallet().balance());
+        assertThrows(IllegalArgumentException.class, () -> sandbox.setBalance(-1));
+        assertEquals(329_501, player.wallet().balance());
+        sandbox.setBalance(0);
+        assertEquals(0, player.wallet().balance());
+        assertTrue(gear.owns(next.id()));
+    }
+
+    @Test
     void completeCatalogCostsExactlyTheBudgetAndNeverChargesTwice() throws IOException {
         var catalog = ToolCatalogLoader.load();
         var sandbox = new DeveloperProgress(catalog);

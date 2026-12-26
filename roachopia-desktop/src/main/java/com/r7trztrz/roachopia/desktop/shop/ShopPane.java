@@ -38,10 +38,16 @@ public final class ShopPane extends BorderPane {
     private final EnumMap<ShopCategory, Button> tabs = new EnumMap<>(ShopCategory.class);
     private ShopCategory category = ShopCategory.COMBAT;
 
-    public ShopPane(ShopAssets assets, ShopCatalog catalog) {
+    public ShopPane(ShopAssets assets, ShopCatalog catalog, ShopCheckout checkout) {
         this.assets = assets;
         this.catalog = catalog;
-        shelf = new ShopShelf(assets, catalog);
+        shelf = new ShopShelf(assets, catalog, product -> {
+            if (isVisible()) {
+                checkout.submit(product);
+                // Re-query even after rejection so a stale card cannot stay actionable.
+                refresh();
+            }
+        });
         setId("shop-pane");
         getStylesheets().add(ShopPane.class.getResource("/styles/shop.css").toExternalForm());
         setManaged(false);

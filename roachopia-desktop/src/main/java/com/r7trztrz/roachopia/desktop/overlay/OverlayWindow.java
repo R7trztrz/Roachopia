@@ -17,6 +17,7 @@ import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import com.r7trztrz.roachopia.desktop.shop.ShopCatalog;
+import com.r7trztrz.roachopia.desktop.shop.ShopCheckout;
 import com.r7trztrz.roachopia.desktop.shop.ShopPane;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
@@ -87,7 +88,8 @@ public final class OverlayWindow {
         var world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         var toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
-        shop = new ShopPane(new ShopAssets(toolAssets), new ShopCatalog(catalog, player, settings.current()));
+        shop = new ShopPane(new ShopAssets(toolAssets), new ShopCatalog(catalog, player, settings.current()),
+                new ShopCheckout(player, this::shopEquipped));
         toolbar.onShopAction(this::toggleShop);
         Button close = createCloseButton();
         session = new GameSession(world, player, canvas, new GameRenderer(canvas, assets), toolAssets,
@@ -276,6 +278,15 @@ public final class OverlayWindow {
         if (developer != null) {
             developer.refresh(session.world, session.player.wallet().balance(), session.input.zone(), session.tools);
             developer.toggle();
+        }
+    }
+
+    /** Equipping changes the slot without selecting a pointer tool or closing the shop. */
+    private void shopEquipped(ToolDefinition tool) {
+        toolbar.refreshTool(tool);
+        if (developer != null) {
+            developer.reloadEquipment();
+            developer.refresh(session.world, session.player.wallet().balance(), session.input.zone(), session.tools);
         }
     }
 

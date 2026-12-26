@@ -38,6 +38,32 @@ class ShopCatalogTest {
     }
 
     @Test
+    void obsoleteCheckoutRequestsCannotChangeIntentOrChargeTwice() {
+        var equipped = new java.util.ArrayList<ToolId>();
+        var checkout = new ShopCheckout(dev.player(), tool -> equipped.add(tool.id()));
+        var staleEquip = shop.details(SPONGE).selected();
+        dev.reset();
+        dev.addCoins(1000);
+        checkout.submit(staleEquip);
+        assertFalse(dev.player().equipment().owns(SPONGE));
+        assertEquals(1000, shop.balance());
+        var purchase = shop.details(SPONGE).selected();
+        checkout.submit(purchase);
+        checkout.submit(purchase);
+        assertEquals(List.of(SPONGE), equipped);
+        assertEquals(600, shop.balance());
+        checkout.submit(shop.details(TISSUE).selected());
+        checkout.submit(purchase);
+        assertEquals(List.of(SPONGE, TISSUE), equipped);
+        assertEquals(TISSUE, shop.defaultSelection(ShopCategory.CLEANING).orElseThrow());
+        dev.reset();
+        checkout.submit(purchase);
+        assertEquals(0, shop.balance());
+        assertFalse(dev.player().equipment().owns(SPONGE));
+        assertEquals(2, equipped.size());
+    }
+
+    @Test
     void sixTabsExposeOnlyThreePlayableUpgradePaths() {
         assertEquals(List.of("击杀工具", "清洁工具", "拾取工具", "捕捉工具", "养殖设施", "特殊工具"),
                 Arrays.stream(ShopCategory.values()).map(ShopCategory::title).toList());

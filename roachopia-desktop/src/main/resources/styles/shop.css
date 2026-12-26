@@ -140,7 +140,24 @@
 #shop-pane .shop-detail .shop-level, #shop-pane .shop-quote { -fx-text-fill: #20664d; }
 #shop-pane .shop-quote { -fx-font-size: 16px; }
 #shop-pane .shop-description, #shop-pane .shop-hint { -fx-text-fill: #655645; }
-#shop-pane .shop-hint { -fx-padding: 4 0 6 0; }
+#shop-pane #shop-action {
+    -fx-min-width: 150;
+    -fx-min-height: 36;
+    -fx-padding: 6 18;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 11;
+    -fx-background-color: #22694e;
+    -fx-text-fill: white;
+}
+#shop-pane #shop-action:hover { -fx-background-color: #338662; }
+#shop-pane #shop-action:pressed { -fx-background-color: #184d38; }
+#shop-pane #shop-action:disabled {
+    -fx-opacity: 1;
+    -fx-cursor: default;
+    -fx-background-color: #e7deca;
+    -fx-text-fill: #756550;
+}
 #shop-mystery { -fx-padding: 0 18; }
 #shop-pane .usage-tag {
     -fx-background-color: #e3f2e5;

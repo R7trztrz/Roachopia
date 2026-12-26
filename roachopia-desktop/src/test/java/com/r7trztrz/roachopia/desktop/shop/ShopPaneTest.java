@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.shop;
 
 import com.r7trztrz.roachopia.core.economy.DeveloperProgress;
+import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.desktop.JavaFxExtension;
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -42,7 +44,8 @@ class ShopPaneTest {
             var catalog = ToolCatalogLoader.load();
             var dev = new DeveloperProgress(catalog);
             dev.reset();
-            var shop = new ShopPane(new ShopAssets(new ToolAssets()), new ShopCatalog(catalog, dev.player()));
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), new ShopCatalog(catalog, dev.player()),
+                    new ShopCheckout(dev.player(), tool -> {}));
             var parent = new Pane(shop);
             new Scene(parent, 1280, 720);
             shop.show();
@@ -91,7 +94,8 @@ class ShopPaneTest {
             var dev = new DeveloperProgress(tools);
             dev.reset();
             var catalog = new ShopCatalog(tools, dev.player());
-            var shop = new ShopPane(new ShopAssets(new ToolAssets()), catalog);
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), catalog,
+                    new ShopCheckout(dev.player(), tool -> {}));
             new Scene(new Pane(shop), 1280, 720);
             shop.show();
             shop.applyCss();
@@ -112,6 +116,13 @@ class ShopPaneTest {
             assertEquals(1250, catalog.balance());
             assertEquals(3, dev.player().equipment().ownedTools().size());
             snapshot(shop, "shop-browse");
+            action(shop).fire();
+            assertEquals(750, catalog.balance());
+            snapshot(shop, "shop-purchased");
+            card(shop, 1).fire();
+            action(shop).fire();
+            assertEquals(750, catalog.balance());
+            dev.addCoins(500);
             dev.unlockAll();
             shop.refresh();
             card(shop, 5).fire();
@@ -145,7 +156,8 @@ class ShopPaneTest {
         var check = new FutureTask<Void>(() -> {
             var tools = ToolCatalogLoader.load();
             var dev = new DeveloperProgress(tools);
-            var shop = new ShopPane(new ShopAssets(new ToolAssets()), new ShopCatalog(tools, dev.player()));
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), new ShopCatalog(tools, dev.player()),
+                    new ShopCheckout(dev.player(), tool -> {}));
             new Scene(new Pane(shop), 1280, 720);
             dev.player().equipment().equip(com.r7trztrz.roachopia.core.tool.ToolId.BRUSH);
             shop.show();
@@ -192,7 +204,8 @@ class ShopPaneTest {
             var dev = new DeveloperProgress(tools);
             var settings = DesktopSettings.defaults().withBinding(InputAction.EJECT_CANISTER, "CTRL+G");
             var catalog = new ShopCatalog(tools, dev.player(), settings);
-            var shop = new ShopPane(new ShopAssets(new ToolAssets()), catalog);
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), catalog,
+                    new ShopCheckout(dev.player(), tool -> {}));
             new Scene(new Pane(shop), 1280, 720);
             shop.show();
             int pairs = 0;
@@ -221,7 +234,7 @@ class ShopPaneTest {
                         var overview = shop.lookup("#shop-overview");
                         assertTrue(overview.getBoundsInParent().getMaxY() <= 490, pair);
                         assertTrue(stats.getBoundsInParent().getMaxY()
-                                <= overview.lookup(".shop-hint").getBoundsInParent().getMinY(), pair);
+                                <= overview.lookup("#shop-actions").getBoundsInParent().getMinY(), pair);
                         for (var node : overview.lookupAll(".label")) {
                             var label = (Label) node;
                             assertTrue(label.getWidth() + 1 >= label.prefWidth(-1), pair + " " + label.getText());
@@ -238,6 +251,73 @@ class ShopPaneTest {
         });
         Platform.runLater(check);
         check.get(30, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void checkoutUnlocksEachTierExactlyOnceAndOwnedSwitchesAreFree() throws Exception {
+        var check = new FutureTask<Void>(() -> {
+            var tools = ToolCatalogLoader.load();
+            var dev = new DeveloperProgress(tools);
+            dev.reset();
+            var catalog = new ShopCatalog(tools, dev.player());
+            var notifications = new ArrayList<ToolDefinition>();
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), catalog,
+                    new ShopCheckout(dev.player(), notifications::add));
+            new Scene(new Pane(shop), 1280, 720);
+            shop.show();
+            assertTrue(action(shop).isDisabled());
+            card(shop, 2).fire();
+            assertEquals("金币不足", action(shop).getText());
+            assertTrue(action(shop).isDisabled());
+            card(shop, 3).fire();
+            assertEquals("尚未解锁", action(shop).getText());
+            assertTrue(action(shop).isDisabled());
+            dev.addCoins(330_000);
+            shop.refresh();
+            assertTrue(action(shop).isDisabled());
+            long balance = 330_000;
+            for (var category : ShopCategory.values()) {
+                if (category.slot().isEmpty()) {
+                    continue;
+                }
+                ((Button) shop.lookup("#shop-tab-" + category.name().toLowerCase(java.util.Locale.ROOT))).fire();
+                for (var product : catalog.products(category)) {
+                    if (product.level() == 1) {
+                        continue;
+                    }
+                    card(shop, product.level()).fire();
+                    var buy = action(shop);
+                    assertFalse(buy.isDisabled());
+                    assertEquals("购买并装备 · " + ShopPane.coins(product.price()), buy.getText());
+                    buy.fire();
+                    buy.fire();
+                    balance -= product.price();
+                    assertEquals(balance, catalog.balance());
+                    assertEquals(ShopPane.coins(balance), ((Label) shop.lookup("#shop-balance")).getText());
+                    assertEquals(product.id(), catalog.defaultSelection(category).orElseThrow());
+                    assertTrue(card(shop, product.level()).isSelected());
+                    assertTrue(action(shop).isDisabled());
+                    assertEquals("已装备", action(shop).getText());
+                    assertTrue(shop.isVisible());
+                }
+                card(shop, 1).fire();
+                assertEquals("装备", action(shop).getText());
+                action(shop).fire();
+                assertEquals(balance, catalog.balance());
+                assertTrue(card(shop, 1).getStyleClass().contains("equipped"));
+                assertTrue(card(shop, 5).getStyleClass().contains("owned"));
+            }
+            assertEquals(0, balance);
+            assertEquals(15, notifications.size());
+            assertEquals(15, dev.player().equipment().ownedTools().size());
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(20, TimeUnit.SECONDS);
+    }
+
+    private Button action(ShopPane shop) {
+        return (Button) shop.lookup("#shop-action");
     }
 
     private ToggleButton card(ShopPane shop, int level) {

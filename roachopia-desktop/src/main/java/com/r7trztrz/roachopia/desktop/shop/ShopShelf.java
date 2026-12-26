@@ -12,6 +12,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.util.Locale;
+import java.util.function.Consumer;
 
 import static com.r7trztrz.roachopia.desktop.shop.ShopPane.*;
 
@@ -27,11 +28,11 @@ final class ShopShelf extends VBox {
     private final ShopOverview overview;
     private ToolId selected;
 
-    ShopShelf(ShopAssets assets, ShopCatalog catalog) {
+    ShopShelf(ShopAssets assets, ShopCatalog catalog, Consumer<ShopCatalog.Product> submit) {
         super(12);
         this.assets = assets;
         this.catalog = catalog;
-        overview = new ShopOverview(assets, catalog);
+        overview = new ShopOverview(assets, catalog, submit);
         setVgrow(overview, Priority.ALWAYS);
         setId("shop-shelf");
     }

@@ -6,6 +6,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.paint.Color;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
@@ -118,6 +120,51 @@ class DeveloperWindowTest {
             var scene = find("#developer-tools").getScene();
             assertEquals("金币余额  1000", ((Label) scene.lookup("#dev-balance")).getText());
             assertEquals(1, ((ChoiceBox<?>) scene.lookup("#dev-collection")).getItems().size());
+        });
+    }
+
+    @Test
+    void shopUpdatesBothWindowsAndRestoresPurchasesAndFreeSwitches(@TempDir Path root) throws Exception {
+        run(root, true, main -> {
+            pressF4(main);
+            var debug = find("#developer-tools").getScene();
+            ((Button) debug.lookup("#dev-reset-progress")).fire();
+            ((Button) debug.lookup("#dev-add-coins")).fire();
+            button(main, "显示覆盖层").fire();
+            var overlay = find("#floating-toolbar").getScene();
+            ((Button) overlay.lookup("#toolbar-shop")).fire();
+            ((ToggleButton) overlay.lookup("#shop-card-2")).fire();
+            ((Button) overlay.lookup("#shop-action")).fire();
+            assertEquals("500", ((Label) overlay.lookup("#shop-balance")).getText());
+            assertEquals("金币余额  500", ((Label) debug.lookup("#dev-balance")).getText());
+            var picker = (ChoiceBox<?>) debug.lookup("#dev-combat");
+            assertEquals(2, picker.getItems().size());
+            assertEquals(1, picker.getSelectionModel().getSelectedIndex());
+            assertTrue(((Button) overlay.lookup("#toolbar-combat")).getTooltip().getText().contains("苍蝇拍"));
+            assertTrue(overlay.lookup("#shop-pane").isVisible());
+            assertEquals(Color.TRANSPARENT, overlay.getFill());
+            assertFalse(overlay.lookup("#shop-proceeds").isVisible());
+        });
+        run(root, true, main -> {
+            button(main, "显示覆盖层").fire();
+            var overlay = find("#floating-toolbar").getScene();
+            var combat = (Button) overlay.lookup("#toolbar-combat");
+            assertTrue(combat.getTooltip().getText().contains("苍蝇拍"));
+            ((Button) overlay.lookup("#toolbar-shop")).fire();
+            assertTrue(((ToggleButton) overlay.lookup("#shop-card-2")).isSelected());
+            ((ToggleButton) overlay.lookup("#shop-card-1")).fire();
+            ((Button) overlay.lookup("#shop-action")).fire();
+            assertTrue(combat.getTooltip().getText().contains("拖鞋"));
+            assertEquals("500", ((Label) overlay.lookup("#shop-balance")).getText());
+            assertEquals(Color.TRANSPARENT, overlay.getFill());
+        });
+        run(root, true, main -> {
+            pressF4(main);
+            var debug = find("#developer-tools").getScene();
+            var picker = (ChoiceBox<?>) debug.lookup("#dev-combat");
+            assertEquals(2, picker.getItems().size());
+            assertEquals(0, picker.getSelectionModel().getSelectedIndex());
+            assertEquals("金币余额  500", ((Label) debug.lookup("#dev-balance")).getText());
         });
     }
 

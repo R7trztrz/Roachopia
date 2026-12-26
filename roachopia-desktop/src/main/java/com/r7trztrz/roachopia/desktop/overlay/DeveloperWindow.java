@@ -18,16 +18,18 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
-import java.util.Locale;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /**
- * Session-only controls for testing equipment and world state without a shop or a save file.
+ * Developer controls for the isolated sandbox player and the current desktop.
  *
  * @author Simon Tian
  */
 final class DeveloperWindow {
     private final Stage stage = new Stage();
+    private final List<Runnable> reload = new ArrayList<>();
     private final Label counts = new Label();
     private final CollectionInspector inventory;
     private double nextInventoryUpdate;
@@ -46,7 +48,6 @@ final class DeveloperWindow {
 
     DeveloperWindow(OverlayWindow overlay, ToolCatalog catalog, DeveloperProgress sandbox, Runnable clear) {
         var equipment = sandbox.player().equipment();
-        var reload = new ArrayList<Runnable>();
         stage.setTitle("Roachopia · 开发工具");
         stage.setAlwaysOnTop(true);
         stage.setResizable(false);
@@ -77,7 +78,7 @@ final class DeveloperWindow {
             slots.addRow(slots.getRowCount(), label, picker);
         }
 
-        reload.forEach(Runnable::run);
+        reloadEquipment();
         var coins = new Button("+1,000 金币");
         coins.setId("dev-add-coins");
         coins.setOnAction(event -> overlay.applyDeveloperChange(() -> sandbox.addCoins(1000), false));
@@ -85,7 +86,7 @@ final class DeveloperWindow {
         unlock.setId("dev-unlock");
         unlock.setOnAction(event -> {
             overlay.applyDeveloperChange(sandbox::unlockAll, false);
-            reload.forEach(Runnable::run);
+            reloadEquipment();
         });
         var initial = new Button("重置进度");
         initial.setId("dev-reset-progress");
@@ -93,7 +94,7 @@ final class DeveloperWindow {
         initial.setTooltip(new javafx.scene.control.Tooltip("仅重置测试金币、装备和机内装载，保留桌面内容"));
         initial.setOnAction(event -> {
             overlay.applyDeveloperChange(sandbox::reset, true);
-            reload.forEach(Runnable::run);
+            reloadEquipment();
         });
         var progress = new HBox(6, coins, unlock, initial);
         counts.setId("dev-counts");
@@ -134,6 +135,10 @@ final class DeveloperWindow {
         var scene = new Scene(root);
         scene.getStylesheets().add(getClass().getResource("/styles/developer.css").toExternalForm());
         stage.setScene(scene);
+    }
+
+    void reloadEquipment() {
+        reload.forEach(Runnable::run);
     }
 
     private static Label heading(String text) {

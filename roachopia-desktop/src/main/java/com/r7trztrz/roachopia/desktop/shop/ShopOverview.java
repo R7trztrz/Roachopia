@@ -2,12 +2,14 @@ package com.r7trztrz.roachopia.desktop.shop;
 
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import static com.r7trztrz.roachopia.desktop.shop.ShopPane.*;
 
@@ -20,9 +22,11 @@ import static com.r7trztrz.roachopia.desktop.shop.ShopPane.*;
 final class ShopOverview extends VBox {
     private final ShopAssets assets;
     private final ShopCatalog catalog;
+    private final Consumer<ShopCatalog.Product> submit;
 
-    ShopOverview(ShopAssets assets, ShopCatalog catalog) {
+    ShopOverview(ShopAssets assets, ShopCatalog catalog, Consumer<ShopCatalog.Product> submit) {
         super(6);
+        this.submit = submit;
         this.assets = assets;
         this.catalog = catalog;
         setId("shop-overview");
@@ -55,7 +59,7 @@ final class ShopOverview extends VBox {
             case INSUFFICIENT_FUNDS -> ShopText.format("shortfall", coins(product.shortfall()));
             case LOCKED -> throw new IllegalStateException("Locked products have no public attributes");
         };
-        getChildren().addAll(spacer, label(hint, "shop-hint"));
+        getChildren().addAll(spacer, actions(product, hint));
     }
 
     private void mystery(ShopCatalog.Product product, ShopCatalog.Product previous) {
@@ -71,7 +75,32 @@ final class ShopOverview extends VBox {
         String condition = previous.status() == ShopCatalog.Status.LOCKED
                 ? ShopText.format("requireLevel", previous.level())
                 : ShopText.format("requireTool", previous.level(), previous.name());
-        getChildren().addAll(teaser, label(condition, "shop-hint"));
+        getChildren().addAll(teaser, actions(product, condition));
+    }
+
+    private HBox actions(ShopCatalog.Product product, String hint) {
+        String text = switch (product.status()) {
+            case AVAILABLE -> ShopText.format("buy", coins(product.price()));
+            case OWNED -> ShopText.text("equip");
+            default -> product.status().label();
+        };
+        var action = new Button(text);
+        action.setId("shop-action");
+        action.setFocusTraversable(false);
+        action.setDisable(product.status() != ShopCatalog.Status.AVAILABLE
+                && product.status() != ShopCatalog.Status.OWNED);
+        action.setOnAction(event -> {
+            if (action.getScene() != null) {
+                action.setDisable(true);
+                submit.accept(product);
+            }
+        });
+        var space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        var row = new HBox(8, label(hint, "shop-hint"), space, action);
+        row.setId("shop-actions");
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     private HBox title(String name, int level) {

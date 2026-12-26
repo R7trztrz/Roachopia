@@ -164,14 +164,25 @@ public final class RoachopiaApplication extends Application {
         Button spawn = new Button("投放蟑螂");
         spawn.setOnAction(event -> overlay.spawnRoach());
         var count = overlay.populationProperty();
-        var full = count.greaterThanOrEqualTo(overlay.maxRoaches());
+        var maximum = overlay.maxRoachesProperty();
+        var full = count.greaterThanOrEqualTo(maximum);
         spawn.disableProperty().bind(overlay.showingProperty().not().or(full));
 
         Label population = new Label();
         population.setId("population");
-        population.textProperty().bind(count.asString("当前数量  %d / " + overlay.maxRoaches()));
+        population.textProperty().bind(Bindings.createStringBinding(
+                () -> "当前数量  " + count.get() + " / " + maximum.get(), count, maximum));
         population.setTextFill(Color.web("#25735e"));
-        HBox arrivals = new HBox(16, spawn, population);
+        var queue = overlay.arrivals();
+        var pending = new Label();
+        pending.setId("pending-spawns");
+        pending.textProperty().bind(Bindings.createStringBinding(
+                () -> "待投放  " + queue.pendingProperty().get(), queue.pendingProperty()));
+        var clearQueue = new Button("清空队列");
+        clearQueue.setId("clear-queue");
+        clearQueue.disableProperty().bind(queue.pendingProperty().isEqualTo(0));
+        clearQueue.setOnAction(event -> queue.clear());
+        HBox arrivals = new HBox(16, spawn, population, pending, clearQueue);
         arrivals.setAlignment(Pos.CENTER);
 
         Label status = new Label();
@@ -204,7 +215,8 @@ public final class RoachopiaApplication extends Application {
         limit.setLabelFor(fps);
         var interaction = new Button("直播互动设置");
         interaction.setId("open-interaction-settings");
-        interaction.setOnAction(event -> new InteractionSettingsWindow(owner, settings, overlay.maxRoaches()).show());
+        interaction.setOnAction(event -> new InteractionSettingsWindow(
+                owner, settings, overlay::applyInteractionSettings).show());
         HBox pacing = new HBox(12, limit, fps, interaction);
         pacing.setAlignment(Pos.CENTER);
         VBox controls = new VBox(16, actions, arrivals, pacing, status);

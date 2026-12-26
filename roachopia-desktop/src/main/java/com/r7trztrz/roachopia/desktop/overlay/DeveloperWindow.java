@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
+import javafx.beans.binding.Bindings;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -46,6 +47,7 @@ final class DeveloperWindow {
     private int lastCapacity;
     private final DebugGuides guides = new DebugGuides();
     private int alive = -1;
+    private int lastLimit;
     private int corpses;
     private int stains;
 
@@ -67,7 +69,8 @@ final class DeveloperWindow {
                 picker.setOnAction(null);
                 var owned = choices.stream().filter(tool -> equipment.owns(tool.id())).toList();
                 picker.getItems().setAll(owned.stream()
-                        .map(tool -> "Lv." + tool.level() + "   " + ToolMessages.name(tool.id())).toList());
+                        .map(tool -> "Lv." + tool.level() + "   " + ToolMessages.name(tool.id()))
+                        .toList());
                 picker.getSelectionModel().select(owned.indexOf(equipment.equipped(category)));
                 picker.setOnAction(event -> {
                     int index = picker.getSelectionModel().getSelectedIndex();
@@ -90,7 +93,7 @@ final class DeveloperWindow {
             Button spawn = new Button("+" + amount);
             spawn.setId("dev-spawn-" + amount);
             spawn.disableProperty().bind(overlay.showingProperty().not()
-                    .or(overlay.populationProperty().greaterThanOrEqualTo(overlay.maxRoaches())));
+                    .or(overlay.populationProperty().greaterThanOrEqualTo(overlay.maxRoachesProperty())));
             spawn.setOnAction(event -> overlay.spawnRoaches(amount));
             actions.getChildren().add(spawn);
             HBox.setHgrow(spawn, Priority.ALWAYS);
@@ -114,8 +117,11 @@ final class DeveloperWindow {
             index++;
         }
         inventory = new CollectionInspector(catalog);
-        var root = new VBox(5, heading("装备切换"), slots, heading("经济调试"), balance, economy,
-                heading("桌面状态"), counts, pointer, actions, heading("拾取与估值"), inventory,
+        var root = new VBox(5, heading("装备切换"), slots,
+                heading("经济调试"), balance, economy,
+                heading("桌面状态"), counts, pointer, actions,
+                heading("投放队列"), queueControls(overlay.arrivals()),
+                heading("拾取与估值"), inventory,
                 heading("判定显示"), options);
         root.setId("developer-tools");
         var scroll = new ScrollPane(root);
@@ -129,6 +135,34 @@ final class DeveloperWindow {
 
     void reloadEquipment() {
         reload.forEach(Runnable::run);
+    }
+
+    private static VBox queueControls(LiveArrivals arrivals) {
+        var stats = new Label();
+        stats.setId("dev-queue-stats");
+        stats.setWrapText(true);
+        var diagnostics = arrivals.diagnosticsProperty();
+        stats.textProperty().bind(Bindings.createStringBinding(() -> {
+            var snapshot = diagnostics.get();
+            var policy = snapshot.policy();
+            String speed = policy.instant() ? "瞬间投放"
+                    : policy.perSecond() + " 只/秒";
+            return "待投放 " + snapshot.pending() + " / " + policy.capacity() + "    "
+                    + snapshot.batches() + " 批\n" + speed + "    累计丢弃 " + snapshot.discarded() + " 只";
+        }, diagnostics));
+        var actions = new HBox(7);
+        for (int count : new int[]{100, 1000}) {
+            var add = new Button("队列 +" + count);
+            add.setId("dev-queue-" + count);
+            add.setOnAction(event -> arrivals.enqueueDebug(count));
+            actions.getChildren().add(add);
+        }
+        var clear = new Button("清空队列");
+        clear.setId("dev-queue-clear");
+        clear.disableProperty().bind(arrivals.pendingProperty().isEqualTo(0));
+        clear.setOnAction(event -> arrivals.clear());
+        actions.getChildren().add(clear);
+        return new VBox(5, stats, actions);
     }
 
     private static Label heading(String text) {
@@ -171,7 +205,9 @@ final class DeveloperWindow {
             lastZone = zone;
             lastCount = count;
             lastCapacity = capacity;
-            String cargo = capacity == 0 ? "" : (vacuum ? "     机内  " : "     携带  ") + count + " / " + capacity;
+            String cargo = capacity == 0 ? "" : vacuum
+                    ? "     机内  " + count + " / " + capacity
+                    : "     携带  " + count + " / " + capacity;
             pointer.setText("鼠标区域  " + zone.label + cargo);
         }
     }
@@ -190,11 +226,13 @@ final class DeveloperWindow {
         int nextAlive = world.roaches().size();
         int nextCorpses = world.corpses().size();
         int nextStains = world.stains().size();
-        if (alive != nextAlive || corpses != nextCorpses || stains != nextStains) {
+        int limit = world.config().maxRoaches();
+        if (alive != nextAlive || corpses != nextCorpses || stains != nextStains || lastLimit != limit) {
+            lastLimit = limit;
             alive = nextAlive;
             corpses = nextCorpses;
             stains = nextStains;
-            counts.setText("存活  " + alive + " / " + world.config().maxRoaches()
+            counts.setText("存活  " + alive + " / " + limit
                     + "     尸体  " + corpses + "     污渍  " + stains);
         }
     }

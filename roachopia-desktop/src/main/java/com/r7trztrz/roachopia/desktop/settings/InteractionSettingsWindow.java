@@ -1,17 +1,12 @@
 package com.r7trztrz.roachopia.desktop.settings;
 
 import com.r7trztrz.roachopia.core.interaction.InteractionRules;
-import com.r7trztrz.roachopia.core.interaction.InteractionSystem;
-import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
-import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
-import com.r7trztrz.roachopia.core.interaction.event.GiftPaymentType;
-import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
-import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
-import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
+import com.r7trztrz.roachopia.core.interaction.SpawnPolicy;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
@@ -19,57 +14,71 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
- * Edits a draft of the two live thresholds. Only a successful save publishes the draft.
+ * Edits a draft of live thresholds and delivery preferences. Only a successful save publishes the draft.
  *
  * @author Simon Tian
  */
 public final class InteractionSettingsWindow {
-    private static final LiveEventMetadata SAMPLE = new LiveEventMetadata(LivePlatform.SIMULATOR, "preview",
-            Optional.empty(), LiveUser.anonymous(), Instant.EPOCH, Instant.EPOCH);
-    private static final DanmakuEvent CHAT = new DanmakuEvent(SAMPLE, "preview");
-    private static final GiftEvent GIFT = new GiftEvent(SAMPLE, "sample", "sample", 1, 200, GiftPaymentType.PAID);
-    private static final int CHAT_COUNT = 10;
-
     private final Stage stage = new Stage();
     private final SettingsStore store;
     private final TextField chats = field("danmaku", "每投放一只需要的弹幕条数");
     private final TextField gifts = field("gold", "每投放一只需要的金瓜子数");
-    private final Label preview = new Label();
+    private final TextField maximum = field("max-roaches", "同屏数量上限");
+    private final Label warning = label("同屏数量较高，可能影响游戏和直播的流畅度。", "performance-warning");
+    private final TextField capacity = field("capacity", "待投放上限");
+    private final TextField rate = field("rate", "每秒投放数量");
+    private final CheckBox instant = new CheckBox("瞬间投放");
+    private final Consumer<DesktopSettings> onSaved;
     private final Label notice = new Label();
     private final Button save = new Button("保存设置");
 
-    public InteractionSettingsWindow(Window owner, SettingsStore store, int capacity) {
+    public InteractionSettingsWindow(Window owner, SettingsStore store, Consumer<DesktopSettings> onSaved) {
+        this.onSaved = onSaved;
         this.store = store;
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
         stage.setTitle("直播互动设置 · Roachopia");
         stage.setResizable(false);
         var mascot = new ImageView(new Image(resource("/assets/shop/rochi.png"), 66, 66, true, true));
-        var title = new VBox(4, label("直播互动设置", "title"), label("分别设置每投放一只小强需要的数量", "muted"));
+        var title = new VBox(4, label("直播互动设置", "title"),
+                label("设置小强的触发条件和投放节奏", "muted"));
         var header = new HBox(12, title, spacer(), mascot);
         header.setAlignment(Pos.CENTER_LEFT);
-        var rows = new VBox(12, row("普通弹幕", "条弹幕", chats), row("付费礼物", "金瓜子", gifts));
+        var every = "每";
+        var rows = new VBox(12,
+                row("普通弹幕", every, "条弹幕投放 1 只", chats),
+                row("付费礼物", every, "金瓜子投放 1 只", gifts));
         rows.getStyleClass().add("rules");
-        preview.setId("spawn-preview");
-        preview.getStyleClass().add("estimate");
-        var example = new VBox(6, label("投放预览", "section-title"), preview,
-                label("两项独立累计，余数保留。桌面同时最多 " + capacity + " 只。", "muted"));
-        example.getStyleClass().add("example");
+        instant.setId("instant");
+        var speed = row("投放速度", "", "只 / 秒", rate);
+        speed.disableProperty().bind(instant.selectedProperty());
+        var mode = new HBox(14, instant, label("有空位时立即补满，仍受桌面上限限制", "muted"));
+        mode.setAlignment(Pos.CENTER_LEFT);
+        warning.setId("population-warning");
+        var hint = label("只统计活体，尸体和污渍不占用名额。", "muted");
+        hint.visibleProperty().bind(warning.visibleProperty().not());
+        var help = new StackPane(hint, warning);
+        help.setAlignment(Pos.CENTER_LEFT);
+        var unit = "只";
+        var population = new VBox(4, row("同屏数量上限", "", unit, maximum), help);
+        var pacing = new VBox(12, population, row("待投放上限", "", unit, capacity), speed, mode);
+        pacing.getStyleClass().add("rules");
+        pacing.setDisable(store.isReadOnly());
         notice.setId("rules-notice");
         var reset = new Button("恢复默认");
         reset.setId("reset-rules");
-        reset.setOnAction(event -> edit(InteractionRules.DEFAULT));
+        reset.setOnAction(event -> edit(InteractionRules.DEFAULT, SpawnPolicy.DEFAULT));
         reset.getStyleClass().add("reset");
         var cancel = new Button("取消");
         cancel.setId("cancel-rules");
@@ -81,16 +90,24 @@ public final class InteractionSettingsWindow {
         var actions = new HBox(10, reset, spacer(), cancel, save);
         actions.setAlignment(Pos.CENTER_LEFT);
         notice.setMinHeight(18);
-        var root = new VBox(12, header, rows, example, notice, actions);
+        var root = new VBox(12, header, rows, pacing, notice, actions);
         root.setId("interaction-settings");
         var scene = new Scene(root);
         scene.getStylesheets().add(resource("/styles/interaction-settings.css"));
         stage.setScene(scene);
         reset.setDisable(store.isReadOnly());
         rows.setDisable(store.isReadOnly());
+        maximum.textProperty().addListener(ignored -> refresh());
         chats.textProperty().addListener(ignored -> refresh());
         gifts.textProperty().addListener(ignored -> refresh());
-        edit(store.current().interaction());
+        capacity.textProperty().addListener(ignored -> refresh());
+        rate.textProperty().addListener(ignored -> refresh());
+        instant.setOnAction(event -> {
+            if (instant.isSelected() && !valid(rate)) {
+                rate.setText(Long.toString(store.current().spawn().perSecond()));
+            }
+        });
+        edit(store.current().interaction(), store.current().spawn());
     }
 
     public void show() {
@@ -122,7 +139,7 @@ public final class InteractionSettingsWindow {
         return field;
     }
 
-    private HBox row(String title, String unit, TextField field) {
+    private HBox row(String title, String prefix, String unit, TextField field) {
         var name = label(title, "section-title");
         name.setMinWidth(Region.USE_PREF_SIZE);
         name.setLabelFor(field);
@@ -130,9 +147,9 @@ public final class InteractionSettingsWindow {
         var plus = step(field, 1);
         var editor = new HBox(4, minus, field, plus);
         editor.setAlignment(Pos.CENTER);
-        var suffix = new Label(unit + "投放 1 只");
+        var suffix = new Label(unit);
         suffix.setMinWidth(116);
-        var row = new HBox(10, name, spacer(), new Label("每"), editor, suffix);
+        var row = new HBox(10, name, spacer(), new Label(prefix), editor, suffix);
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
     }
@@ -141,16 +158,32 @@ public final class InteractionSettingsWindow {
         var button = new Button(delta < 0 ? "−" : "+");
         button.setId(field.getId() + (delta < 0 ? "-minus" : "-plus"));
         button.getStyleClass().add("step");
-        button.setAccessibleText((delta < 0 ? "减少" : "增加") + field.getAccessibleText());
+        button.setAccessibleText(delta < 0 ? "减少" + field.getAccessibleText()
+                : "增加" + field.getAccessibleText());
         button.disableProperty().bind(Bindings.createBooleanBinding(() -> {
             long value = parse(field);
-            return delta < 0 ? value <= 1 : value == 0 || value == Long.MAX_VALUE;
+            return delta < 0 ? value <= 1 : value == 0 || value >= limit(field);
         }, field.textProperty()));
         button.setOnAction(event -> {
             long value = parse(field);
             field.setText(Long.toString(value + delta));
         });
         return button;
+    }
+
+    private long limit(TextField field) {
+        if (field == maximum) {
+            return SpawnPolicy.MAX_ROACHES;
+        }
+        if (field == capacity) {
+            return SpawnPolicy.MAX_CAPACITY;
+        }
+        return field == rate ? SpawnPolicy.MAX_RATE : Long.MAX_VALUE;
+    }
+
+    private boolean valid(TextField field) {
+        long value = parse(field);
+        return value > 0 && value <= limit(field);
     }
 
     private static long parse(TextField field) {
@@ -165,38 +198,41 @@ public final class InteractionSettingsWindow {
         }
     }
 
-    private void edit(InteractionRules rules) {
+    private void edit(InteractionRules rules, SpawnPolicy policy) {
+        maximum.setText(Integer.toString(policy.maxRoaches()));
+        capacity.setText(Long.toString(policy.capacity()));
+        rate.setText(Long.toString(policy.perSecond()));
+        instant.setSelected(policy.instant());
         chats.setText(Long.toString(rules.danmakuPerRoach()));
         gifts.setText(Long.toString(rules.goldSeedsPerRoach()));
         refresh();
     }
 
     private void refresh() {
-        long chat = parse(chats);
-        long gold = parse(gifts);
-        boolean valid = chat > 0 && gold > 0;
-        save.setDisable(!valid || store.isReadOnly());
-        preview.setText(valid ? estimate(new InteractionRules(chat, gold))
-                : "输入有效数量后显示预览");
-        notice.setText(store.isReadOnly() ? "设置文件只读，无法保存更改。"
-                : !valid ? "请输入大于 0 的整数，且不能超出数值范围。" : "");
-    }
-
-    /** Exercise the same rules on an isolated sample without touching the player's live counters. */
-    private static String estimate(InteractionRules rules) {
-        var sample = new InteractionSystem(rules);
-        long fromChats = 0;
-        for (int i = 0; i < CHAT_COUNT; i++) {
-            fromChats += sample.accept(CHAT).map(InteractionSystem.SpawnRequest::count).orElse(0L);
+        warning.setVisible(parse(maximum) > SpawnPolicy.DEFAULT.maxRoaches());
+        String error = "";
+        if (store.isReadOnly()) {
+            error = "设置文件只读，无法保存更改。";
+        } else if (!valid(chats) || !valid(gifts)) {
+            error = "请输入大于 0 的整数，且不能超出数值范围。";
+        } else {
+            for (var field : new TextField[]{maximum, capacity, rate}) {
+                if (!valid(field)) {
+                    error = field.getAccessibleText() + "应为 1 至 " + String.format(java.util.Locale.CHINA, "%,d", limit(field)) + " 的整数。";
+                    break;
+                }
+            }
         }
-        long fromGift = sample.accept(GIFT).map(InteractionSystem.SpawnRequest::count).orElse(0L);
-        return CHAT_COUNT + " 条弹幕 → " + fromChats + " 只      " + GIFT.totalValue() + " 金瓜子 → " + fromGift + " 只";
+        save.setDisable(!error.isEmpty());
+        notice.setText(error);
     }
 
     private void commit() {
         try {
             var rules = new InteractionRules(parse(chats), parse(gifts));
-            store.save(store.current().withInteraction(rules));
+            var policy = new SpawnPolicy(parse(capacity), parse(rate), instant.isSelected(), (int) parse(maximum));
+            store.save(store.current().withInteraction(rules).withSpawn(policy));
+            onSaved.accept(store.current());
             stage.close();
         } catch (IOException failure) {
             notice.setText("保存失败，请检查设置目录的写入权限。");

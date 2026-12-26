@@ -9,8 +9,9 @@
 }
 .title { -fx-font-size: 24px; -fx-font-weight: bold; }
 .section-title { -fx-font-size: 15px; -fx-font-weight: bold; }
+.performance-warning { -fx-text-fill: #b34f08; -fx-font-size: 13px; }
 .muted { -fx-text-fill: #725f4d; -fx-font-size: 13px; }
-.rules, .example {
+.rules {
     -fx-background-color: #fffefa;
     -fx-border-color: #e5d2b4;
     -fx-border-width: 1.5;
@@ -18,9 +19,6 @@
     -fx-background-radius: 13;
     -fx-padding: 16;
 }
-.example { -fx-background-color: #e6f5e9; -fx-border-color: #b6dbc8; }
-.example .section-title { -fx-text-fill: #23654e; }
-.estimate { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #194e3e; }
 .text-field {
     -fx-background-color: #fffaf0;
     -fx-alignment: center;

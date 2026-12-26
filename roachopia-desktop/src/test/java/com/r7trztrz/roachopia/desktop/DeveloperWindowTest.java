@@ -350,7 +350,72 @@ class DeveloperWindowTest {
     }
 
     @Test
-    void liveSettingsPreviewValidatePersistAndCancel(@TempDir Path root) throws Exception {
+    void hiddenOverlayQueuesWithoutSpawningAndBothClearActionsWork(@TempDir Path root) throws Exception {
+        run(root, true, main -> {
+            pressF4(main);
+            var debug = find("#developer-tools").getScene();
+            var pending = (Label) main.getScene().lookup("#pending-spawns");
+            var clear = (Button) main.getScene().lookup("#clear-queue");
+            var add = (Button) debug.lookup("#dev-queue-100");
+            var stats = (Label) debug.lookup("#dev-queue-stats");
+            assertTrue(clear.isDisabled());
+            add.fire();
+            ((Button) debug.lookup("#dev-queue-1000")).fire();
+            assertEquals("待投放  1000", pending.getText());
+            assertTrue(stats.getText().contains("累计丢弃 100 只"));
+            saveSnapshot(main.getScene().getRoot().snapshot(null, null), "main-queue.png");
+            saveSnapshot(debug.lookup("#developer-tools").snapshot(null, null), "dev-queue.png");
+            ((Button) main.getScene().lookup("#open-interaction-settings")).fire();
+            var settings = find("#interaction-settings").getScene();
+            ((TextField) settings.lookup("#capacity")).setText("50");
+            ((CheckBox) settings.lookup("#instant")).fire();
+            ((Button) settings.lookup("#save-rules")).fire();
+            assertEquals("待投放  50", pending.getText());
+            assertTrue(stats.getText().contains("瞬间投放"));
+            assertTrue(stats.getText().contains("累计丢弃 1050 只"));
+            ((Button) debug.lookup("#dev-queue-clear")).fire();
+            assertTrue(clear.isDisabled());
+            add.fire();
+            button(main, "显示覆盖层").fire();
+            clear.fire();
+            assertTrue(clear.isDisabled());
+            assertTrue(((Label) main.getScene().lookup("#population")).getText().contains("1 / 100"));
+            add.fire();
+            ((Button) debug.lookup("#dev-clear")).fire();
+            assertTrue(clear.isDisabled());
+            assertTrue(((Label) main.getScene().lookup("#population")).getText().contains("0 / 100"));
+        });
+    }
+
+    @Test
+    void populationLimitChangesImmediatelyWithoutRemovingResidents(@TempDir Path root) throws Exception {
+        run(root, true, main -> {
+            pressF4(main);
+            var debug = find("#developer-tools").getScene();
+            button(main, "显示覆盖层").fire();
+            var spawn = (Button) debug.lookup("#dev-spawn-10");
+            var manual = button(main, "投放蟑螂");
+            var count = (Label) main.getScene().lookup("#population");
+            var stats = (Label) debug.lookup("#dev-counts");
+            spawn.fire();
+            for (int limit : new int[]{5, 11, 12}) {
+                ((Button) main.getScene().lookup("#open-interaction-settings")).fire();
+                var scene = find("#interaction-settings").getScene();
+                ((TextField) scene.lookup("#max-roaches")).setText(Integer.toString(limit));
+                ((Button) scene.lookup("#save-rules")).fire();
+                assertEquals("当前数量  11 / " + limit, count.getText());
+                assertTrue(stats.getText().contains("11 / " + limit));
+                assertEquals(limit <= 11, manual.isDisabled());
+                assertEquals(limit <= 11, spawn.isDisabled());
+            }
+            spawn.fire();
+            assertEquals("当前数量  12 / 12", count.getText());
+        });
+        assertEquals(12, new SettingsStore(root, true).current().spawn().maxRoaches());
+    }
+
+    @Test
+    void liveSettingsValidatePersistAndCancel(@TempDir Path root) throws Exception {
         run(root, false, main -> {
             var open = (Button) main.getScene().lookup("#open-interaction-settings");
             open.fire();
@@ -359,10 +424,9 @@ class DeveloperWindowTest {
             var chats = (TextField) scene.lookup("#danmaku");
             var gold = (TextField) scene.lookup("#gold");
             var save = (Button) scene.lookup("#save-rules");
-            var preview = (Label) scene.lookup("#spawn-preview");
+            assertNull(scene.lookup("#spawn-preview"));
             assertEquals("1", chats.getText());
             assertEquals("1", gold.getText());
-            assertTrue(preview.getText().contains("200 只"));
             saveSnapshot(scene.getRoot().snapshot(null, null), "interaction-settings.png");
             for (var node : scene.getRoot().lookupAll(".label")) {
                 var label = (Label) node;
@@ -371,21 +435,60 @@ class DeveloperWindowTest {
             assertTrue(scene.lookup("#gold-minus").isDisabled());
             ((Button) scene.lookup("#danmaku-plus")).fire();
             assertEquals("2", chats.getText());
-            assertTrue(preview.getText().contains("5 只"));
             for (String invalid : new String[]{"", "0", "-1", "1.5", "abc", "9223372036854775808"}) {
                 gold.setText(invalid);
                 assertTrue(save.isDisabled());
                 assertFalse(((Label) scene.lookup("#rules-notice")).getText().isBlank());
             }
             gold.setText("100");
+            var capacity = (TextField) scene.lookup("#capacity");
+            var rate = (TextField) scene.lookup("#rate");
+            assertEquals("1000", capacity.getText());
+            assertEquals("10", rate.getText());
+            var maximum = (TextField) scene.lookup("#max-roaches");
+            var warning = scene.lookup("#population-warning");
+            assertEquals("100", maximum.getText());
+            assertFalse(warning.isVisible());
+            maximum.setText("0");
+            assertTrue(save.isDisabled());
+            maximum.setText("101");
+            assertTrue(warning.isVisible());
             assertFalse(save.isDisabled());
-            assertTrue(preview.getText().contains("2 只"));
+            saveSnapshot(scene.getRoot().snapshot(null, null), "interaction-warning.png");
+            maximum.setText("501");
+            assertTrue(save.isDisabled());
+            maximum.setText("500");
+            assertTrue(scene.lookup("#max-roaches-plus").isDisabled());
+            capacity.setText("100001");
+            assertTrue(save.isDisabled());
+            capacity.setText("100000");
+            assertTrue(scene.lookup("#capacity-plus").isDisabled());
+            rate.setText("101");
+            assertTrue(save.isDisabled());
+            rate.setText("100");
+            assertTrue(scene.lookup("#rate-plus").isDisabled());
+            assertFalse(save.isDisabled());
+            capacity.setText("0");
+            assertTrue(save.isDisabled());
+            capacity.setText("500");
+            rate.setText("-1");
+            assertTrue(save.isDisabled());
+            rate.setText("7");
+            ((CheckBox) scene.lookup("#instant")).fire();
+            assertTrue(rate.isDisabled());
+            assertFalse(save.isDisabled());
             save.fire();
             assertFalse(window.isShowing());
             open.fire();
             var reopened = find("#interaction-settings").getScene();
             assertEquals("100", ((TextField) reopened.lookup("#gold")).getText());
+            assertEquals("500", ((TextField) reopened.lookup("#capacity")).getText());
+            assertEquals("7", ((TextField) reopened.lookup("#rate")).getText());
+            assertTrue(reopened.lookup("#rate").isDisabled());
             ((Button) reopened.lookup("#reset-rules")).fire();
+            assertFalse(reopened.lookup("#rate").isDisabled());
+            assertEquals("100", ((TextField) reopened.lookup("#max-roaches")).getText());
+            assertFalse(reopened.lookup("#population-warning").isVisible());
             assertEquals("1", ((TextField) reopened.lookup("#gold")).getText());
             ((Button) reopened.lookup("#cancel-rules")).fire();
         });

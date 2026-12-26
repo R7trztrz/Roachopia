@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.r7trztrz.roachopia.core.interaction.SpawnPolicy;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 
@@ -49,7 +50,7 @@ public final class SettingsStore {
         try {
             var document = JSON.readTree(Files.readAllBytes(file));
             var version = document.path("schemaVersion");
-            boolean legacy = version.isInt() && version.intValue() >= 1 && version.intValue() <= 3;
+            boolean legacy = version.isInt() && version.intValue() >= 1 && version.intValue() < DesktopSettings.VERSION;
             if (legacy && version.intValue() == 1) {
                 upgradeV1((ObjectNode) document);
             } else if (legacy && version.intValue() == 2) {
@@ -59,11 +60,18 @@ public final class SettingsStore {
                 shop.put("animationsEnabled", true);
             }
             if (legacy) {
-                if (document.has("interaction")) {
-                    throw new IOException("Unexpected interaction rules in legacy settings");
+                if ((version.intValue() < 5 && document.has("spawn")) || (version.intValue() < 4 && document.has("interaction"))) {
+                    throw new IOException("Unexpected live preferences in legacy settings");
                 }
                 var upgraded = (ObjectNode) document;
-                upgraded.set("interaction", JSON.valueToTree(DesktopSettings.defaults().interaction()));
+                if (version.intValue() < 4) {
+                    upgraded.set("interaction", JSON.valueToTree(DesktopSettings.defaults().interaction()));
+                }
+                if (version.intValue() < 5) {
+                    upgraded.set("spawn", JSON.valueToTree(SpawnPolicy.DEFAULT));
+                } else {
+                    upgradeSpawnPolicy(upgraded);
+                }
                 upgraded.put("schemaVersion", DesktopSettings.VERSION);
             }
             var loaded = JSON.treeToValue(document, DesktopSettings.class);
@@ -87,6 +95,24 @@ public final class SettingsStore {
         } catch (IOException | IllegalArgumentException error) {
             fallback(error);
         }
+    }
+
+    /** Version five accepted positive longs without an upper bound. */
+    private static void upgradeSpawnPolicy(ObjectNode document) throws IOException {
+        if (!(document.get("spawn") instanceof ObjectNode spawn) || spawn.has("maxRoaches")) {
+            throw new IOException("Invalid version-five spawn settings");
+        }
+        clampLegacyValue(spawn, "capacity", SpawnPolicy.MAX_CAPACITY);
+        clampLegacyValue(spawn, "perSecond", SpawnPolicy.MAX_RATE);
+        spawn.put("maxRoaches", SpawnPolicy.DEFAULT.maxRoaches());
+    }
+
+    private static void clampLegacyValue(ObjectNode spawn, String field, int maximum) throws IOException {
+        var value = spawn.path(field);
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() <= 0) {
+            throw new IOException("Invalid legacy spawn setting: " + field);
+        }
+        spawn.put(field, Math.min(maximum, value.longValue()));
     }
 
     /** Preserve all five legacy shortcuts, including custom assignments of the new default. */

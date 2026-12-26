@@ -1,13 +1,19 @@
 package com.r7trztrz.roachopia.desktop;
 
+import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
 import com.r7trztrz.roachopia.desktop.overlay.OverlayWindow;
+import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
+import com.r7trztrz.roachopia.desktop.persistence.SaveMigration;
 import com.r7trztrz.roachopia.desktop.settings.GameDirectory;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
+import javafx.animation.AnimationTimer;
 import javafx.application.Application;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
@@ -25,6 +31,11 @@ import java.io.IOException;
  * @author Simon Tian
  */
 public final class RoachopiaApplication extends Application {
+
+    private static final System.Logger LOG = System.getLogger(RoachopiaApplication.class.getName());
+    private PlayerSession progress;
+    private AnimationTimer autosave;
+    private OverlayWindow overlay;
 
     /** Starts the JavaFX runtime once, on the calling application's behalf. */
     public static void launchDesktop(String[] args) {
@@ -49,23 +60,96 @@ public final class RoachopiaApplication extends Application {
         content.setAlignment(Pos.CENTER);
 
         Scene scene = new Scene(content, 640, 400, Color.web("#f8f6ef"));
-        try {
-            OverlayWindow overlay = new OverlayWindow(settings);
-            content.getChildren().add(createControls(overlay, settings.developer()));
-            overlay.installDeveloperShortcuts(scene);
-            // Closing the primary stage must also dismiss the independent overlay.
-            stage.setOnHidden(event -> overlay.close());
-        } catch (IOException error) {
-            System.getLogger(RoachopiaApplication.class.getName())
-                    .log(System.Logger.Level.ERROR, "Failed to load game resources", error);
-            content.getChildren().add(new Label("无法加载游戏资源，请检查素材、行为和工具配置。"));
-        } catch (UnsupportedOperationException unavailable) {
-            content.getChildren().add(new Label("当前环境不支持透明窗口，无法显示覆盖层。"));
-        }
-
         stage.setTitle("Roachopia");
         stage.setScene(scene);
+        stage.setOnHidden(event -> stop());
         stage.show();
+
+        var notice = new Label();
+        notice.setId("save-status");
+        notice.setTextFill(Color.web("#984328"));
+        content.getChildren().add(notice);
+        boolean loadingSave = false;
+        try {
+            var catalog = ToolCatalogLoader.load();
+            loadingSave = true;
+            var opened = PlayerSession.open(settings.gameRoot(), settings.developer(), catalog,
+                    () -> confirmRecovery(stage, settings.developer()), error -> {
+                        if (error != null) {
+                            LOG.log(System.Logger.Level.ERROR, "Autosave failed", error);
+                        }
+                        notice.setText(error == null ? "" : "进度保存失败，正在重试。请检查存档目录权限和磁盘空间。");
+                    });
+            if (opened.isEmpty()) {
+                notice.setText("已取消新建存档，原文件已保留。");
+                return;
+            }
+            progress = opened.get();
+            loadingSave = false;
+            overlay = new OverlayWindow(settings, catalog, progress);
+            content.getChildren().add(createControls(overlay, settings.developer()));
+            overlay.installDeveloperShortcuts(scene);
+            if (progress.recovered()) {
+                notice.setText("已从备份恢复上一次有效进度。");
+            }
+            autosave = new AnimationTimer() {
+                @Override
+                public void handle(long now) {
+                    progress.tick(now);
+                }
+            };
+            autosave.start();
+        } catch (PlayerSession.BusyException busy) {
+            notice.setText("该存档正在使用中，请先关闭同一模式下的另一个游戏窗口。");
+        } catch (SaveMigration.UnsupportedVersionException unsupported) {
+            notice.setText("当前程序不支持此存档版本，文件已保留。请使用兼容的游戏版本。");
+        } catch (IOException error) {
+            LOG.log(System.Logger.Level.ERROR, "Failed to start the game", error);
+            notice.setText(loadingSave ? "无法读写玩家存档，请检查存档目录权限和磁盘空间。"
+                    : "无法加载游戏资源，请检查素材、行为和工具配置。");
+        } catch (UnsupportedOperationException unavailable) {
+            notice.setText("当前环境不支持透明窗口，无法显示覆盖层。");
+        } finally {
+            if (autosave == null) {
+                stop();
+            }
+        }
+    }
+
+    private boolean confirmRecovery(Stage owner, boolean developer) {
+        var create = new ButtonType("保留原文件并新建");
+        var prompt = new Alert(Alert.AlertType.CONFIRMATION,
+                "无法从主档或备份恢复进度。新建存档会生成新的玩家身份，原始文件会另行保留。", ButtonType.CANCEL, create);
+        prompt.initOwner(owner);
+        prompt.setTitle("Roachopia");
+        prompt.setHeaderText(developer ? "开发存档无法恢复" : "正式存档无法恢复");
+        return prompt.showAndWait().orElse(ButtonType.CANCEL) == create;
+    }
+
+    /** Both primary-window closure and JavaFX shutdown can reach this method. */
+    @Override
+    public void stop() {
+        if (autosave != null) {
+            autosave.stop();
+            autosave = null;
+        }
+        try {
+            if (overlay != null) {
+                overlay.close();
+                overlay = null;
+            }
+        } finally {
+            if (progress != null) {
+                try {
+                    progress.close();
+                } catch (IOException error) {
+                    LOG.log(System.Logger.Level.ERROR, "Could not flush player progress", error);
+                    new Alert(Alert.AlertType.ERROR, "退出时保存失败，最近的变更可能丢失。请检查存档目录。").showAndWait();
+                } finally {
+                    progress = null;
+                }
+            }
+        }
     }
 
     private VBox createControls(OverlayWindow overlay, boolean developer) {

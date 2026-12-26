@@ -24,12 +24,40 @@ public final class Equipment {
     private final EnumMap<ToolCategory, ToolId> equipped = new EnumMap<>(ToolCategory.class);
     private final EnumMap<ToolCategory, Long> revisions = new EnumMap<>(ToolCategory.class);
 
+    private long progressRevision;
+
+    /** Includes ownership resets even when every starter was already equipped. */
+    public long progressRevision() {
+        return progressRevision;
+    }
+
     public Equipment(ToolCatalog catalog) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         reset();
     }
 
+    /** Rebuild ownership in catalog order before restoring each independent slot. */
+    static Equipment restore(ToolCatalog catalog, Set<ToolId> owned, Map<ToolCategory, ToolId> equipped) {
+        var gear = new Equipment(catalog);
+        for (var category : ToolCategory.values()) {
+            if (!owned.contains(catalog.starter(category).id())) {
+                throw new IllegalArgumentException("Missing starter for " + category);
+            }
+            for (var tool : catalog.toolsIn(category)) {
+                if (owned.contains(tool.id()) && !gear.owns(tool.id()) && !gear.unlock(tool.id())) {
+                    throw new IllegalArgumentException("Missing prerequisite for " + tool.id());
+                }
+            }
+            var id = equipped.get(category);
+            if (id == null || id.category() != category || !gear.equip(id)) {
+                throw new IllegalArgumentException("Invalid equipped tool for " + category);
+            }
+        }
+        return gear;
+    }
+
     void reset() {
+        progressRevision++;
         owned.clear();
         for (ToolCategory category : ToolCategory.values()) {
             ToolId starter = catalog.starter(category).id();
@@ -84,6 +112,7 @@ public final class Equipment {
             return false;
         }
         if (equipped.put(id.category(), id) != id) {
+            progressRevision++;
             revisions.merge(id.category(), 1L, Long::sum);
         }
         return true;

@@ -44,7 +44,23 @@ public final class ToolComparison {
      *
      * @author Simon Tian
      */
-    public record Row(Attribute attribute, String current, String selected, Change change) {
+    public record Row(Attribute attribute, String current, String selected, Change change,
+                      Meter currentMeter, Meter selectedMeter) {
+    }
+
+    /**
+     * Visual bands are independent of translated labels and raw comparison scores.
+     *
+     * @author Simon Tian
+     */
+    public record Meter(int filled, int total) {
+        private static final Meter NONE = new Meter(0, 0);
+
+        public Meter {
+            if (filled < 0 || filled > total) {
+                throw new IllegalArgumentException("Invalid shop meter");
+            }
+        }
     }
 
     /**
@@ -52,7 +68,11 @@ public final class ToolComparison {
      *
      * @author Simon Tian
      */
-    private record Value(String text, Double score) {
+    private record Value(String text, Double score, Meter meter) {
+        Value(String text, Double score) {
+            this(text, score, Meter.NONE);
+        }
+
         Change compareTo(Value selected) {
             if (score == null || selected.score == null) {
                 return equals(selected) ? Change.SAME : Change.DIFFERENT;
@@ -73,7 +93,7 @@ public final class ToolComparison {
                 .map(key -> {
                     var left = before.getOrDefault(key, absent);
                     var right = after.getOrDefault(key, absent);
-                    return new Row(key, left.text(), right.text(), left.compareTo(right));
+                    return new Row(key, left.text(), right.text(), left.compareTo(right), left.meter(), right.meter());
                 }).toList();
     }
 
@@ -115,7 +135,7 @@ public final class ToolComparison {
             method(values, "vacuum");
             collection(values, vacuum.radius(), vacuum.capacity());
             double interval = vacuum.intakeIntervalSeconds();
-            values.put(Attribute.INTAKE, new Value(ShopText.text(interval <= .1 ? "speed.rapid" : "speed.fast"), -interval));
+            values.put(Attribute.INTAKE, speed(interval, interval <= .1 ? 5 : 4));
             values.put(Attribute.EJECTION, new Value(ShopText.text(vacuum.autoEject() ? "eject.auto" : "eject.stop"), null));
         } else {
             throw new IllegalArgumentException("Unsupported tool specification: " + spec);
@@ -129,7 +149,8 @@ public final class ToolComparison {
 
     private static void cleaning(EnumMap<Attribute, Value> values, double radius, int power) {
         values.put(Attribute.RANGE, range(radius));
-        values.put(Attribute.POWER, new Value(ShopText.text("power." + Math.min(power, 5)), (double) power));
+        int grade = Math.min(power, 5);
+        values.put(Attribute.POWER, new Value(ShopText.text("power." + grade), (double) power, new Meter(grade, 5)));
     }
 
     private static void collection(EnumMap<Attribute, Value> values, double radius, int capacity) {
@@ -143,14 +164,17 @@ public final class ToolComparison {
 
     // These bands affect wording only. Comparisons use the unrounded gameplay values.
     private static Value range(double radius) {
-        String size = radius <= 16 ? "tiny" : radius <= 32 ? "small" : radius <= 40 ? "medium"
-                : radius <= 48 ? "large" : radius <= 64 ? "wide" : "huge";
-        return new Value(ShopText.text("range." + size), radius);
+        int grade = radius <= 16 ? 1 : radius <= 32 ? 2 : radius <= 40 ? 3
+                : radius <= 48 ? 4 : radius <= 64 ? 5 : 6;
+        return new Value(ShopText.text("range." + grade), radius, new Meter(grade, 6));
     }
 
     private static Value time(double seconds) {
-        String speed = seconds <= .23 ? "rapid" : seconds <= .3 ? "fast" : seconds <= .5 ? "normal" : "slow";
-        return new Value(ShopText.text("speed." + speed), -seconds);
+        return speed(seconds, seconds <= .23 ? 5 : seconds <= .3 ? 4 : seconds <= .5 ? 3 : 1);
+    }
+
+    private static Value speed(double seconds, int grade) {
+        return new Value(ShopText.text("speed." + grade), -seconds, new Meter(grade, 5));
     }
 
     private static Value splatter(double probability) {

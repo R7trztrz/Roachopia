@@ -5,6 +5,8 @@ import com.r7trztrz.roachopia.desktop.JavaFxExtension;
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
+import com.r7trztrz.roachopia.desktop.settings.InputAction;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
@@ -123,6 +125,8 @@ class ShopPaneTest {
             assertEquals("需先购买 Lv.4 工具", hint(shop));
             assertFalse(card(shop, 5).getAccessibleText().contains("链式电击枪"));
             assertNull(shop.lookup(".shop-heading"));
+            assertNull(shop.lookup(".usage-text"));
+            assertNull(shop.lookup("#shop-attributes"));
             snapshot(shop, "shop-mystery");
             var selected = card(shop, 5);
             assertEquals(Color.web("#e4f6e8"), selected.getBackground().getFills().get(0).getFill());
@@ -179,6 +183,61 @@ class ShopPaneTest {
         });
         Platform.runLater(check);
         check.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void comparesAllPairsWithoutClippingAndUsesConfiguredEjectKey() throws Exception {
+        var check = new FutureTask<Void>(() -> {
+            var tools = ToolCatalogLoader.load();
+            var dev = new DeveloperProgress(tools);
+            var settings = DesktopSettings.defaults().withBinding(InputAction.EJECT_CANISTER, "CTRL+G");
+            var catalog = new ShopCatalog(tools, dev.player(), settings);
+            var shop = new ShopPane(new ShopAssets(new ToolAssets()), catalog);
+            new Scene(new Pane(shop), 1280, 720);
+            shop.show();
+            int pairs = 0;
+            for (var category : ShopCategory.values()) {
+                if (category.slot().isEmpty()) {
+                    continue;
+                }
+                var tab = (Button) shop.lookup("#shop-tab-" + category.name().toLowerCase(java.util.Locale.ROOT));
+                for (var current : catalog.products(category)) {
+                    dev.player().equipment().equip(current.id());
+                    tab.fire();
+                    for (var item : catalog.products(category)) {
+                        card(shop, item.level()).fire();
+                        shop.applyCss();
+                        shop.layout();
+                        var details = catalog.details(item.id());
+                        var stats = shop.lookup("#shop-attributes");
+                        var comparison = current.id() != item.id();
+                        var pair = current.id() + " -> " + item.id();
+                        assertEquals(comparison ? 2 : 1, stats.lookupAll(".column-title").size(), pair);
+                        assertEquals(details.rows().size(), stats.lookupAll(".attribute-row").size(), pair);
+                        assertEquals(details.usage(), ((Label) shop.lookup(".usage-text")).getText());
+                        if (item.id() == com.r7trztrz.roachopia.core.tool.ToolId.POWER_VACUUM) {
+                            assertTrue(details.usage().contains(settings.shortcut(InputAction.EJECT_CANISTER).getDisplayText()));
+                        }
+                        var overview = shop.lookup("#shop-overview");
+                        assertTrue(overview.getBoundsInParent().getMaxY() <= 490, pair);
+                        assertTrue(stats.getBoundsInParent().getMaxY()
+                                <= overview.lookup(".shop-hint").getBoundsInParent().getMinY(), pair);
+                        for (var node : overview.lookupAll(".label")) {
+                            var label = (Label) node;
+                            assertTrue(label.getWidth() + 1 >= label.prefWidth(-1), pair + " " + label.getText());
+                        }
+                        if (current.level() == 4 && item.level() == 5) {
+                            snapshot(shop, "compare-" + category.name().toLowerCase(java.util.Locale.ROOT));
+                        }
+                        pairs++;
+                    }
+                }
+            }
+            assertEquals(75, pairs);
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(30, TimeUnit.SECONDS);
     }
 
     private ToggleButton card(ShopPane shop, int level) {

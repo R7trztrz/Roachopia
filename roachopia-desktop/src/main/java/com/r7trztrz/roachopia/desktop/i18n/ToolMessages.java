@@ -44,9 +44,13 @@ public final class ToolMessages {
         return MESSAGES.getString("toolbar." + name);
     }
 
-    public static String tooltip(ToolDefinition tool, String shortcut, String ejectShortcut) {
-        String usage = new MessageFormat(MESSAGES.getString(key(tool.id(), "usage")), MESSAGES.getLocale())
+    public static String usage(ToolId id, String ejectShortcut) {
+        return new MessageFormat(MESSAGES.getString(key(id, "usage")), MESSAGES.getLocale())
                 .format(new Object[]{ejectShortcut});
+    }
+
+    public static String tooltip(ToolDefinition tool, String shortcut, String ejectShortcut) {
+        String usage = usage(tool.id(), ejectShortcut);
         return new MessageFormat(MESSAGES.getString("toolbar.tooltip"), MESSAGES.getLocale())
                 .format(new Object[]{name(tool.id()), tool.level(), shortcut, usage});
     }

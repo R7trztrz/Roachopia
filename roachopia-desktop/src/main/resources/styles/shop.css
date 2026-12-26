@@ -142,10 +142,39 @@
 #shop-pane .shop-description, #shop-pane .shop-hint { -fx-text-fill: #655645; }
 #shop-pane .shop-hint { -fx-padding: 4 0 6 0; }
 #shop-mystery { -fx-padding: 0 18; }
-#shop-pane .shop-heading {
+#shop-pane .usage-tag {
+    -fx-background-color: #e3f2e5;
+    -fx-background-radius: 5;
+    -fx-border-color: #b1d1b9;
+    -fx-border-radius: 5;
+    -fx-font-size: 11px;
     -fx-font-weight: bold;
-    -fx-text-fill: #776b5c;
+    -fx-padding: 0 6;
+}
+#shop-pane .usage-tag, #shop-pane .usage-text { -fx-text-fill: #275f4a; }
+#shop-pane .shop-heading {
     -fx-border-color: #dfcfb2;
     -fx-border-width: 1 0;
-    -fx-padding: 4 0;
+    -fx-padding: 3 0;
 }
+#shop-pane .shop-heading .label {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #776b5c;
+}
+#shop-pane .attribute-name { -fx-text-fill: #756550; }
+#shop-pane .attribute-arrow { -fx-text-fill: #91826f; }
+#shop-pane .better .attribute-text { -fx-text-fill: #218054; -fx-font-weight: bold; }
+#shop-pane .worse .attribute-text { -fx-text-fill: #b54b35; }
+#shop-pane .different .attribute-text { -fx-text-fill: #38647a; }
+#shop-pane .same .attribute-text { -fx-text-fill: #52483b; }
+.meter-empty, .meter-filled {
+    -fx-pref-width: 12;
+    -fx-pref-height: 9;
+    -fx-max-height: 9;
+    -fx-background-radius: 3;
+    -fx-background-color: #e4daca;
+}
+.meter-filled { -fx-background-color: #b7a684; }
+.better .meter-filled, .standalone .meter-filled { -fx-background-color: #46966c; }
+.worse .meter-filled { -fx-background-color: #cb795c; }

@@ -96,11 +96,14 @@ class ShopCatalogTest {
                 assertEquals(tools.get(id).price(), details.selected().price());
                 assertFalse(details.selected().name().isBlank());
                 assertFalse(details.description().isBlank());
+                assertFalse(details.usage().isBlank());
                 assertFalse(details.rows().isEmpty());
                 var reverse = ToolComparison.compare(tools.get(id).spec(), item.spec());
                 for (var row : details.rows()) {
                     assertFalse(row.attribute().label().isBlank());
                     var inverse = reverse.stream().filter(r -> r.attribute() == row.attribute()).findFirst().orElseThrow();
+                    assertEquals(row.currentMeter(), inverse.selectedMeter());
+                    assertEquals(row.selectedMeter(), inverse.currentMeter());
                     assertEquals(row.current(), inverse.selected());
                     assertEquals(row.selected(), inverse.current());
                     assertEquals(switch (row.change()) {
@@ -119,6 +122,22 @@ class ShopCatalogTest {
             }
         }
         assertEquals(0, dev.player().wallet().balance());
+    }
+
+    @Test
+    void metersReflectActualBandsOnlyForGradedAttributes() {
+        dev.player().equipment().equip(CLEANING_SPRAY);
+        var range = row(ELECTRIC_SCRUBBER, RANGE);
+        assertEquals(new ToolComparison.Meter(6, 6), range.currentMeter());
+        assertEquals(range.currentMeter(), range.selectedMeter());
+        var power = row(ELECTRIC_SCRUBBER, POWER);
+        assertEquals(new ToolComparison.Meter(4, 5), power.currentMeter());
+        assertEquals(new ToolComparison.Meter(5, 5), power.selectedMeter());
+        assertEquals(0, row(ELECTRIC_SCRUBBER, CONTACT).currentMeter().total());
+        assertEquals(0, row(POWER_VACUUM, CAPACITY).selectedMeter().total());
+        assertEquals(0, row(CHAIN_STUN_GUN, BOUNCES).selectedMeter().total());
+        assertEquals(1, row(CHAIN_STUN_GUN, RECHARGE).selectedMeter().filled());
+        assertEquals(5, row(ELECTRIC_SWATTER, RECHARGE).selectedMeter().filled());
     }
 
     @Test

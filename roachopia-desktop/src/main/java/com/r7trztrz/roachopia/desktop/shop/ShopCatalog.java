@@ -5,6 +5,8 @@ import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
 import com.r7trztrz.roachopia.core.tool.ToolId;
 import com.r7trztrz.roachopia.desktop.i18n.ToolMessages;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
+import com.r7trztrz.roachopia.desktop.settings.InputAction;
 
 import java.util.List;
 import java.util.Optional;
@@ -18,8 +20,14 @@ import java.util.Optional;
 public final class ShopCatalog {
     private final ToolCatalog tools;
     private final PlayerState player;
+    private final String ejectShortcut;
 
     public ShopCatalog(ToolCatalog tools, PlayerState player) {
+        this(tools, player, DesktopSettings.defaults());
+    }
+
+    public ShopCatalog(ToolCatalog tools, PlayerState player, DesktopSettings settings) {
+        ejectShortcut = settings.shortcut(InputAction.EJECT_CANISTER).getDisplayText();
         this.tools = tools;
         this.player = player;
     }
@@ -51,7 +59,8 @@ public final class ShopCatalog {
      *
      * @author Simon Tian
      */
-    public record Details(Product selected, Product equipped, String description, List<ToolComparison.Row> rows) {
+    public record Details(Product selected, Product equipped, String description, String usage,
+                          List<ToolComparison.Row> rows) {
         public Details {
             rows = List.copyOf(rows);
         }
@@ -74,7 +83,7 @@ public final class ShopCatalog {
         var selected = tools.get(id);
         var current = player.equipment().equipped(id.category());
         return new Details(product(selected), product(current), ToolMessages.description(selected),
-                ToolComparison.compare(current.spec(), selected.spec()));
+                ToolMessages.usage(id, ejectShortcut), ToolComparison.compare(current.spec(), selected.spec()));
     }
 
     private Product product(ToolDefinition tool) {

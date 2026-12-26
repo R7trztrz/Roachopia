@@ -87,7 +87,7 @@ public final class OverlayWindow {
         var world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         var toolAssets = new ToolAssets();
         toolbar = new FloatingToolbar(toolAssets, equipment, settings, this::toggleTool, this::putAwayTool);
-        shop = new ShopPane(new ShopAssets(toolAssets), new ShopCatalog(catalog, player));
+        shop = new ShopPane(new ShopAssets(toolAssets), new ShopCatalog(catalog, player, settings.current()));
         toolbar.onShopAction(this::toggleShop);
         Button close = createCloseButton();
         session = new GameSession(world, player, canvas, new GameRenderer(canvas, assets), toolAssets,

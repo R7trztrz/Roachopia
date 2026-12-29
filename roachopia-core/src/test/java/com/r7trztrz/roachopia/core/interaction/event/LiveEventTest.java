@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -75,13 +76,15 @@ class LiveEventTest {
     }
 
     @Test
-    void paidTotalIsNeverMultipliedByQuantity() {
+    void normalGiftKeepsTheEntryTotalWithoutInferringPayment() {
         var gift = new GiftEvent(METADATA, "g1", "棒棒糖", 10, 2_000, GiftPaymentType.PAID);
-        assertEquals(2_000, gift.paidValue());
+        assertEquals(2_000, gift.interactionValue());
+        assertEquals(GiftKind.NORMAL, gift.kind());
+        assertTrue(gift.actualPaidAmount().isEmpty());
         assertEquals(10, gift.quantity());
         assertEquals(Optional.of("batch:1"), gift.metadata().messageId());
         var large = new GiftEvent(METADATA, "g2", "gift", 2, Long.MAX_VALUE, GiftPaymentType.PAID);
-        assertEquals(Long.MAX_VALUE, large.paidValue());
+        assertEquals(Long.MAX_VALUE, large.interactionValue());
     }
 
     @ParameterizedTest
@@ -89,8 +92,29 @@ class LiveEventTest {
     void nonPaymentsAreRetainedWithoutCreditingTheirFaceValue(GiftPaymentType type) {
         var gift = new GiftEvent(METADATA, "ticket", "人气票", 1, 100, type);
         assertEquals(100, gift.totalValue());
-        assertEquals(0, gift.paidValue());
+        assertEquals(0, gift.interactionValue());
         assertEquals(type, gift.paymentType());
+    }
+
+    @Test
+    void distinguishesKnownZeroFromMissingPayment() {
+        var free = new GiftEvent(METADATA, "id", "name", 1, 200, GiftPaymentType.FREE,
+                GiftKind.NORMAL, OptionalLong.of(0));
+        assertEquals(OptionalLong.of(0), free.actualPaidAmount());
+        assertEquals(200, free.totalValue());
+        assertEquals(0, free.interactionValue());
+    }
+
+    @Test
+    void rejectsInvalidPaymentOrMissingClassification() {
+        assertThrows(IllegalArgumentException.class, () -> new GiftEvent(METADATA, "id", "name", 1,
+                100, GiftPaymentType.PAID, GiftKind.NORMAL, OptionalLong.of(-1)));
+        assertThrows(IllegalArgumentException.class, () -> new GiftEvent(METADATA, "id", "name", 1,
+                100, GiftPaymentType.FREE, GiftKind.NORMAL, OptionalLong.of(1)));
+        assertThrows(NullPointerException.class, () -> new GiftEvent(METADATA, "id", "name", 1,
+                100, GiftPaymentType.PAID, null, OptionalLong.empty()));
+        assertThrows(NullPointerException.class, () -> new GiftEvent(METADATA, "id", "name", 1,
+                100, GiftPaymentType.PAID, GiftKind.NORMAL, null));
     }
 
     @Test

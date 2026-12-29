@@ -57,7 +57,7 @@ public final class InteractionSystem {
             danmaku = 0;
             count = 1;
         } else if (event instanceof GiftEvent gift) {
-            long value = gift.paidValue();
+            long value = gift.interactionValue();
             long threshold = rules.goldSeedsPerRoach();
             // Subtract the remaining cost before division to avoid overflowing value + goldSeeds.
             long needed = threshold - goldSeeds;

@@ -36,6 +36,16 @@ public final class BilibiliApiException extends IOException {
         return new BilibiliApiException(Reason.ACCESS_DENIED, OptionalInt.of(200), OptionalInt.of(code));
     }
 
+    /** A valid HTTP envelope contained an unusable endpoint payload. */
+    public static BilibiliApiException invalidResponse() {
+        return response(200, Reason.PROTOCOL);
+    }
+
+    /** Preserve diagnostic codes when an endpoint recognizes a more specific failure. */
+    public BilibiliApiException withReason(Reason specific) {
+        return new BilibiliApiException(specific, httpStatus, platformCode);
+    }
+
     public Reason reason() {
         return reason;
     }

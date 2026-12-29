@@ -36,6 +36,7 @@
 
         <junit.version>5.14.5</junit.version>
         <jackson.version>2.21.5</jackson.version>
+        <brotli.version>0.1.2</brotli.version>
         <javafx.version>17.0.21</javafx.version>
 
         <!-- Build plugin versions shared by all modules. -->
@@ -52,6 +53,12 @@
                 <version>${junit.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.brotli</groupId>
+                <artifactId>dec</artifactId>
+                <version>${brotli.version}</version>
             </dependency>
 
             <dependency>

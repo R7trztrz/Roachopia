@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.core.economy.CorpsePricing;
 import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.entity.DustCanister;
 import com.r7trztrz.roachopia.core.entity.Stain;
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
 import com.r7trztrz.roachopia.core.roach.Roach;
 import com.r7trztrz.roachopia.core.roach.RoachAttributes;
 import com.r7trztrz.roachopia.core.roach.RoachState;
@@ -114,11 +115,16 @@ public final class GameWorld {
 
     /** Returns empty at capacity without consuming a random placement. */
     public Optional<Roach> spawnRoach() {
+        return spawnRoach(SpawnOrigin.MANUAL);
+    }
+
+    public Optional<Roach> spawnRoach(SpawnOrigin origin) {
+        Objects.requireNonNull(origin, "origin");
         if (!canSpawn()) {
             return Optional.empty();
         }
         var edge = EntryEdge.choose(width, height, random);
-        Roach roach = edge.spawn(width, height, radius(RoachAttributes.DEFAULT), random);
+        Roach roach = edge.spawn(width, height, radius(RoachAttributes.DEFAULT), random, origin);
         config.behavior().ifPresent(profile -> roach.enableBehavior(profile, random.nextLong()));
         residents.add(roach);
         return Optional.of(roach);
@@ -197,8 +203,7 @@ public final class GameWorld {
             throw new IllegalArgumentException("Cannot drop a corpse before its death animation ends");
         }
         requireDetached(Set.of(corpse.id()));
-        corpses.add(new Corpse(corpse.id(), x, y, corpse.heading(), corpse.appearance(),
-                corpse.killingTool(), corpse.splattered(), corpse.saleValue(), corpse.deathTimeSeconds()));
+        corpses.add(corpse.at(x, y));
     }
 
     /** Accepts a sealed load from a vacuum, including one restored from a previous session. */

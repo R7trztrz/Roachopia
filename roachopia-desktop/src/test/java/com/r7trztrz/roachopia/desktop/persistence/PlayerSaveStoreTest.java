@@ -59,12 +59,37 @@ class PlayerSaveStoreTest {
         var start = dev.loadOrCreate().save();
         assertEquals(15, start.equipment().owned().size());
         assertNotEquals(first.save().playerId(), start.playerId());
-        var reset = new PlayerSave(1, start.playerId(), start.createdAt(), start.updatedAt(),
+        var reset = new PlayerSave(PlayerSave.VERSION, start.playerId(), start.createdAt(), start.updatedAt(),
                 new PlayerSave.Funds(58), first.save().equipment(), start.vacuumStorage());
         dev.save(reset);
         assertEquals(reset, new PlayerSaveStore(root, true, catalog).loadOrCreate().save());
         assertTrue(Files.exists(root.resolve("saves/dev/player.json.bak")));
         assertEquals(first.save(), store.loadOrCreate().save());
+    }
+
+    @Test
+    void loadingLegacyProgressDefersUpgradeAndKeepsOriginalBackupBytes() throws IOException {
+        var current = store.loadOrCreate().save();
+        var json = new JsonMapper();
+        ObjectNode legacy = json.valueToTree(current);
+        legacy.put("schemaVersion", 1);
+        var original = json.writeValueAsBytes(legacy);
+        Files.write(main, original);
+        Files.write(backup, original);
+
+        var loaded = store.loadOrCreate();
+        assertEquals(Source.PRIMARY, loaded.source());
+        assertEquals(current, loaded.save());
+        assertArrayEquals(original, Files.readAllBytes(main));
+        store.save(balance(loaded.save(), 5));
+        assertEquals(2, json.readTree(Files.readAllBytes(main)).path("schemaVersion").asInt());
+        assertArrayEquals(original, Files.readAllBytes(backup));
+
+        Files.writeString(main, "broken");
+        var recovered = store.loadOrCreate();
+        assertEquals(Source.BACKUP, recovered.source());
+        assertEquals(current, recovered.save());
+        assertArrayEquals(original, Files.readAllBytes(main));
     }
 
     @Test
@@ -137,7 +162,7 @@ class PlayerSaveStoreTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "2", "999999999999999999999"})
+    @ValueSource(strings = {"0", "3", "999999999999999999999"})
     void incompatiblePrimaryIsNeverDowngradedOrOverwritten(String version) throws IOException {
         var save = store.loadOrCreate().save();
         String data = "{\"futureField\":true,\"schemaVersion\":" + version + "}";
@@ -151,7 +176,7 @@ class PlayerSaveStoreTest {
     @Test
     void incompatibleBackupBlocksRotationEvenWhenPrimaryIsValid() throws IOException {
         var save = store.loadOrCreate().save();
-        String data = "{\"schemaVersion\":2}";
+        String data = "{\"schemaVersion\":3}";
         Files.writeString(backup, data);
         assertThrows(UnsupportedVersionException.class, () -> store.save(balance(save, 10)));
         assertEquals(save, store.loadOrCreate().save());

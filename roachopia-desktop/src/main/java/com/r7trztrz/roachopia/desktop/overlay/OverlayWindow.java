@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.overlay;
 
 import com.r7trztrz.roachopia.core.economy.Equipment;
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
 import com.r7trztrz.roachopia.core.tool.ToolDefinition;
@@ -10,11 +11,13 @@ import com.r7trztrz.roachopia.desktop.asset.RoachAssets;
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
 import com.r7trztrz.roachopia.desktop.asset.ToolAssets;
 import com.r7trztrz.roachopia.desktop.config.BehaviorProfileLoader;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import com.r7trztrz.roachopia.desktop.loop.GameLoop;
 import com.r7trztrz.roachopia.desktop.performance.FrameMetrics;
 import com.r7trztrz.roachopia.desktop.performance.RuntimeMetrics;
 import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.render.GameRenderer;
+import com.r7trztrz.roachopia.desktop.settings.DesktopSettings;
 import com.r7trztrz.roachopia.desktop.settings.InputAction;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import com.r7trztrz.roachopia.desktop.shop.ShopCatalog;
@@ -64,7 +67,9 @@ public final class OverlayWindow {
     private final ShopPane shop;
     private final KeyCodeCombination shopShortcut;
     private final GameSession session;
+    private final LiveArrivals arrivals;
     private final OverlayInputHandler bindings = new OverlayInputHandler();
+    private final ReadOnlyIntegerWrapper maxRoaches = new ReadOnlyIntegerWrapper();
     private final ReadOnlyIntegerWrapper population = new ReadOnlyIntegerWrapper();
     private final GameLoop loop;
     private final FrameMetrics metrics;
@@ -85,7 +90,8 @@ public final class OverlayWindow {
         Equipment equipment = player.equipment();
         RoachAssets assets = new RoachAssets();
         var initialBounds = Screen.getPrimary().getVisualBounds();
-        var config = new GameWorldConfig(GameWorldConfig.DEFAULT.maxRoaches(), assets.rig().defaultSize(),
+        maxRoaches.set(settings.current().spawn().maxRoaches());
+        var config = new GameWorldConfig(maxRoaches.get(), assets.rig().defaultSize(),
                 Optional.of(BehaviorProfileLoader.loadCommon()));
         var world = new GameWorld(initialBounds.getWidth(), initialBounds.getHeight(), config, RandomGenerator.getDefault());
         var toolAssets = new ToolAssets();
@@ -102,6 +108,7 @@ public final class OverlayWindow {
             shop.refresh();
         });
         stage = new Stage(StageStyle.TRANSPARENT);
+        arrivals = new LiveArrivals(settings.current(), settings.developer());
         metrics = settings.developer() ? new FrameMetrics() : null;
         developer = sandbox == null ? null : new DeveloperWindow(this, catalog, sandbox, this::clearDesktop);
         if (developer != null) {
@@ -114,6 +121,7 @@ public final class OverlayWindow {
             }
             // Sample once even over transparent pixels. Preserve the start of a held sweep.
             var position = canvas.screenToLocal(mouse.getMousePosition());
+            arrivals.advance(session.world, deltaSeconds);
             session.advance(deltaSeconds, position, toolbar.isDragging());
             toolbar.updateProceeds(session.world.gameTimeSeconds());
             if (position == null) {
@@ -140,7 +148,7 @@ public final class OverlayWindow {
             }
         });
 
-        stage.setTitle("Roachopia Overlay");
+        stage.setTitle(I18n.DESKTOP.text("overlay.title"));
         stage.setResizable(false);
         stage.setAlwaysOnTop(true);
 
@@ -178,7 +186,7 @@ public final class OverlayWindow {
             Screen.getScreens().addListener(displays);
             if (firstShow) {
                 firstShow = false;
-                spawnRoach();
+                spawnRoaches(1, SpawnOrigin.INITIAL);
             }
             if (panel != null) {
                 panel.start(metrics, session.world, frameLimit);
@@ -318,6 +326,7 @@ public final class OverlayWindow {
     }
 
     private void clearDesktop() {
+        arrivals.clear();
         session.clearDesktop();
         toolbar.clearProceeds();
         clearToolInput();
@@ -373,7 +382,7 @@ public final class OverlayWindow {
     private Button createCloseButton() {
         Button close = new Button("×");
         close.setId("overlay-close");
-        close.setAccessibleText("隐藏覆盖层");
+        close.setAccessibleText(I18n.DESKTOP.text("overlay.hide"));
         close.setOnAction(event -> hide());
         StackPane.setAlignment(close, Pos.TOP_RIGHT);
         StackPane.setMargin(close, new Insets(16, 16, 0, 0));
@@ -396,21 +405,43 @@ public final class OverlayWindow {
         return population.getReadOnlyProperty();
     }
 
-    public int maxRoaches() {
-        return session.world.config().maxRoaches();
+    public LiveArrivals arrivals() {
+        return arrivals;
+    }
+
+    public ReadOnlyIntegerProperty maxRoachesProperty() {
+        return maxRoaches.getReadOnlyProperty();
+    }
+
+    /** Publish the new limit only after the world and scheduler have adopted it. */
+    public void applyInteractionSettings(DesktopSettings settings) {
+        int limit = settings.spawn().maxRoaches();
+        session.world.setMaxRoaches(limit);
+        arrivals.configure(settings);
+        maxRoaches.set(limit);
+        if (developer != null) {
+            developer.refresh(session.world, session.player.wallet().balance(), session.input.zone(), session.tools);
+        }
+        if (panel != null && stage.isShowing()) {
+            panel.refresh(metrics, session.world, frameLimit);
+        }
     }
 
     /** Both automatic and manual arrivals use the world's population limit. */
     public void spawnRoach() {
-        spawnRoaches(1);
+        spawnRoaches(1, SpawnOrigin.MANUAL);
     }
 
     void spawnRoaches(int count) {
+        spawnRoaches(count, SpawnOrigin.DEVELOPER);
+    }
+
+    private void spawnRoaches(int count, SpawnOrigin origin) {
         if (!stage.isShowing()) {
             return;
         }
         for (int i = 0; i < count && session.world.canSpawn(); i++) {
-            session.world.spawnRoach();
+            session.world.spawnRoach(origin);
         }
         population.set(session.world.roaches().size());
         if (developer != null) {

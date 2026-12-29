@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.shop;
 
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
@@ -104,7 +105,7 @@ final class ShopOverview extends VBox {
     }
 
     private HBox title(String name, int level) {
-        var title = new HBox(8, label(name, "shop-name"), label("Lv." + level, "shop-level"));
+        var title = new HBox(8, label(name, "shop-name"), label(I18n.COMMON.format("level", level), "shop-level"));
         title.setAlignment(Pos.BASELINE_LEFT);
         return title;
     }

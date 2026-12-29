@@ -69,7 +69,7 @@ class PlayerSessionTest {
             return false;
         }, events::add).isEmpty());
         assertEquals("broken", Files.readString(file));
-        Files.writeString(file, "{\"schemaVersion\":2}");
+        Files.writeString(file, "{\"schemaVersion\":3}");
         assertThrows(SaveMigration.UnsupportedVersionException.class, () -> open(true));
         Files.writeString(file, "broken");
         try (var session = PlayerSession.open(root, true, catalog, () -> true, events::add).orElseThrow()) {

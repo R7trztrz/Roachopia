@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.r7trztrz.roachopia.core.interaction.SpawnPolicy;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 
@@ -49,15 +50,29 @@ public final class SettingsStore {
         try {
             var document = JSON.readTree(Files.readAllBytes(file));
             var version = document.path("schemaVersion");
-            boolean legacy = version.isInt() && (version.intValue() == 1 || version.intValue() == 2);
+            boolean legacy = version.isInt() && version.intValue() >= 1 && version.intValue() < DesktopSettings.VERSION;
             if (legacy && version.intValue() == 1) {
                 upgradeV1((ObjectNode) document);
-            } else if (legacy) {
+            } else if (legacy && version.intValue() == 2) {
                 if (!(document.get("shop") instanceof ObjectNode shop) || shop.has("animationsEnabled")) {
                     throw new IOException("Invalid version-two shop preferences");
                 }
                 shop.put("animationsEnabled", true);
-                ((ObjectNode) document).put("schemaVersion", DesktopSettings.VERSION);
+            }
+            if (legacy) {
+                if ((version.intValue() < 5 && document.has("spawn")) || (version.intValue() < 4 && document.has("interaction"))) {
+                    throw new IOException("Unexpected live preferences in legacy settings");
+                }
+                var upgraded = (ObjectNode) document;
+                if (version.intValue() < 4) {
+                    upgraded.set("interaction", JSON.valueToTree(DesktopSettings.defaults().interaction()));
+                }
+                if (version.intValue() < 5) {
+                    upgraded.set("spawn", JSON.valueToTree(SpawnPolicy.DEFAULT));
+                } else {
+                    upgradeSpawnPolicy(upgraded);
+                }
+                upgraded.put("schemaVersion", DesktopSettings.VERSION);
             }
             var loaded = JSON.treeToValue(document, DesktopSettings.class);
             validate(loaded);
@@ -82,6 +97,24 @@ public final class SettingsStore {
         }
     }
 
+    /** Version five accepted positive longs without an upper bound. */
+    private static void upgradeSpawnPolicy(ObjectNode document) throws IOException {
+        if (!(document.get("spawn") instanceof ObjectNode spawn) || spawn.has("maxRoaches")) {
+            throw new IOException("Invalid version-five spawn settings");
+        }
+        clampLegacyValue(spawn, "capacity", SpawnPolicy.MAX_CAPACITY);
+        clampLegacyValue(spawn, "perSecond", SpawnPolicy.MAX_RATE);
+        spawn.put("maxRoaches", SpawnPolicy.DEFAULT.maxRoaches());
+    }
+
+    private static void clampLegacyValue(ObjectNode spawn, String field, int maximum) throws IOException {
+        var value = spawn.path(field);
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() <= 0) {
+            throw new IOException("Invalid legacy spawn setting: " + field);
+        }
+        spawn.put(field, Math.min(maximum, value.longValue()));
+    }
+
     /** Preserve all five legacy shortcuts, including custom assignments of the new default. */
     private static void upgradeV1(ObjectNode document) throws IOException {
         if (document.has("shop") || !(document.get("keyBindings") instanceof ObjectNode keys)
@@ -101,7 +134,6 @@ public final class SettingsStore {
                 .findFirst().orElseThrow(() -> new IOException("No available shop shortcut"));
         keys.put(InputAction.TOGGLE_SHOP.name(), binding);
         document.set("shop", JSON.valueToTree(DesktopSettings.defaults().shop()));
-        document.put("schemaVersion", DesktopSettings.VERSION);
     }
 
     private void fallback(Exception error) {

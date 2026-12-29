@@ -1,9 +1,16 @@
 package com.r7trztrz.roachopia.desktop.persistence;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.r7trztrz.roachopia.core.economy.DeveloperProgress;
 import com.r7trztrz.roachopia.core.economy.PurchaseService;
 import com.r7trztrz.roachopia.core.entity.CorpseAppearance;
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
+import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
+import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
+import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
+import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
 import com.r7trztrz.roachopia.core.roach.RoachAppearance;
 import com.r7trztrz.roachopia.core.tool.ToolCatalog;
 import com.r7trztrz.roachopia.core.tool.ToolCategory;
@@ -19,6 +26,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 
@@ -69,10 +77,14 @@ class PlayerSaveMapperTest {
         var tools = new ToolController(player, world, ignored -> {});
         world.update(123);
         tools.toggle(ToolCategory.COLLECTION);
+        var data = new LiveEventMetadata(LivePlatform.BILIBILI, "private-room", Optional.of("private-message"),
+                LiveUser.identified("uid:123", "private-name"), Instant.EPOCH, Instant.EPOCH);
+        var chat = SpawnOrigin.from(new DanmakuEvent(data, "private-text"));
+        var anonymous = new SpawnOrigin(SpawnOrigin.Trigger.GIFT, Optional.of(LivePlatform.SIMULATOR), Optional.empty());
         for (var vacuum : List.of(HAND_VACUUM, POWER_VACUUM)) {
             player.equipment().equip(vacuum);
-            var target = world.spawnRoach().orElseThrow();
             boolean hand = vacuum == HAND_VACUUM;
+            var target = world.spawnRoach(hand ? chat : anonymous).orElseThrow();
             target.reposition(hand ? 150 : 450, 140, 57);
             world.killRoach(target.id(), ELECTRIC_SWATTER, hand).orElseThrow();
             world.update(.25);
@@ -84,11 +96,14 @@ class PlayerSaveMapperTest {
         assertFalse(encoded.contains("deathTimeSeconds"));
         assertFalse(encoded.contains("stains"));
         assertFalse(encoded.contains("canisters"));
-        var restored = mapper.restore(json.readValue(encoded, PlayerSave.class));
+        assertFalse(encoded.contains("private-"));
+        var codec = new PlayerSaveCodec(catalog);
+        var restored = mapper.restore(codec.decode(codec.encode(save)));
         var hand = restored.vacuums().contents(HAND_VACUUM).get(0);
         assertEquals(CorpseAppearance.FLATTENED, hand.corpseAppearance());
         assertEquals(player.vacuums().contents(HAND_VACUUM).get(0).id(), hand.id());
         assertEquals(57, hand.heading());
+        assertEquals(chat, hand.origin());
         assertEquals(CorpseAppearance.CHARRED, restored.vacuums().contents(POWER_VACUUM).get(0).corpseAppearance());
 
         var nextWorld = new GameWorld(640, 480);
@@ -98,6 +113,7 @@ class PlayerSaveMapperTest {
         next.moveTo(220, 200);
         assertTrue(next.ejectCanister());
         assertEquals(17, nextWorld.canisters().get(0).totalSaleValue());
+        assertEquals(anonymous, nextWorld.canisters().get(0).contents().get(0).origin());
         assertTrue(restored.equipment().equip(HAND_VACUUM));
         assertTrue(next.sellVacuum());
         assertFalse(next.sellVacuum());
@@ -108,14 +124,44 @@ class PlayerSaveMapperTest {
     }
 
     @Test
+    void migratesOldCargoWithoutInventingAnOwnerOrAcceptingMissingV2Fields() throws Exception {
+        var source = mapper.snapshot(new DeveloperProgress(catalog).player(), Instant.now());
+        ObjectNode tree = json.valueToTree(source);
+        tree.put("schemaVersion", 1);
+        var id = UUID.randomUUID();
+        var load = (ArrayNode) tree.path("vacuumStorage").path(HAND_VACUUM.name());
+        var body = load.addObject().put("id", id.toString()).put("heading", 42)
+                .put("killingTool", "INSECTICIDE").put("splattered", false).put("saleValue", 81);
+        body.set("appearance", json.valueToTree(RoachAppearance.DEFAULT));
+        var codec = new PlayerSaveCodec(catalog);
+        var migrated = codec.decode(json.writeValueAsBytes(tree));
+        assertEquals(PlayerSave.VERSION, migrated.schemaVersion());
+        var restored = mapper.restore(codec.decode(codec.encode(migrated)));
+        var cargo = restored.vacuums().contents(HAND_VACUUM).get(0);
+        assertEquals(id, cargo.id());
+        assertEquals(81, cargo.saleValue());
+        assertEquals(SpawnOrigin.UNKNOWN, cargo.origin());
+        assertEquals(source.playerId(), restored.playerId());
+        assertFalse(body.has("origin"));
+
+        tree.put("schemaVersion", 2);
+        assertThrows(IOException.class, () -> codec.decode(json.writeValueAsBytes(tree)));
+        body.putObject("origin").put("trigger", "INITIAL").put("platform", "").put("userId", "uid:42");
+        assertThrows(IOException.class, () -> codec.decode(json.writeValueAsBytes(tree)));
+        tree.put("schemaVersion", 1);
+        assertThrows(IOException.class, () -> codec.decode(json.writeValueAsBytes(tree)));
+    }
+
+    @Test
     void copiesNestedListsAndPreservesVariantArtwork() {
         var source = mapper.snapshot(new DeveloperProgress(catalog).player(), Instant.now());
         var look = new RoachAppearance("test:head", "test:body", "test:red-wings", "test:legs");
         var bodies = new ArrayList<PlayerSave.StoredBody>();
-        bodies.add(new PlayerSave.StoredBody(UUID.randomUUID(), 83, look, INSECTICIDE, false, 99));
+        bodies.add(new PlayerSave.StoredBody(UUID.randomUUID(), 83, look, INSECTICIDE, false, 99,
+                new PlayerSave.StoredOrigin(SpawnOrigin.Trigger.INITIAL, "", "")));
         var slots = new EnumMap<>(source.vacuumStorage());
         slots.put(HAND_VACUUM, bodies);
-        var save = new PlayerSave(1, source.playerId(), source.createdAt(), source.updatedAt(),
+        var save = new PlayerSave(PlayerSave.VERSION, source.playerId(), source.createdAt(), source.updatedAt(),
                 source.wallet(), source.equipment(), slots);
         bodies.clear();
         slots.clear();
@@ -140,15 +186,16 @@ class PlayerSaveMapperTest {
         var loads = save.vacuumStorage();
         var duplicate = new ArrayList<>(gear.owned());
         duplicate.add(SLIPPER);
-        var invalidBody = new PlayerSave.StoredBody(UUID.randomUUID(), 0, RoachAppearance.DEFAULT, SLIPPER, false, 1);
+        var invalidBody = new PlayerSave.StoredBody(UUID.randomUUID(), 0, RoachAppearance.DEFAULT, SLIPPER, false, 1,
+                new PlayerSave.StoredOrigin(SpawnOrigin.Trigger.MANUAL, "", ""));
         for (var invalid : List.of(
-                new PlayerSave(2, id, start, end, wallet, gear, loads),
-                new PlayerSave(1, id, "invalid", end, wallet, gear, loads),
-                new PlayerSave(1, id, end, start, wallet, gear, loads),
-                new PlayerSave(1, id, start, end, new PlayerSave.Funds(-1), gear, loads),
-                new PlayerSave(1, id, start, end, wallet, new PlayerSave.Gear(duplicate, gear.equipped()), loads),
-                new PlayerSave(1, id, start, end, wallet, gear, Map.of()),
-                new PlayerSave(1, id, start, end, wallet, gear,
+                new PlayerSave(PlayerSave.VERSION + 1, id, start, end, wallet, gear, loads),
+                new PlayerSave(PlayerSave.VERSION, id, "invalid", end, wallet, gear, loads),
+                new PlayerSave(PlayerSave.VERSION, id, end, start, wallet, gear, loads),
+                new PlayerSave(PlayerSave.VERSION, id, start, end, new PlayerSave.Funds(-1), gear, loads),
+                new PlayerSave(PlayerSave.VERSION, id, start, end, wallet, new PlayerSave.Gear(duplicate, gear.equipped()), loads),
+                new PlayerSave(PlayerSave.VERSION, id, start, end, wallet, gear, Map.of()),
+                new PlayerSave(PlayerSave.VERSION, id, start, end, wallet, gear,
                         Map.of(HAND_VACUUM, List.of(invalidBody), POWER_VACUUM, List.of())))) {
             assertThrows(IllegalArgumentException.class, () -> mapper.restore(invalid));
             assertEquals(save, mapper.snapshot(player, now));

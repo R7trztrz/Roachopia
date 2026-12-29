@@ -5,6 +5,7 @@ import com.r7trztrz.roachopia.core.behavior.DirectionSelector;
 import com.r7trztrz.roachopia.core.behavior.MouseProximity;
 import com.r7trztrz.roachopia.core.behavior.RoachBehavior;
 import com.r7trztrz.roachopia.core.entity.WorldEntity;
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
 
 import java.util.Objects;
 import java.util.SplittableRandom;
@@ -22,6 +23,7 @@ public final class Roach implements WorldEntity {
     private static final int MAX_DECISIONS_PER_UPDATE = 1024;
 
     private final UUID id;
+    private final SpawnOrigin origin;
     private final RoachAttributes attributes;
     private final RoachAppearance appearance;
     private double x;
@@ -45,13 +47,23 @@ public final class Roach implements WorldEntity {
 
     /** Creates an ordinary roach at the start of its entry into the world. */
     public static Roach entering(double x, double y, double heading) {
+        return entering(x, y, heading, SpawnOrigin.MANUAL);
+    }
+
+    public static Roach entering(double x, double y, double heading, SpawnOrigin origin) {
         return new Roach(UUID.randomUUID(), RoachAttributes.DEFAULT, RoachAppearance.DEFAULT,
-                x, y, heading, RoachState.ENTERING);
+                x, y, heading, RoachState.ENTERING, origin);
     }
 
     /** Accepts explicit identity and traits so creation does not depend on a renderer or random placement. */
     public Roach(UUID id, RoachAttributes attributes, RoachAppearance appearance,
                  double x, double y, double heading, RoachState state) {
+        this(id, attributes, appearance, x, y, heading, state, SpawnOrigin.UNKNOWN);
+    }
+
+    public Roach(UUID id, RoachAttributes attributes, RoachAppearance appearance,
+                 double x, double y, double heading, RoachState state, SpawnOrigin origin) {
+        this.origin = Objects.requireNonNull(origin, "origin");
         this.id = Objects.requireNonNull(id, "id");
         this.attributes = Objects.requireNonNull(attributes, "attributes");
         this.appearance = Objects.requireNonNull(appearance, "appearance");
@@ -99,6 +111,10 @@ public final class Roach implements WorldEntity {
     @Override
     public UUID id() {
         return id;
+    }
+
+    public SpawnOrigin origin() {
+        return origin;
     }
 
     public RoachAttributes attributes() {

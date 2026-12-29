@@ -1,10 +1,12 @@
 package com.r7trztrz.roachopia.desktop;
 
 import com.r7trztrz.roachopia.desktop.config.ToolCatalogLoader;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import com.r7trztrz.roachopia.desktop.overlay.OverlayWindow;
 import com.r7trztrz.roachopia.desktop.persistence.PlayerSession;
 import com.r7trztrz.roachopia.desktop.persistence.SaveMigration;
 import com.r7trztrz.roachopia.desktop.settings.GameDirectory;
+import com.r7trztrz.roachopia.desktop.settings.InteractionSettingsWindow;
 import com.r7trztrz.roachopia.desktop.settings.SettingsStore;
 import javafx.animation.AnimationTimer;
 import javafx.application.Application;
@@ -48,11 +50,11 @@ public final class RoachopiaApplication extends Application {
     }
 
     void start(Stage stage, SettingsStore settings) {
-        Label title = new Label("Roachopia");
+        Label title = new Label(I18n.DESKTOP.text("title"));
         title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 42));
         title.setTextFill(Color.web("#302721"));
 
-        Label subtitle = new Label("小强乐园");
+        Label subtitle = new Label(I18n.DESKTOP.text("subtitle"));
         subtitle.setFont(Font.font("Microsoft YaHei", 18));
         subtitle.setTextFill(Color.web("#25735e"));
 
@@ -60,7 +62,7 @@ public final class RoachopiaApplication extends Application {
         content.setAlignment(Pos.CENTER);
 
         Scene scene = new Scene(content, 640, 400, Color.web("#f8f6ef"));
-        stage.setTitle("Roachopia");
+        stage.setTitle(I18n.DESKTOP.text("title"));
         stage.setScene(scene);
         stage.setOnHidden(event -> stop());
         stage.show();
@@ -78,19 +80,19 @@ public final class RoachopiaApplication extends Application {
                         if (error != null) {
                             LOG.log(System.Logger.Level.ERROR, "Autosave failed", error);
                         }
-                        notice.setText(error == null ? "" : "进度保存失败，正在重试。请检查存档目录权限和磁盘空间。");
+                        notice.setText(error == null ? "" : I18n.DESKTOP.text("save.retry"));
                     });
             if (opened.isEmpty()) {
-                notice.setText("已取消新建存档，原文件已保留。");
+                notice.setText(I18n.DESKTOP.text("save.cancel"));
                 return;
             }
             progress = opened.get();
             loadingSave = false;
             overlay = new OverlayWindow(settings, catalog, progress);
-            content.getChildren().add(createControls(overlay, settings.developer()));
+            content.getChildren().add(createControls(stage, overlay, settings));
             overlay.installWindowShortcuts(scene);
             if (progress.recovered()) {
-                notice.setText("已从备份恢复上一次有效进度。");
+                notice.setText(I18n.DESKTOP.text("save.restored"));
             }
             autosave = new AnimationTimer() {
                 @Override
@@ -100,15 +102,15 @@ public final class RoachopiaApplication extends Application {
             };
             autosave.start();
         } catch (PlayerSession.BusyException busy) {
-            notice.setText("该存档正在使用中，请先关闭同一模式下的另一个游戏窗口。");
+            notice.setText(I18n.DESKTOP.text("save.locked"));
         } catch (SaveMigration.UnsupportedVersionException unsupported) {
-            notice.setText("当前程序不支持此存档版本，文件已保留。请使用兼容的游戏版本。");
+            notice.setText(I18n.DESKTOP.text("save.version"));
         } catch (IOException error) {
             LOG.log(System.Logger.Level.ERROR, "Failed to start the game", error);
-            notice.setText(loadingSave ? "无法读写玩家存档，请检查存档目录权限和磁盘空间。"
-                    : "无法加载游戏资源，请检查素材、行为和工具配置。");
+            notice.setText(loadingSave ? I18n.DESKTOP.text("save.io")
+                    : I18n.DESKTOP.text("assets.error"));
         } catch (UnsupportedOperationException unavailable) {
-            notice.setText("当前环境不支持透明窗口，无法显示覆盖层。");
+            notice.setText(I18n.DESKTOP.text("overlay.unsupported"));
         } finally {
             if (autosave == null) {
                 stop();
@@ -117,12 +119,12 @@ public final class RoachopiaApplication extends Application {
     }
 
     private boolean confirmRecovery(Stage owner, boolean developer) {
-        var create = new ButtonType("保留原文件并新建");
+        var create = new ButtonType(I18n.DESKTOP.text("save.create"));
         var prompt = new Alert(Alert.AlertType.CONFIRMATION,
-                "无法从主档或备份恢复进度。新建存档会生成新的玩家身份，原始文件会另行保留。", ButtonType.CANCEL, create);
+                I18n.DESKTOP.text("save.question"), ButtonType.CANCEL, create);
         prompt.initOwner(owner);
-        prompt.setTitle("Roachopia");
-        prompt.setHeaderText(developer ? "开发存档无法恢复" : "正式存档无法恢复");
+        prompt.setTitle(I18n.DESKTOP.text("title"));
+        prompt.setHeaderText(developer ? I18n.DESKTOP.text("save.dev") : I18n.DESKTOP.text("save.normal"));
         return prompt.showAndWait().orElse(ButtonType.CANCEL) == create;
     }
 
@@ -144,7 +146,7 @@ public final class RoachopiaApplication extends Application {
                     progress.close();
                 } catch (IOException error) {
                     LOG.log(System.Logger.Level.ERROR, "Could not flush player progress", error);
-                    new Alert(Alert.AlertType.ERROR, "退出时保存失败，最近的变更可能丢失。请检查存档目录。").showAndWait();
+                    new Alert(Alert.AlertType.ERROR, I18n.DESKTOP.text("save.exit")).showAndWait();
                 } finally {
                     progress = null;
                 }
@@ -152,44 +154,55 @@ public final class RoachopiaApplication extends Application {
         }
     }
 
-    private VBox createControls(OverlayWindow overlay, boolean developer) {
-        Button show = new Button("显示覆盖层");
-        Button hide = new Button("隐藏覆盖层");
+    private VBox createControls(Stage owner, OverlayWindow overlay, SettingsStore settings) {
+        Button show = new Button(I18n.DESKTOP.text("overlay.show"));
+        Button hide = new Button(I18n.DESKTOP.text("overlay.hide"));
         show.setOnAction(event -> overlay.show());
         hide.setOnAction(event -> overlay.hide());
         show.disableProperty().bind(overlay.showingProperty());
         hide.disableProperty().bind(overlay.showingProperty().not());
 
-        Button spawn = new Button("投放蟑螂");
+        Button spawn = new Button(I18n.DESKTOP.text("spawn"));
         spawn.setOnAction(event -> overlay.spawnRoach());
         var count = overlay.populationProperty();
-        var full = count.greaterThanOrEqualTo(overlay.maxRoaches());
+        var maximum = overlay.maxRoachesProperty();
+        var full = count.greaterThanOrEqualTo(maximum);
         spawn.disableProperty().bind(overlay.showingProperty().not().or(full));
 
         Label population = new Label();
         population.setId("population");
-        population.textProperty().bind(count.asString("当前数量  %d / " + overlay.maxRoaches()));
+        population.textProperty().bind(Bindings.createStringBinding(
+                () -> I18n.DESKTOP.format("population", count.get(), maximum.get()), count, maximum));
         population.setTextFill(Color.web("#25735e"));
-        HBox arrivals = new HBox(16, spawn, population);
+        var queue = overlay.arrivals();
+        var pending = new Label();
+        pending.setId("pending-spawns");
+        pending.textProperty().bind(Bindings.createStringBinding(
+                () -> I18n.INTERACTION.format("queue.pending", queue.pendingProperty().get()), queue.pendingProperty()));
+        var clearQueue = new Button(I18n.INTERACTION.text("queue.clear"));
+        clearQueue.setId("clear-queue");
+        clearQueue.disableProperty().bind(queue.pendingProperty().isEqualTo(0));
+        clearQueue.setOnAction(event -> queue.clear());
+        HBox arrivals = new HBox(16, spawn, population, pending, clearQueue);
         arrivals.setAlignment(Pos.CENTER);
 
         Label status = new Label();
         status.textProperty().bind(Bindings.when(overlay.showingProperty())
                 .then(Bindings.when(full)
-                        .then("已达到投放上限")
-                        .otherwise("点击右上角 × 隐藏覆盖层"))
+                        .then(I18n.DESKTOP.text("full"))
+                        .otherwise(I18n.DESKTOP.text("hideHint")))
                 .otherwise(Bindings.when(count.isEqualTo(0))
-                        .then("显示覆盖层后，第一只小强会从屏幕边缘爬入")
-                        .otherwise("已暂停 · 再次显示覆盖层后继续爬行")));
+                        .then(I18n.DESKTOP.text("first"))
+                        .otherwise(I18n.DESKTOP.text("paused"))));
         status.setTextFill(Color.web("#61594f"));
 
-        Button resetToolbar = new Button("复位工具栏");
+        Button resetToolbar = new Button(I18n.DESKTOP.text("resetToolbar"));
         resetToolbar.setOnAction(event -> overlay.resetToolbar());
-        Button resetShop = new Button("复位商店");
+        Button resetShop = new Button(I18n.DESKTOP.text("resetShop"));
         resetShop.setOnAction(event -> overlay.resetShop());
         HBox actions = new HBox(10, show, hide, resetToolbar, resetShop);
-        if (developer) {
-            Button debug = new Button("开发工具 (F4)");
+        if (settings.developer()) {
+            Button debug = new Button(I18n.DESKTOP.text("debug"));
             debug.setOnAction(event -> overlay.toggleDeveloperWindow());
             actions.getChildren().add(debug);
         }
@@ -199,9 +212,13 @@ public final class RoachopiaApplication extends Application {
         fps.getItems().addAll(30, 60);
         fps.setValue(60);
         fps.setOnAction(event -> overlay.setFrameRate(fps.getValue()));
-        Label limit = new Label("帧率上限 (FPS)");
+        Label limit = new Label(I18n.DESKTOP.text("fps"));
         limit.setLabelFor(fps);
-        HBox pacing = new HBox(12, limit, fps);
+        var interaction = new Button(I18n.INTERACTION.text("title"));
+        interaction.setId("open-interaction-settings");
+        interaction.setOnAction(event -> new InteractionSettingsWindow(
+                owner, settings, overlay::applyInteractionSettings).show());
+        HBox pacing = new HBox(12, limit, fps, interaction);
         pacing.setAlignment(Pos.CENTER);
         VBox controls = new VBox(16, actions, arrivals, pacing, status);
         controls.setAlignment(Pos.CENTER);

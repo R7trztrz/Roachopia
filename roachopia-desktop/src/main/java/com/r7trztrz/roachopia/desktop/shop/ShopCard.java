@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.desktop.shop;
 
 import com.r7trztrz.roachopia.desktop.asset.ShopAssets;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import javafx.geometry.Pos;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
@@ -29,7 +30,7 @@ final class ShopCard extends ToggleButton {
     ShopCard(ShopCatalog.Product item, ShopAssets assets, ShopMotion motion) {
         this.item = item;
         boolean locked = item.status() == ShopCatalog.Status.LOCKED;
-        level = label("Lv." + item.level(), "shop-level");
+        level = label(I18n.COMMON.format("level", item.level()), "shop-level");
         level.setContentDisplay(ContentDisplay.RIGHT);
         if (locked) {
             level.setGraphic(image(assets.lock(), 17));

@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.entity.Corpse;
 import com.r7trztrz.roachopia.core.tool.ToolController;
 import com.r7trztrz.roachopia.core.tool.ToolSpec;
 import com.r7trztrz.roachopia.core.world.GameWorld;
+import com.r7trztrz.roachopia.desktop.i18n.I18n;
 import javafx.geometry.Point2D;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
@@ -25,8 +26,14 @@ final class DebugGuides {
      * @author Simon Tian
      */
     enum Guide {
-        RANGE("工具作用范围"), BODY("蟑螂碰撞圆"), STARTLE("拍击惊吓范围"), POINT("鼠标作用点"),
-        CORPSES("尸体拾取范围"), TARGETS("拾取目标预览"), SWEEP("拾取铲轨迹"), CANISTERS("集尘罐拖动范围");
+        RANGE(I18n.DEVELOPER.text("guide.range")),
+        BODY(I18n.DEVELOPER.text("guide.body")),
+        STARTLE(I18n.DEVELOPER.text("guide.startle")),
+        POINT(I18n.DEVELOPER.text("guide.point")),
+        CORPSES(I18n.DEVELOPER.text("guide.corpses")),
+        TARGETS(I18n.DEVELOPER.text("guide.targets")),
+        SWEEP(I18n.DEVELOPER.text("guide.sweep")),
+        CANISTERS(I18n.DEVELOPER.text("guide.canisters"));
 
         final String label;
 

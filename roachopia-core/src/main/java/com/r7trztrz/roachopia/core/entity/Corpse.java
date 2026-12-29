@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.entity;
 
+import com.r7trztrz.roachopia.core.interaction.SpawnOrigin;
 import com.r7trztrz.roachopia.core.roach.Roach;
 import com.r7trztrz.roachopia.core.roach.RoachAppearance;
 import com.r7trztrz.roachopia.core.tool.ToolId;
@@ -14,12 +15,19 @@ import java.util.UUID;
  * @author Simon Tian
  */
 public record Corpse(UUID id, double x, double y, double heading, RoachAppearance appearance,
-                     ToolId killingTool, boolean splattered, long saleValue, double deathTimeSeconds)
+                     ToolId killingTool, boolean splattered, long saleValue, double deathTimeSeconds, SpawnOrigin origin)
         implements WorldEntity {
     public static final long DEFAULT_SALE_VALUE = 5L;
     public static final double DEATH_DURATION_SECONDS = 0.25;
 
+    /** Existing snapshots without attribution cannot be assigned to a viewer retroactively. */
+    public Corpse(UUID id, double x, double y, double heading, RoachAppearance appearance,
+                  ToolId killingTool, boolean splattered, long saleValue, double deathTimeSeconds) {
+        this(id, x, y, heading, appearance, killingTool, splattered, saleValue, deathTimeSeconds, SpawnOrigin.UNKNOWN);
+    }
+
     public Corpse {
+        Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(appearance, "appearance");
         Objects.requireNonNull(killingTool, "killingTool").requireCombat();
@@ -49,7 +57,12 @@ public record Corpse(UUID id, double x, double y, double heading, RoachAppearanc
     public static Corpse from(Roach roach, ToolId tool, boolean splattered, double deathTimeSeconds, long saleValue) {
         Objects.requireNonNull(roach, "roach");
         return new Corpse(roach.id(), roach.x(), roach.y(), roach.heading(), roach.appearance(),
-                tool, splattered, saleValue, deathTimeSeconds);
+                tool, splattered, saleValue, deathTimeSeconds, roach.origin());
+    }
+
+    /** Dropping changes only the ground position of an existing snapshot. */
+    public Corpse at(double x, double y) {
+        return new Corpse(id, x, y, heading, appearance, killingTool, splattered, saleValue, deathTimeSeconds, origin);
     }
 
     public DeathCause deathCause() {

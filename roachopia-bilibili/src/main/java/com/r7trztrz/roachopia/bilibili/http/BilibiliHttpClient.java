@@ -1,0 +1,99 @@
+package com.r7trztrz.roachopia.bilibili.http;
+
+import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason;
+
+import java.io.IOException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * Reusable blocking JSON transport for the adapter's background task. The caller
+ * owns retry policy, endpoint selection and the overall initialization deadline.
+ *
+ * @author Simon Tian
+ */
+public final class BilibiliHttpClient {
+    static final int MAX_RESPONSE_BYTES = 1024 * 1024;
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
+
+    private final HttpClient client;
+
+    public BilibiliHttpClient() {
+        client = HttpClient.newBuilder()
+                .connectTimeout(CONNECT_TIMEOUT)
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+    }
+
+    /**
+     * Execute a GET prepared by a trusted adapter. A shorter request timeout
+     * can be supplied for the remaining session budget. Interrupt to cancel.
+     */
+    public JsonNode get(HttpRequest request) throws BilibiliApiException, InterruptedException {
+        Objects.requireNonNull(request, "request");
+        if (!request.method().equals("GET") || request.bodyPublisher().isPresent()) {
+            throw new IllegalArgumentException("Expected a GET request without a body");
+        }
+        if (Thread.interrupted()) {
+            throw new InterruptedException();
+        }
+        Duration timeout = request.timeout().filter(t -> t.compareTo(REQUEST_TIMEOUT) < 0)
+                .orElse(REQUEST_TIMEOUT);
+        var pending = client.sendAsync(request, LimitedBodySubscriber::new);
+        try {
+            // Bound the complete response, including stalls after the headers have arrived.
+            var response = pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+            return parse(response.body());
+        } catch (InterruptedException cancelled) {
+            pending.cancel(true);
+            throw cancelled;
+        } catch (TimeoutException expired) {
+            pending.cancel(true);
+            throw BilibiliApiException.transport(Reason.TIMEOUT);
+        } catch (ExecutionException failed) {
+            for (Throwable cause = failed.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof BilibiliApiException api) {
+                    throw api;
+                }
+                if (cause instanceof HttpTimeoutException) {
+                    throw BilibiliApiException.transport(Reason.TIMEOUT);
+                }
+            }
+            throw BilibiliApiException.transport(Reason.NETWORK);
+        }
+    }
+
+    /** Validate the envelope only. Different endpoints have different data shapes. */
+    static JsonNode parse(byte[] body) throws BilibiliApiException {
+        JsonNode root;
+        try {
+            root = JSON.readTree(body);
+        } catch (IOException invalid) {
+            throw BilibiliApiException.response(200, Reason.PROTOCOL);
+        }
+        JsonNode code = root.path("code");
+        if (!code.isIntegralNumber() || !code.canConvertToInt()) {
+            throw BilibiliApiException.response(200, Reason.PROTOCOL);
+        }
+        if (code.intValue() != 0) {
+            throw BilibiliApiException.platform(code.intValue());
+        }
+        return root;
+    }
+}

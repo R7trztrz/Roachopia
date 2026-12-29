@@ -14,6 +14,7 @@
 
     <modules>
         <module>roachopia-core</module>
+        <module>roachopia-bilibili</module>
         <module>roachopia-desktop</module>
         <module>roachopia-app</module>
     </modules>

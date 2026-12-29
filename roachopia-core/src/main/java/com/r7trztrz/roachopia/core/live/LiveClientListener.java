@@ -14,6 +14,10 @@ import java.util.UUID;
 public interface LiveClientListener {
     void onStateChanged(UUID sessionId, ConnectionState state);
 
+    /** Optional progress notification, never a substitute for a join acknowledgement. */
+    default void onPhaseChanged(UUID sessionId, ConnectionPhase phase) {
+    }
+
     /** Includes the resolved room ID, which may differ from a requested alias. */
     void onRoomStatus(UUID sessionId, String roomId, LiveRoomStatus status);
 

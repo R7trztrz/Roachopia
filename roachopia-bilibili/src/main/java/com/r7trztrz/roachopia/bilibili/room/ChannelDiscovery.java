@@ -5,9 +5,11 @@ import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 
 import java.net.http.HttpRequest;
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Fetches fresh connection material for a resolved room on the background task.
@@ -36,9 +38,15 @@ public final class ChannelDiscovery {
     }
 
     public ChannelInfo resolve(RoomInfo room) throws BilibiliApiException, InterruptedException {
+        return resolve(room, () -> BilibiliHttpClient.REQUEST_TIMEOUT);
+    }
+
+    /** Read the remaining time after request preparation, which can itself take time. */
+    public ChannelInfo resolve(RoomInfo room, Supplier<Duration> remaining)
+            throws BilibiliApiException, InterruptedException {
         long roomId = room.roomId();
         var request = requests.create(roomId);
-        return parse(roomId, http.get(request).path("data"));
+        return parse(roomId, http.get(request, remaining.get()).path("data"));
     }
 
     static ChannelInfo parse(long roomId, JsonNode data) throws BilibiliApiException {

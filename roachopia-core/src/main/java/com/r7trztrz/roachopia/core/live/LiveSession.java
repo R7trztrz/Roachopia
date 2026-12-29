@@ -80,6 +80,17 @@ public final class LiveSession {
         private Attempt() {
         }
 
+        /** Check on the serial dispatcher before accepting a prepared transport. */
+        public boolean isConnecting() {
+            return current == this && (state == ConnectionState.CONNECTING || state == ConnectionState.RECONNECTING);
+        }
+
+        public void phase(ConnectionPhase phase) {
+            if (isConnecting()) {
+                listener.onPhaseChanged(id, Objects.requireNonNull(phase, "phase"));
+            }
+        }
+
         /** Invoke only after the platform has explicitly accepted the join. */
         public void acknowledged(String resolvedRoom, LiveRoomStatus initialStatus) {
             if (current != this || state == ConnectionState.CONNECTED) {

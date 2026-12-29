@@ -8,6 +8,7 @@ import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
 
 import java.net.URI;
 import java.net.http.HttpRequest;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.OptionalLong;
 
@@ -34,12 +35,16 @@ public final class RoomDiscovery {
     }
 
     public RoomInfo resolve(String roomId) throws BilibiliApiException, InterruptedException {
+        return resolve(roomId, BilibiliHttpClient.REQUEST_TIMEOUT);
+    }
+
+    public RoomInfo resolve(String roomId, Duration remaining) throws BilibiliApiException, InterruptedException {
         long requested = parseRoomId(roomId);
         var request = HttpRequest.newBuilder(URI.create(endpoint + "?id=" + requested))
                 .header("Referer", "https://live.bilibili.com/" + requested)
                 .GET().build();
         try {
-            return parse(requested, http.get(request).path("data"));
+            return parse(requested, http.get(request, remaining).path("data"));
         } catch (BilibiliApiException failure) {
             if (failure.platformCode().orElse(0) == ROOM_NOT_FOUND) {
                 throw failure.withReason(Reason.ROOM_NOT_FOUND);

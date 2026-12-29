@@ -18,6 +18,7 @@ public final class LiveConnectionException extends RuntimeException {
         ROOM_NOT_FOUND,
         ACCESS_DENIED,
         RATE_LIMITED,
+        LOGIN_REQUIRED,
         LOGIN_EXPIRED,
         NETWORK,
         TIMEOUT,

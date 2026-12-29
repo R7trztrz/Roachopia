@@ -26,7 +26,7 @@ import java.util.concurrent.TimeoutException;
 public final class BilibiliHttpClient {
     static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
+    public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -46,7 +46,15 @@ public final class BilibiliHttpClient {
      * can be supplied for the remaining session budget. Interrupt to cancel.
      */
     public JsonNode get(HttpRequest request) throws BilibiliApiException, InterruptedException {
+        return get(request, REQUEST_TIMEOUT);
+    }
+
+    /** Bound a single exchange by both its own timeout and the caller's remaining time. */
+    public JsonNode get(HttpRequest request, Duration remaining) throws BilibiliApiException, InterruptedException {
         Objects.requireNonNull(request, "request");
+        if (remaining.isZero() || remaining.isNegative()) {
+            throw BilibiliApiException.transport(Reason.TIMEOUT);
+        }
         if (!request.method().equals("GET") || request.bodyPublisher().isPresent()) {
             throw new IllegalArgumentException("Expected a GET request without a body");
         }
@@ -55,6 +63,9 @@ public final class BilibiliHttpClient {
         }
         Duration timeout = request.timeout().filter(t -> t.compareTo(REQUEST_TIMEOUT) < 0)
                 .orElse(REQUEST_TIMEOUT);
+        if (remaining.compareTo(timeout) < 0) {
+            timeout = remaining;
+        }
         var pending = client.sendAsync(request, LimitedBodySubscriber::new);
         try {
             // Bound the complete response, including stalls after the headers have arrived.

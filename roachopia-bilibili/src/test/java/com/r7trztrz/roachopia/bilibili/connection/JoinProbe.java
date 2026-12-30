@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.bilibili.connection;
 
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
+import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.live.*;
 
 import java.util.List;
@@ -25,6 +26,8 @@ final class JoinProbe implements LiveClientListener {
     final List<UUID> sessions = new CopyOnWriteArrayList<>();
     volatile boolean exhausted;
     volatile String resolvedRoom;
+    volatile long gifts;
+    volatile java.math.BigInteger gold = java.math.BigInteger.ZERO;
     volatile long chats;
     volatile long anonymous;
     volatile boolean invalidDelivery;
@@ -58,6 +61,11 @@ final class JoinProbe implements LiveClientListener {
 
     @Override
     public void onEvent(UUID id, LiveEvent event) {
+        if (event instanceof GiftEvent gift) {
+            gifts++;
+            gold = gold.add(java.math.BigInteger.valueOf(gift.interactionValue()));
+            if (!id.equals(sessions.get(0)) || !gift.metadata().roomId().equals(resolvedRoom)) invalidDelivery = true;
+        }
         if (event instanceof DanmakuEvent chat) {
             chats++;
             if (chat.metadata().user().isAnonymous()) anonymous++;

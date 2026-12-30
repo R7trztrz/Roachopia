@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.bilibili.event;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.ReconciliationPolicy;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Commands;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
@@ -38,6 +39,10 @@ public final class CommandDispatcher implements AutoCloseable {
     public CommandDispatcher(ScheduledExecutorService dispatcher) {
         orders = new SessionOrders(ReconciliationPolicy.DEFAULT, System::nanoTime, dispatcher);
         gifts = new GiftEventMapper(orders);
+    }
+
+    public Gifts gifts() {
+        return gifts.snapshot(known.getOrDefault("SEND_GIFT", 0L), known.getOrDefault("SEND_GIFT_V2", 0L));
     }
 
     public Reconciliation reconciliation() {

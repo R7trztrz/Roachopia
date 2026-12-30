@@ -25,6 +25,7 @@ public record LiveDiagnostics(
         Optional<Duration> sinceHeartbeatReply,
         Traffic traffic,
         Commands commands,
+        Gifts gifts,
         Reconciliation reconciliation,
         long totalRetries,
         int consecutiveRetries,
@@ -32,6 +33,16 @@ public record LiveDiagnostics(
         Optional<LiveConnectionException.Reason> lastFailure,
         boolean retriesExhausted
 ) {
+    /**
+     * Ordinary gift counters only. Item counts include replays, while paid, free
+     * and unknown count deliveries. No viewer or transaction data is retained.
+     *
+     * @author Simon Tian
+     */
+    public record Gifts(long v1Notifications, long v2Notifications, long items, long paid, long free,
+                        long unknown, long missingIds, long invalidItems, long v2DecodeFailures,
+                        long amountConflicts, long timestampFallbacks, long blindBatches) {}
+
     /**
      * Session totals and the current pending count. No order or viewer identifiers.
      *

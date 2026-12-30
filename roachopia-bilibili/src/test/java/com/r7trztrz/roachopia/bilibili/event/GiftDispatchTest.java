@@ -60,6 +60,9 @@ class GiftDispatchTest {
         assertEquals("unknown", paid.giftId());
         assertFalse(paid.giftName().isBlank());
         assertEquals(3, dispatcher.reconciliation().duplicateGifts());
+        assertEquals(1, dispatcher.gifts().amountConflicts());
+        assertEquals(1, dispatcher.gifts().unknown());
+        assertEquals(1, dispatcher.gifts().paid());
     }
 
     @Test
@@ -84,6 +87,20 @@ class GiftDispatchTest {
                 events.stream().map(GiftEvent::paymentType).toList());
         assertEquals(4, events.stream().mapToLong(GiftEvent::interactionValue).sum());
         assertEquals(5, dispatcher.reconciliation().missingMessageIds());
+    }
+
+    @Test
+    void separatesBrokenFramesFromBadItemsAndFreezesDiagnostics() throws Exception {
+        send("SEND_GIFT_V2", "{}");
+        var before = dispatcher.gifts();
+        gold("\"price\":-1");
+        gold("\"price\":100");
+        assertEquals(1, before.v2DecodeFailures());
+        assertEquals(0, before.v1Notifications());
+        assertEquals(2, dispatcher.gifts().v1Notifications());
+        assertEquals(1, dispatcher.gifts().invalidItems());
+        assertEquals(1, dispatcher.gifts().missingIds());
+        assertEquals(1, dispatcher.gifts().timestampFallbacks());
     }
 
     @Test

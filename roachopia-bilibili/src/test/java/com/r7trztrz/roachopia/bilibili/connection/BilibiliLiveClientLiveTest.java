@@ -56,6 +56,11 @@ class BilibiliLiveClientLiveTest {
             System.out.printf("LIVE_SAMPLE room=%s status=%s connected=%ds retries=%d %s%n",
                     sample.roomId().orElseThrow(), sample.roomStatus().orElseThrow(),
                     sample.connectedFor().toSeconds(), sample.totalRetries(), traffic);
+            var commands = sample.commands();
+            long recognized = commands.recognized().values().stream().mapToLong(Long::longValue).sum();
+            assertEquals(traffic.businessPackets(), recognized + commands.unknownCount() + commands.malformed());
+            System.out.printf("LIVE_COMMANDS recognized=%s unknown=%d distinctTracked=%d malformed=%d%n",
+                    commands.recognized(), commands.unknownCount(), commands.unknownNames().size(), commands.malformed());
             client.disconnect().toCompletableFuture().get(5, SECONDS);
             var end = client.diagnostics().toCompletableFuture().get(5, SECONDS);
             assertEquals(DISCONNECTED, end.state());

@@ -1,0 +1,70 @@
+package com.r7trztrz.roachopia.bilibili.event;
+
+import com.r7trztrz.roachopia.bilibili.protocol.PacketDecoder;
+import com.r7trztrz.roachopia.bilibili.protocol.PacketEncoder;
+import com.r7trztrz.roachopia.bilibili.protocol.PacketOperation;
+import com.r7trztrz.roachopia.bilibili.protocol.PacketVersion;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.time.Instant;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Verifies business envelopes and privacy limits with synthetic payloads.
+ *
+ * @author Simon Tian
+ */
+class CommandDecoderTest {
+    private BilibiliCommand parse(String json) throws IOException {
+        var wire = PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, json.getBytes(UTF_8));
+        return CommandDecoder.decode(PacketDecoder.decode(wire).get(0), Instant.EPOCH);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DANMU_MSG,DANMAKU", "SEND_GIFT,GIFT", "SEND_GIFT_V2,GIFT", "COMBO_SEND,COMBO",
+            "SUPER_CHAT_MESSAGE,SUPER_CHAT", "SUPER_CHAT_MESSAGE_JPN,SUPER_CHAT",
+            "SUPER_CHAT_MESSAGE_DELETE,SUPER_CHAT", "GUARD_BUY,GUARD", "USER_TOAST_MSG,GUARD",
+            "USER_TOAST_MSG_V2,GUARD", "REVENUE_DISPLAY_EFFECT,INTERACTIVE", "LIVE,ROOM_STATUS",
+            "PREPARING,ROOM_STATUS", "LOG_IN_NOTICE,NOTICE", "FUTURE_EVENT,UNKNOWN"})
+    void identifiesFamiliesWithoutRetainingSuffixOrBody(String cmd, BilibiliCommand.Type type) throws Exception {
+        var value = parse("{\"cmd\":\"" + cmd + ":private:1\",\"data\":\"private\"}");
+        assertEquals(type, value.type());
+        assertEquals(cmd, value.name());
+        assertEquals(Instant.EPOCH, value.receivedAt());
+        assertFalse(value.toString().contains("private"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "[]", "{}", "{", "{\"cmd\":0}", "{\"cmd\":\" \"}",
+            "{\"cmd\":\":123\"}", "{\"cmd\":\"LIVE\"} {}", "{\"cmd\":\"LIVE\",\"cmd\":\"LIVE\"}"})
+    void isolatesMalformedEnvelopes(String json) throws Exception {
+        assertEquals(BilibiliCommand.Type.MALFORMED, parse(json).type());
+    }
+
+    @Test
+    void boundsUnknownNamesAndFreezesSnapshots() throws Exception {
+        var commands = new CommandDispatcher();
+        for (int i = 0; i < 70; i++) commands.accept(parse("{\"cmd\":\"EVENT_" + i + "\"}"));
+        var first = commands.snapshot();
+        commands.accept(parse("{\"cmd\":\"EVENT_0\"}"));
+        commands.accept(parse("{\"cmd\":\"private text\"}"));
+        commands.accept(parse("{\"cmd\":\"" + "A".repeat(65) + "\"}"));
+        commands.accept(parse("{"));
+        commands.accept(parse("{\"cmd\":\"LIVE\"}"));
+        var next = commands.snapshot();
+        assertEquals(64, next.unknownNames().size());
+        assertEquals(73, next.unknownCount());
+        assertEquals(1L, first.unknownNames().get("EVENT_0"));
+        assertEquals(2L, next.unknownNames().get("EVENT_0"));
+        assertEquals(1, next.malformed());
+        assertEquals(1L, next.recognized().get("LIVE"));
+        assertFalse(next.toString().contains("private"));
+        assertThrows(UnsupportedOperationException.class, () -> next.unknownNames().clear());
+    }
+}

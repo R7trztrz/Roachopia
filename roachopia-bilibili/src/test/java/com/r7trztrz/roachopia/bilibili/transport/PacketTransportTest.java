@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.transport;
 
+import com.r7trztrz.roachopia.bilibili.event.BilibiliCommand;
 import com.r7trztrz.roachopia.bilibili.protocol.Packet;
 import com.r7trztrz.roachopia.bilibili.protocol.PacketEncoder;
 import com.r7trztrz.roachopia.bilibili.session.PacketDispatcher;
@@ -67,7 +68,7 @@ class PacketTransportTest implements PacketListener {
         peer.send(PacketEncoder.encode(MESSAGE, ZLIB, compressed.toByteArray()));
         assertEquals(AUTH_REPLY, events.poll(5, SECONDS));
         assertEquals(HEARTBEAT_REPLY, events.poll(5, SECONDS));
-        assertEquals(MESSAGE, events.poll(5, SECONDS));
+        assertEquals(BilibiliCommand.Type.MALFORMED, events.poll(5, SECONDS));
         for (int i = 0; i < 3; i++) peer.send(new byte[]{1});
         assertEquals(Reason.PROTOCOL, events.poll(5, SECONDS));
         server.disconnected.get(5, SECONDS);
@@ -98,8 +99,8 @@ class PacketTransportTest implements PacketListener {
     }
 
     @Override
-    public void onBusinessMessage(Packet packet) {
-        events.add(packet.operation());
+    public void onBusinessMessage(BilibiliCommand command) {
+        events.add(command.type());
     }
 
     @Override

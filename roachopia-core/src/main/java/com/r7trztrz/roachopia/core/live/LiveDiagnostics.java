@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.core.live;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,12 +24,27 @@ public record LiveDiagnostics(
         Duration connectedFor,
         Optional<Duration> sinceHeartbeatReply,
         Traffic traffic,
+        Commands commands,
         long totalRetries,
         int consecutiveRetries,
         Optional<ReconnectInfo> pendingRetry,
         Optional<LiveConnectionException.Reason> lastFailure,
         boolean retriesExhausted
 ) {
+    /**
+     * Business command counts, separate from binary packet failures. The unknown
+     * total includes names omitted by the adapter's safety and capacity limits.
+     *
+     * @author Simon Tian
+     */
+    public record Commands(Map<String, Long> recognized, Map<String, Long> unknownNames,
+                           long unknownCount, long malformed) {
+        public Commands {
+            recognized = Map.copyOf(recognized);
+            unknownNames = Map.copyOf(unknownNames);
+        }
+    }
+
     /**
      * Wire bytes include incomplete fragments. Message counts are complete
      * messages only. Peaks are per message, including nested expansions.

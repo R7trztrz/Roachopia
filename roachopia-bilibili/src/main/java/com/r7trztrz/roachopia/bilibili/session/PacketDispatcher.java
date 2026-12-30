@@ -1,12 +1,16 @@
 package com.r7trztrz.roachopia.bilibili.session;
 
+import com.r7trztrz.roachopia.bilibili.event.BilibiliCommand;
+import com.r7trztrz.roachopia.bilibili.event.CommandDecoder;
 import com.r7trztrz.roachopia.bilibili.protocol.Packet;
 import com.r7trztrz.roachopia.bilibili.protocol.PacketDecodeException;
 import com.r7trztrz.roachopia.bilibili.protocol.PacketDecoder;
+import com.r7trztrz.roachopia.bilibili.protocol.PacketOperation;
 import com.r7trztrz.roachopia.bilibili.transport.TransportListener;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -56,7 +60,8 @@ public final class PacketDispatcher implements TransportListener {
         var result = new CompletableFuture<Void>();
         pending = result;
         try {
-            network.execute(() -> decode(message, result));
+            Instant receivedAt = Instant.now();
+            network.execute(() -> decode(message, receivedAt, result));
         } catch (RejectedExecutionException unavailable) {
             pending = null;
             result.completeExceptionally(new LiveConnectionException(Reason.NETWORK));
@@ -64,15 +69,24 @@ public final class PacketDispatcher implements TransportListener {
         return result.minimalCompletionStage();
     }
 
-    private void decode(byte[] message, CompletableFuture<Void> result) {
+    private void decode(byte[] message, Instant receivedAt, CompletableFuture<Void> result) {
         if (result.isDone()) return;
         Runnable next;
         try {
             var decoded = PacketDecoder.decodeMeasured(message);
+            // Preserve packet positions so an acknowledgement can change membership mid-batch.
+            var commands = new BilibiliCommand[decoded.packets().size()];
+            for (int i = 0; i < commands.length; i++) {
+                if (result.isDone()) return;
+                var packet = decoded.packets().get(i);
+                if (packet.operation() == PacketOperation.MESSAGE) {
+                    commands[i] = CommandDecoder.decode(packet, receivedAt);
+                }
+            }
             next = () -> {
                 if (stopped) return;
                 peakExpandedBytes = Math.max(peakExpandedBytes, decoded.expandedBytes());
-                deliver(result, decoded.packets());
+                deliver(result, decoded.packets(), commands);
             };
         } catch (PacketDecodeException malformed) {
             next = () -> discard(result);
@@ -102,12 +116,13 @@ public final class PacketDispatcher implements TransportListener {
         }
     }
 
-    private void deliver(CompletableFuture<Void> result, List<Packet> packets) {
+    private void deliver(CompletableFuture<Void> result, List<Packet> packets, BilibiliCommand[] commands) {
         if (stopped) return;
         consecutiveErrors = 0;
         decodedPackets += packets.size();
         try {
-            for (Packet packet : packets) {
+            for (int i = 0; i < packets.size(); i++) {
+                Packet packet = packets.get(i);
                 if (stopped) return;
                 switch (packet.operation()) {
                     case AUTH_REPLY -> {
@@ -117,7 +132,7 @@ public final class PacketDispatcher implements TransportListener {
                         if (listener.isJoined()) listener.onHeartbeatReply(packet);
                     }
                     case MESSAGE -> {
-                        if (listener.isJoined()) listener.onBusinessMessage(packet);
+                        if (listener.isJoined()) listener.onBusinessMessage(commands[i]);
                     }
                     case UNKNOWN -> unknownPackets++;
                     case AUTH, HEARTBEAT -> {

@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.connection;
 
+import com.r7trztrz.roachopia.bilibili.event.CommandDispatcher;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.bilibili.room.AnonymousChannelRequests;
 import com.r7trztrz.roachopia.bilibili.room.ChannelDiscovery;
@@ -39,6 +40,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private LiveConnectionRequest request;
     private InitializationTask initialization;
     private RoomConnection socket;
+    private CommandDispatcher commands = new CommandDispatcher();
     private ReconnectPolicy policy;
     private ChannelEndpoint previous;
     private long canonicalRoom;
@@ -86,7 +88,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
                 socket == null ? Duration.ZERO : socket.connectedFor(),
                 socket == null ? Optional.empty() : socket.sinceHeartbeatReply(),
                 socket == null ? completedTraffic : completedTraffic.plus(socket.traffic()),
-                totalRetries, policy == null ? 0 : policy.consecutiveRetries(),
+                commands.snapshot(), totalRetries, policy == null ? 0 : policy.consecutiveRetries(),
                 Optional.ofNullable(pendingRetry), Optional.ofNullable(lastFailure), exhausted);
     }
 
@@ -107,6 +109,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
             completedTraffic = LiveDiagnostics.Traffic.EMPTY;
             lastFailure = null;
             exhausted = false;
+            commands = new CommandDispatcher();
             policy = new ReconnectPolicy(System::nanoTime);
             previous = null;
             canonicalRoom = 0;
@@ -135,7 +138,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
                 }
                 canonicalRoom = plan.room().roomId();
                 previous = plan.endpoint();
-                socket = new RoomConnection(attempt, http, executors.network, executors.dispatcher,
+                socket = new RoomConnection(attempt, http, executors.network, executors.dispatcher, commands,
                         () -> joined(attempt), reason -> failed(attempt, reason));
                 opener.accept(socket, plan);
             } catch (LiveConnectionException failure) {

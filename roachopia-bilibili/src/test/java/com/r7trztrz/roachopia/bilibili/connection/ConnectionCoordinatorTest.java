@@ -176,6 +176,43 @@ class ConnectionCoordinatorTest {
     }
 
     @Test
+    void malformedCommandsDoNotDisconnectOrPoisonValidSiblings() throws Exception {
+        var server = new LoopbackSocketServer();
+        server.start();
+        try {
+            server.ready.get(3, SECONDS);
+            status = 200;
+            open = (socket, plan) -> socket.open(plan, server::connect);
+            var join = owner.connect(REQUEST, probe).toCompletableFuture();
+            acknowledge(server);
+            join.get(3, SECONDS);
+            var peer = server.peer.get();
+            for (int i = 0; i < 3; i++) peer.send(command("{"));
+            var batch = new java.io.ByteArrayOutputStream();
+            batch.writeBytes(command("{\"cmd\":\"DANMU_MSG:1\"}"));
+            batch.writeBytes(command("{}"));
+            batch.writeBytes(command("{\"cmd\":\"CUSTOM_COMMAND\"}"));
+            peer.send(batch.toByteArray());
+            peer.close(1008, "done");
+            assertEquals(ACCESS_DENIED, probe.failure.get(5, SECONDS));
+            var end = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+            assertEquals(0, end.traffic().decodeFailures());
+            assertEquals(6, end.traffic().businessPackets());
+            assertEquals(4, end.commands().malformed());
+            assertEquals(1L, end.commands().recognized().get("DANMU_MSG"));
+            assertEquals(1L, end.commands().unknownNames().get("CUSTOM_COMMAND"));
+            assertTrue(probe.retries.isEmpty());
+        } finally {
+            owner.disconnect().toCompletableFuture().get(3, SECONDS);
+            server.stop(1000);
+        }
+    }
+
+    private static byte[] command(String body) {
+        return PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, body.getBytes(UTF_8));
+    }
+
+    @Test
     void automaticRecoveryRejoinsOnAnotherEndpointAndResumesHeartbeat() throws Exception {
         var first = new LoopbackSocketServer();
         var second = new LoopbackSocketServer();

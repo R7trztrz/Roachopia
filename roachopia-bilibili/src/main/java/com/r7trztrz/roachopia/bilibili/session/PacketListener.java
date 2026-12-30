@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.session;
 
+import com.r7trztrz.roachopia.bilibili.event.BilibiliCommand;
 import com.r7trztrz.roachopia.bilibili.protocol.Packet;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason;
 
@@ -20,7 +21,7 @@ public interface PacketListener {
 
     void onHeartbeatReply(Packet packet);
 
-    void onBusinessMessage(Packet packet);
+    void onBusinessMessage(BilibiliCommand command);
 
     void onClosed(int statusCode);
 

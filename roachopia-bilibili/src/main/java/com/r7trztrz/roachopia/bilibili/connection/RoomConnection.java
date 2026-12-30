@@ -1,5 +1,7 @@
 package com.r7trztrz.roachopia.bilibili.connection;
 
+import com.r7trztrz.roachopia.bilibili.event.BilibiliCommand;
+import com.r7trztrz.roachopia.bilibili.event.CommandDispatcher;
 import com.r7trztrz.roachopia.bilibili.protocol.Packet;
 import com.r7trztrz.roachopia.bilibili.room.RoomInfo;
 import com.r7trztrz.roachopia.bilibili.session.PacketDispatcher;
@@ -35,6 +37,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     private final Runnable joined;
     private final Consumer<LiveConnectionException.Reason> failure;
     private final ScheduledExecutorService dispatcher;
+    private final CommandDispatcher commands;
     private final PacketDispatcher packets;
     private final WebSocketTransport transport;
     private final LongSupplier clock;
@@ -55,18 +58,19 @@ final class RoomConnection implements PacketListener, AutoCloseable {
 
     RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
                    ScheduledExecutorService dispatcher, Duration timeout, LongSupplier clock) {
-        this(attempt, http, worker, dispatcher, timeout, clock, () -> {}, attempt::fail);
+        this(attempt, http, worker, dispatcher, timeout, clock, new CommandDispatcher(), () -> {}, attempt::fail);
     }
 
     RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
-                   ScheduledExecutorService dispatcher, Runnable joined,
+                   ScheduledExecutorService dispatcher, CommandDispatcher commands, Runnable joined,
                    Consumer<LiveConnectionException.Reason> failure) {
-        this(attempt, http, worker, dispatcher, ACK_TIMEOUT, System::nanoTime, joined, failure);
+        this(attempt, http, worker, dispatcher, ACK_TIMEOUT, System::nanoTime, commands, joined, failure);
     }
 
     private RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
                            ScheduledExecutorService dispatcher, Duration timeout, LongSupplier clock,
-                           Runnable joined, Consumer<LiveConnectionException.Reason> failure) {
+                           CommandDispatcher commands, Runnable joined, Consumer<LiveConnectionException.Reason> failure) {
+        this.commands = commands;
         this.joined = joined;
         this.failure = failure;
         this.attempt = attempt;
@@ -147,8 +151,9 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     }
 
     @Override
-    public void onBusinessMessage(Packet packet) {
+    public void onBusinessMessage(BilibiliCommand command) {
         businessPackets++;
+        commands.accept(command);
     }
 
     @Override

@@ -28,6 +28,8 @@ final class JoinProbe implements LiveClientListener {
     volatile String resolvedRoom;
     volatile long gifts;
     volatile long boxes;
+    volatile long superChats;
+    volatile java.math.BigInteger superChatGold = java.math.BigInteger.ZERO;
     volatile java.math.BigInteger boxGold = java.math.BigInteger.ZERO;
     volatile java.math.BigInteger gold = java.math.BigInteger.ZERO;
     volatile long chats;
@@ -61,11 +63,18 @@ final class JoinProbe implements LiveClientListener {
         resolvedRoom = room;
     }
 
+    java.math.BigInteger totalGold() {
+        return gold.add(boxGold).add(superChatGold);
+    }
+
     @Override
     public void onEvent(UUID id, LiveEvent event) {
         if (event instanceof GiftEvent gift) {
             var value = java.math.BigInteger.valueOf(gift.interactionValue());
-            if (gift.blindBox().isPresent()) {
+            if (gift.superChat().isPresent()) {
+                superChats++;
+                superChatGold = superChatGold.add(value);
+            } else if (gift.blindBox().isPresent()) {
                 boxes++;
                 boxGold = boxGold.add(value);
             } else {

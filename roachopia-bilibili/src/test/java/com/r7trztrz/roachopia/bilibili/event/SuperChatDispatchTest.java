@@ -57,6 +57,15 @@ class SuperChatDispatchTest {
         assertEquals("private", events.get(0).superChat().orElseThrow().message().orElseThrow());
         assertEquals(2, dispatcher.reconciliation().duplicateGifts());
         assertEquals(0, dispatcher.snapshot().danmakuEvents());
+        var stats = dispatcher.superChats();
+        assertEquals(2, stats.standardMessages());
+        assertEquals(2, stats.japaneseMessages());
+        assertEquals(1, stats.deleteNotifications());
+        assertEquals(2, stats.delivered());
+        assertEquals(1, stats.missingMessages());
+        assertEquals(2, stats.anonymous());
+        assertEquals(2, stats.timestampFallbacks());
+        assertFalse(stats.toString().contains("private"));
         for (var event : events) {
             assertEquals(1, event.quantity());
             assertEquals(GiftKind.SUPER_CHAT, event.kind());
@@ -75,6 +84,7 @@ class SuperChatDispatchTest {
         send(JAPANESE, "{\"id\":77,\"price\":50}");
         assertEquals(1, events.size());
         assertEquals(30000, events.get(0).interactionValue());
+        assertEquals(2, dispatcher.superChats().invalidMessages());
         assertEquals(1, dispatcher.reconciliation().amountOverflows());
         assertEquals(1, dispatcher.reconciliation().duplicateGifts());
     }
@@ -84,6 +94,7 @@ class SuperChatDispatchTest {
         send(STANDARD, "{\"price\":30}");
         send(JAPANESE, "{\"price\":30,\"id\":0}");
         assertEquals(2, events.size());
+        assertEquals(2, dispatcher.superChats().missingIds());
         assertEquals(2, dispatcher.reconciliation().missingMessageIds());
         assertTrue(events.get(0).metadata().user().isAnonymous());
         assertTrue(events.get(0).superChat().orElseThrow().message().isEmpty());

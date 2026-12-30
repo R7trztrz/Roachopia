@@ -27,6 +27,7 @@ public record LiveDiagnostics(
         Commands commands,
         Gifts gifts,
         BlindBoxes blindBoxes,
+        SuperChats superChats,
         Reconciliation reconciliation,
         long totalRetries,
         int consecutiveRetries,
@@ -52,6 +53,16 @@ public record LiveDiagnostics(
      */
     public record BlindBoxes(long batches, long items, long paid, long free, long unknown,
                              long missingRewardPrices, long missingBoxMetadata, long invalidItems) {}
+
+    /**
+     * Language and deletion counts include all notifications. Sender, text and
+     * timestamp fallback counters describe delivered paid events only.
+     *
+     * @author Simon Tian
+     */
+    public record SuperChats(long standardMessages, long japaneseMessages, long deleteNotifications,
+                             long delivered, long anonymous, long missingIds, long missingMessages,
+                             long invalidMessages, long timestampFallbacks) {}
 
     /**
      * Session totals and the current pending count. No order or viewer identifiers.

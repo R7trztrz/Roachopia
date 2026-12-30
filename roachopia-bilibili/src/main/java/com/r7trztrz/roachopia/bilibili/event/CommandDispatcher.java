@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.bilibili.event;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.ReconciliationPolicy;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Commands;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.SuperChats;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
@@ -50,6 +51,11 @@ public final class CommandDispatcher implements AutoCloseable {
 
     public BlindBoxes blindBoxes() {
         return gifts.blindBoxes();
+    }
+
+    public SuperChats superChats() {
+        return superChats.snapshot(known.getOrDefault("SUPER_CHAT_MESSAGE", 0L),
+                known.getOrDefault("SUPER_CHAT_MESSAGE_JPN", 0L), known.getOrDefault(SuperChatDecoder.DELETE, 0L));
     }
 
     public Reconciliation reconciliation() {

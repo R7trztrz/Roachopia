@@ -16,6 +16,9 @@ public interface TransportListener {
     /** Complete after consumption to allow the next receive callback. */
     CompletionStage<Void> onMessage(byte[] message);
 
+    /** Invalidate pending consumption on an owner's close without reporting a peer failure. */
+    default void onLocalClose() {}
+
     /** Only remote closure is reported. Never propagate the peer's free-form text. */
     void onClosed(int statusCode);
 

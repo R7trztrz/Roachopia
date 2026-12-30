@@ -167,6 +167,7 @@ public final class WebSocketTransport implements AutoCloseable {
     public void close() {
         if (closed) return;
         terminate();
+        listener.onLocalClose();
         if (socket != null) {
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "").orTimeout(SEND_TIMEOUT_SECONDS, SECONDS)
                     .whenComplete((ignored, failure) -> socket.abort());

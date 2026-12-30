@@ -66,6 +66,16 @@ class BilibiliLiveClientLiveTest {
             assertEquals(DISCONNECTED, end.state());
             assertEquals(sample.sessionId(), end.sessionId());
             assertTrue(end.traffic().receivedBytes() >= traffic.receivedBytes());
+            // Compare after disconnect so that callbacks cannot race the final counts.
+            var chats = end.commands();
+            assertEquals(chats.recognized().getOrDefault("DANMU_MSG", 0L).longValue(),
+                    chats.danmakuEvents() + chats.invalidDanmaku());
+            assertEquals(chats.danmakuEvents(), probe.chats);
+            assertEquals(chats.anonymousDanmaku(), probe.anonymous);
+            assertFalse(probe.invalidDelivery);
+            System.out.printf("LIVE_CHAT events=%d anonymous=%d identified=%d invalid=%d timeFallbacks=%d%n",
+                    probe.chats, probe.anonymous, probe.chats - probe.anonymous,
+                    chats.invalidDanmaku(), chats.timestampFallbacks());
             String next = System.getProperty("roachopia.test.switchRoom");
             if (next != null) {
                 assertTrue(next.matches("[1-9][0-9]{0,18}"));

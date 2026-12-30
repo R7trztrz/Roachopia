@@ -38,7 +38,8 @@ public record LiveDiagnostics(
      * @author Simon Tian
      */
     public record Commands(Map<String, Long> recognized, Map<String, Long> unknownNames,
-                           long unknownCount, long malformed) {
+                           long unknownCount, long malformed, long danmakuEvents,
+                           long anonymousDanmaku, long invalidDanmaku, long timestampFallbacks) {
         public Commands {
             recognized = Map.copyOf(recognized);
             unknownNames = Map.copyOf(unknownNames);

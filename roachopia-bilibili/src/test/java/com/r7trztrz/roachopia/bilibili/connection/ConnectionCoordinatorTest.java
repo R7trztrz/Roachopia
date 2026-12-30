@@ -190,16 +190,23 @@ class ConnectionCoordinatorTest {
             for (int i = 0; i < 3; i++) peer.send(command("{"));
             var batch = new java.io.ByteArrayOutputStream();
             batch.writeBytes(command("{\"cmd\":\"DANMU_MSG:1\"}"));
+            batch.writeBytes(command("{\"cmd\":\"DANMU_MSG:1\",\"info\":[[],\"chat\"]}"));
             batch.writeBytes(command("{}"));
+            batch.writeBytes(command("{\"cmd\":\"DANMU_MSG\",\"info\":[[],\"chat\",[77,\"guest\"]]}"));
             batch.writeBytes(command("{\"cmd\":\"CUSTOM_COMMAND\"}"));
             peer.send(batch.toByteArray());
             peer.close(1008, "done");
             assertEquals(ACCESS_DENIED, probe.failure.get(5, SECONDS));
             var end = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
             assertEquals(0, end.traffic().decodeFailures());
-            assertEquals(6, end.traffic().businessPackets());
+            assertEquals(8, end.traffic().businessPackets());
             assertEquals(4, end.commands().malformed());
-            assertEquals(1L, end.commands().recognized().get("DANMU_MSG"));
+            assertEquals(3L, end.commands().recognized().get("DANMU_MSG"));
+            assertEquals(1, end.commands().invalidDanmaku());
+            assertEquals(2, end.commands().danmakuEvents());
+            assertEquals(2, probe.chats);
+            assertEquals(1, probe.anonymous);
+            assertFalse(probe.invalidDelivery);
             assertEquals(1L, end.commands().unknownNames().get("CUSTOM_COMMAND"));
             assertTrue(probe.retries.isEmpty());
         } finally {

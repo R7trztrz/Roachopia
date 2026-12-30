@@ -26,6 +26,10 @@ class CommandDecoderTest {
         return CommandDecoder.decode(PacketDecoder.decode(wire).get(0), Instant.EPOCH);
     }
 
+    private void dispatch(CommandDispatcher commands, BilibiliCommand command) {
+        commands.accept(command, "42", ignored -> fail("Unexpected event"));
+    }
+
     @ParameterizedTest
     @CsvSource({"DANMU_MSG,DANMAKU", "SEND_GIFT,GIFT", "SEND_GIFT_V2,GIFT", "COMBO_SEND,COMBO",
             "SUPER_CHAT_MESSAGE,SUPER_CHAT", "SUPER_CHAT_MESSAGE_JPN,SUPER_CHAT",
@@ -50,13 +54,13 @@ class CommandDecoderTest {
     @Test
     void boundsUnknownNamesAndFreezesSnapshots() throws Exception {
         var commands = new CommandDispatcher();
-        for (int i = 0; i < 70; i++) commands.accept(parse("{\"cmd\":\"EVENT_" + i + "\"}"));
+        for (int i = 0; i < 70; i++) dispatch(commands, parse("{\"cmd\":\"EVENT_" + i + "\"}"));
         var first = commands.snapshot();
-        commands.accept(parse("{\"cmd\":\"EVENT_0\"}"));
-        commands.accept(parse("{\"cmd\":\"private text\"}"));
-        commands.accept(parse("{\"cmd\":\"" + "A".repeat(65) + "\"}"));
-        commands.accept(parse("{"));
-        commands.accept(parse("{\"cmd\":\"LIVE\"}"));
+        dispatch(commands, parse("{\"cmd\":\"EVENT_0\"}"));
+        dispatch(commands, parse("{\"cmd\":\"private text\"}"));
+        dispatch(commands, parse("{\"cmd\":\"" + "A".repeat(65) + "\"}"));
+        dispatch(commands, parse("{"));
+        dispatch(commands, parse("{\"cmd\":\"LIVE\"}"));
         var next = commands.snapshot();
         assertEquals(64, next.unknownNames().size());
         assertEquals(73, next.unknownCount());

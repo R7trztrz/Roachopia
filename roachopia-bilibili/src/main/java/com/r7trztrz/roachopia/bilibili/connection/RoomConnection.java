@@ -153,7 +153,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     @Override
     public void onBusinessMessage(BilibiliCommand command) {
         businessPackets++;
-        commands.accept(command);
+        commands.accept(command, Long.toString(room.roomId()), attempt::accept);
     }
 
     @Override

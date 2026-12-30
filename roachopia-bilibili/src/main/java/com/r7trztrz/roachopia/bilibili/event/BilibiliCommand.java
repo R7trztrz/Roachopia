@@ -1,6 +1,9 @@
 package com.r7trztrz.roachopia.bilibili.event;
 
+import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
+
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -10,7 +13,7 @@ import java.util.regex.Pattern;
  *
  * @author Simon Tian
  */
-public record BilibiliCommand(Type type, String name, Instant receivedAt) {
+public record BilibiliCommand(Type type, String name, Instant receivedAt, Optional<Chat> chat) {
     private static final Pattern SAFE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
     /**
@@ -22,7 +25,20 @@ public record BilibiliCommand(Type type, String name, Instant receivedAt) {
         DANMAKU, GIFT, COMBO, SUPER_CHAT, GUARD, INTERACTIVE, ROOM_STATUS, NOTICE, UNKNOWN, MALFORMED
     }
 
+    /**
+     * Transient parsed chat. An absent timestamp requires a counted fallback.
+     *
+     * @author Simon Tian
+     */
+    public record Chat(String content, LiveUser user, Optional<Instant> occurredAt) {
+        @Override
+        public String toString() {
+            return "Chat[redacted]";
+        }
+    }
+
     public BilibiliCommand {
+        Objects.requireNonNull(chat);
         Objects.requireNonNull(type);
         Objects.requireNonNull(receivedAt);
         if (!SAFE.matcher(name).matches()) name = "";

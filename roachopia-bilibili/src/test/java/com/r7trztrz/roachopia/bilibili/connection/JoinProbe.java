@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.connection;
 
+import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 import com.r7trztrz.roachopia.core.live.*;
 
@@ -24,6 +25,9 @@ final class JoinProbe implements LiveClientListener {
     final List<UUID> sessions = new CopyOnWriteArrayList<>();
     volatile boolean exhausted;
     volatile String resolvedRoom;
+    volatile long chats;
+    volatile long anonymous;
+    volatile boolean invalidDelivery;
 
     @Override
     public void onPhaseChanged(UUID id, ConnectionPhase phase) {
@@ -53,7 +57,14 @@ final class JoinProbe implements LiveClientListener {
     }
 
     @Override
-    public void onEvent(UUID id, LiveEvent event) {}
+    public void onEvent(UUID id, LiveEvent event) {
+        if (event instanceof DanmakuEvent chat) {
+            chats++;
+            if (chat.metadata().user().isAnonymous()) anonymous++;
+            if (!id.equals(sessions.get(0)) || !chat.metadata().roomId().equals(resolvedRoom)
+                    || chat.content().isBlank()) invalidDelivery = true;
+        }
+    }
 
     @Override
     public void onFailure(UUID id, LiveConnectionException.Reason reason) {

@@ -1,0 +1,154 @@
+package com.r7trztrz.roachopia.bilibili.connection;
+
+import com.r7trztrz.roachopia.bilibili.protocol.Packet;
+import com.r7trztrz.roachopia.bilibili.room.RoomInfo;
+import com.r7trztrz.roachopia.bilibili.session.PacketDispatcher;
+import com.r7trztrz.roachopia.bilibili.session.PacketListener;
+import com.r7trztrz.roachopia.bilibili.transport.WebSocketTransport;
+import com.r7trztrz.roachopia.core.live.ConnectionPhase;
+import com.r7trztrz.roachopia.core.live.LiveConnectionException;
+import com.r7trztrz.roachopia.core.live.LiveSession;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.*;
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
+
+/**
+ * Owns one socket and its acknowledgement deadline on the client's serial
+ * dispatcher. The session owner invalidates the attempt before local close.
+ *
+ * @author Simon Tian
+ */
+final class RoomConnection implements PacketListener, AutoCloseable {
+    private static final Duration ACK_TIMEOUT = Duration.ofSeconds(10);
+    private final LiveSession.Attempt attempt;
+    private final ScheduledExecutorService dispatcher;
+    private final PacketDispatcher packets;
+    private final WebSocketTransport transport;
+    private final LongSupplier clock;
+    private final Duration timeout;
+    private RoomInfo room;
+    private byte[] request;
+    private ScheduledFuture<?> timer;
+    private Deadline deadline;
+    private boolean closed;
+    private long businessPackets;
+
+    RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
+                   ScheduledExecutorService dispatcher) {
+        this(attempt, http, worker, dispatcher, ACK_TIMEOUT, System::nanoTime);
+    }
+
+    RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
+                   ScheduledExecutorService dispatcher, Duration timeout, LongSupplier clock) {
+        this.attempt = attempt;
+        this.dispatcher = dispatcher;
+        this.timeout = timeout;
+        this.clock = clock;
+        packets = new PacketDispatcher(worker, dispatcher, this);
+        transport = new WebSocketTransport(http, dispatcher, packets);
+    }
+
+    void open(ConnectionPlan plan) {
+        open(plan, socket -> socket.open(plan.endpoint()));
+    }
+
+    // The loopback fixture replaces only the socket destination.
+    void open(ConnectionPlan plan, Consumer<WebSocketTransport> connect) {
+        if (closed || room != null || !attempt.isConnecting()) {
+            throw new IllegalStateException("Inactive or already started attempt");
+        }
+        room = plan.room();
+        request = RoomHandshake.anonymous(plan);
+        attempt.phase(ConnectionPhase.OPENING_SOCKET);
+        connect.accept(transport);
+    }
+
+    @Override
+    public void onOpen() {
+        if (!attempt.isConnecting()) {
+            close();
+            return;
+        }
+        attempt.phase(ConnectionPhase.WAITING_FOR_ACK);
+        deadline = new Deadline(timeout, clock);
+        timer = dispatcher.schedule(() -> onFailure(TIMEOUT), timeout.toNanos(), NANOSECONDS);
+        // The transport reports asynchronous send failures through onFailure.
+        transport.send(request);
+        request = null;
+    }
+
+    @Override
+    public void onAuthReply(Packet packet) {
+        if (closed || !attempt.isConnecting()) return;
+        RoomHandshake.verify(packet);
+        // An overdue acknowledgement must lose even if the timer is still queued.
+        deadline.remaining();
+        timer.cancel(false);
+        attempt.acknowledged(Long.toString(room.roomId()), room.status());
+        if (!attempt.isJoined()) close();
+    }
+
+    @Override
+    public boolean isJoined() {
+        return !closed && attempt.isJoined();
+    }
+
+    @Override
+    public void onHeartbeatReply(Packet packet) {
+        // Heartbeat monitoring is attached after the handshake.
+    }
+
+    @Override
+    public void onBusinessMessage(Packet packet) {
+        businessPackets++;
+    }
+
+    @Override
+    public void onClosed(int statusCode) {
+        onFailure(switch (statusCode) {
+            case 1008 -> ACCESS_DENIED;
+            case 1002, 1003, 1007, 1009 -> PROTOCOL;
+            default -> NETWORK;
+        });
+    }
+
+    @Override
+    public void onFailure(LiveConnectionException.Reason reason) {
+        if (closed) return;
+        close();
+        attempt.fail(reason);
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        if (timer != null) timer.cancel(false);
+        request = null;
+        transport.close();
+    }
+
+    long businessPackets() {
+        return businessPackets;
+    }
+
+    long peakMessageBytes() {
+        return transport.peakMessageBytes();
+    }
+
+    long peakExpandedBytes() {
+        return packets.peakExpandedBytes();
+    }
+
+    long decodeFailures() {
+        return packets.decodeFailures();
+    }
+}

@@ -10,6 +10,7 @@ import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.core.live.LiveConnectionRequest;
 import com.r7trztrz.roachopia.core.live.LiveSession;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -61,6 +62,11 @@ public final class ConnectionInitializer implements AutoCloseable {
         this.timeout = Objects.requireNonNull(timeout);
         this.clock = Objects.requireNonNull(clock);
         dispatcher.setRemoveOnCancelPolicy(true);
+    }
+
+    /** Reuse the same serial dispatcher and idle network worker after HTTP preparation. */
+    RoomConnection connection(LiveSession.Attempt attempt, HttpClient http) {
+        return new RoomConnection(attempt, http, network, dispatcher);
     }
 
     /** Session commands must share the dispatch thread with initialization notifications. */

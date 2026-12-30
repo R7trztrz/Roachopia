@@ -14,14 +14,18 @@ import java.util.concurrent.CompletableFuture;
  *
  * @author Simon Tian
  */
-final class LoopbackSocketServer extends WebSocketServer {
-    final CompletableFuture<URI> ready = new CompletableFuture<>();
-    final CompletableFuture<WebSocket> peer = new CompletableFuture<>();
-    final CompletableFuture<byte[]> received = new CompletableFuture<>();
-    final CompletableFuture<Integer> disconnected = new CompletableFuture<>();
+public final class LoopbackSocketServer extends WebSocketServer {
+    public final CompletableFuture<URI> ready = new CompletableFuture<>();
+    public final CompletableFuture<WebSocket> peer = new CompletableFuture<>();
+    public final CompletableFuture<byte[]> received = new CompletableFuture<>();
+    public final CompletableFuture<Integer> disconnected = new CompletableFuture<>();
 
-    LoopbackSocketServer() {
+    public LoopbackSocketServer() {
         super(new InetSocketAddress("127.0.0.1", 0), 1);
+    }
+
+    public void connect(WebSocketTransport transport) {
+        transport.open(ready.join());
     }
 
     @Override

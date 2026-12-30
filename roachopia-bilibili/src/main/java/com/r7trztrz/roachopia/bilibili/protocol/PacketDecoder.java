@@ -33,12 +33,27 @@ public final class PacketDecoder {
     }
 
     public static List<Packet> decode(byte[] message) throws PacketDecodeException {
+        return decodeMeasured(message).packets();
+    }
+
+    /**
+     * Validated packets and the cumulative expansion budget used, including nested envelopes.
+     *
+     * @author Simon Tian
+     */
+    public record DecodedMessage(List<Packet> packets, int expandedBytes) {
+        public DecodedMessage {
+            packets = List.copyOf(packets);
+        }
+    }
+
+    public static DecodedMessage decodeMeasured(byte[] message) throws PacketDecodeException {
         if (message.length == 0 || message.length > MAX_MESSAGE_BYTES) {
             throw new PacketDecodeException("Invalid WebSocket message size");
         }
         var decoder = new PacketDecoder();
         decoder.unpack(message, 0);
-        return List.copyOf(decoder.packets);
+        return new DecodedMessage(decoder.packets, MAX_EXPANDED_BYTES - decoder.remainingBytes);
     }
 
     private void unpack(byte[] bytes, int depth) throws PacketDecodeException {

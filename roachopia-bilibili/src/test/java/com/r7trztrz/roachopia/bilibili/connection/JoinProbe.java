@@ -1,0 +1,37 @@
+package com.r7trztrz.roachopia.bilibili.connection;
+
+import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
+import com.r7trztrz.roachopia.core.live.*;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Observes public lifecycle metadata only, without retaining event payloads.
+ *
+ * @author Simon Tian
+ */
+final class JoinProbe implements LiveClientListener {
+    final List<ConnectionPhase> phases = new CopyOnWriteArrayList<>();
+    volatile String resolvedRoom;
+
+    @Override
+    public void onPhaseChanged(UUID id, ConnectionPhase phase) {
+        phases.add(phase);
+    }
+
+    @Override
+    public void onStateChanged(UUID id, ConnectionState state) {}
+
+    @Override
+    public void onRoomStatus(UUID id, String room, LiveRoomStatus status) {
+        resolvedRoom = room;
+    }
+
+    @Override
+    public void onEvent(UUID id, LiveEvent event) {}
+
+    @Override
+    public void onFailure(UUID id, LiveConnectionException.Reason reason) {}
+}

@@ -121,8 +121,13 @@ class LiveSessionTest implements LiveClientListener {
     void reconnectedSessionIgnoresAllObsoleteTransportNotifications() {
         var old = session.start();
         old.acknowledged("42", LIVE);
+        assertTrue(old.isJoined());
         var next = old.retry().orElseThrow();
+        assertFalse(old.isJoined());
+        assertFalse(next.isJoined());
         next.acknowledged("42", OFFLINE);
+        assertTrue(next.isJoined());
+        assertFalse(old.isJoined());
         old.updateRoomStatus(REPLAY);
         old.accept(chat(LivePlatform.BILIBILI, "42"));
         old.fail(Reason.NETWORK);

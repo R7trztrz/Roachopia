@@ -56,6 +56,7 @@ public final class WebSocketTransport implements AutoCloseable {
             throw new IllegalStateException("Transport is single-use");
         }
         opening = client.newWebSocketBuilder().connectTimeout(CONNECT_TIMEOUT)
+                .header("Origin", "https://live.bilibili.com")
                 .buildAsync(uri, new Receiver());
         opening.copy().orTimeout(CONNECT_TIMEOUT.toSeconds(), SECONDS)
                 .whenCompleteAsync(this::opened, dispatcher);

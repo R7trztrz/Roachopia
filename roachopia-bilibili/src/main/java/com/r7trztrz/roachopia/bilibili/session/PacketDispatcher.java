@@ -34,6 +34,7 @@ public final class PacketDispatcher implements TransportListener {
     private int consecutiveErrors;
     private long decodeFailures;
     private long decodedPackets;
+    private long peakExpandedBytes;
     private long unknownPackets;
 
     public PacketDispatcher(Executor network, Executor dispatcher, PacketListener listener) {
@@ -67,8 +68,12 @@ public final class PacketDispatcher implements TransportListener {
         if (result.isDone()) return;
         Runnable next;
         try {
-            List<Packet> packets = PacketDecoder.decode(message);
-            next = () -> deliver(result, packets);
+            var decoded = PacketDecoder.decodeMeasured(message);
+            next = () -> {
+                if (stopped) return;
+                peakExpandedBytes = Math.max(peakExpandedBytes, decoded.expandedBytes());
+                deliver(result, decoded.packets());
+            };
         } catch (PacketDecodeException malformed) {
             next = () -> discard(result);
         } catch (RuntimeException unexpected) {
@@ -165,6 +170,10 @@ public final class PacketDispatcher implements TransportListener {
 
     public long decodedPackets() {
         return decodedPackets;
+    }
+
+    public long peakExpandedBytes() {
+        return peakExpandedBytes;
     }
 
     public long unknownPackets() {

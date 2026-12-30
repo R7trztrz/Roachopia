@@ -87,7 +87,9 @@ class PacketDecoderTest {
                 Base64.getDecoder().decode("iwiAAAAAEgAQAAAAAAAFAAAAAXt9Aw=="));
         byte[] first = PacketEncoder.encode(MESSAGE, NORMAL, "one".getBytes(UTF_8));
         byte[] last = PacketEncoder.encode(MESSAGE, NORMAL, "three".getBytes(UTF_8));
-        var packets = decode(concat(zlib(first, brotli), last));
+        var result = decodeMeasured(concat(zlib(first, brotli), last));
+        assertEquals(first.length + brotli.length + EMPTY.length + 2, result.expandedBytes());
+        var packets = result.packets();
         assertEquals(3, packets.size());
         assertEquals("one", UTF_8.decode(packets.get(0).body()).toString());
         assertEquals("{}", UTF_8.decode(packets.get(1).body()).toString());

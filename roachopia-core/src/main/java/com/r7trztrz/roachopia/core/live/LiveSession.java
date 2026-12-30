@@ -85,6 +85,11 @@ public final class LiveSession {
             return current == this && (state == ConnectionState.CONNECTING || state == ConnectionState.RECONNECTING);
         }
 
+        /** A replacement attempt must never inherit its predecessor's acknowledgement. */
+        public boolean isJoined() {
+            return current == this && state == ConnectionState.CONNECTED;
+        }
+
         public void phase(ConnectionPhase phase) {
             if (isConnecting()) {
                 listener.onPhaseChanged(id, Objects.requireNonNull(phase, "phase"));

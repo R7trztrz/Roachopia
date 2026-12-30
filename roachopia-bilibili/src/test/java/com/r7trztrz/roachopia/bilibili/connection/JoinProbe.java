@@ -5,6 +5,8 @@ import com.r7trztrz.roachopia.core.live.*;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -17,6 +19,10 @@ final class JoinProbe implements LiveClientListener {
     final List<ConnectionPhase> phases = new CopyOnWriteArrayList<>();
     final CompletableFuture<LiveConnectionException.Reason> failure =
             new CompletableFuture<>();
+    final BlockingQueue<ReconnectInfo> retries = new LinkedBlockingQueue<>();
+    final List<ConnectionState> states = new CopyOnWriteArrayList<>();
+    final List<UUID> sessions = new CopyOnWriteArrayList<>();
+    volatile boolean exhausted;
     volatile String resolvedRoom;
 
     @Override
@@ -25,7 +31,21 @@ final class JoinProbe implements LiveClientListener {
     }
 
     @Override
-    public void onStateChanged(UUID id, ConnectionState state) {}
+    public void onStateChanged(UUID id, ConnectionState state) {
+        sessions.add(id);
+        states.add(state);
+    }
+
+    @Override
+    public void onReconnectScheduled(UUID id, ReconnectInfo info) {
+        retries.add(info);
+    }
+
+    @Override
+    public void onFailure(UUID id, LiveConnectionException.Reason reason, boolean retriesExhausted) {
+        exhausted = retriesExhausted;
+        onFailure(id, reason);
+    }
 
     @Override
     public void onRoomStatus(UUID id, String room, LiveRoomStatus status) {

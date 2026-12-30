@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.bilibili.event;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.CodedInputStream;
+import com.r7trztrz.roachopia.core.interaction.event.BlindBoxInfo;
 import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
 
 import java.io.IOException;
@@ -26,6 +27,8 @@ final class GiftV2Decoder {
     private static final int ID = 8, NAME = 18, QUANTITY = 24, PRICE = 40,
             TOTAL = 56, CURRENCY = 66, TRANSACTION = 74;
 
+    private static final int BOX_NAME = 26, BOX_PRICE = 48;
+
     private GiftV2Decoder() {}
 
     static CommandPayload decode(JsonNode data) {
@@ -45,16 +48,13 @@ final class GiftV2Decoder {
         var input = CodedInputStream.newInstance(bytes);
         input.setRecursionLimit(MAX_DEPTH);
         long uid = 0;
-        boolean blind = false;
+        Optional<BlindBoxInfo> blind = Optional.empty();
         int count = 0;
         var items = new ArrayList<GiftItem>();
         for (int tag; (tag = input.readTag()) != 0;) {
             switch (tag) {
                 case USER -> uid = input.readUInt64();
-                case BLIND -> {
-                    blind = true;
-                    skip(input, tag);
-                }
+                case BLIND -> blind = Optional.of(box(input.readByteArray()));
                 case ENTRY -> {
                     if (count == MAX_ITEMS) throw new IOException("Too many gift entries");
                     int index = count++;
@@ -71,6 +71,28 @@ final class GiftV2Decoder {
         if (count == 0) throw new IOException("Missing gift entries");
         var user = uid > 0 ? LiveUser.identified("uid:" + uid, null) : LiveUser.anonymous();
         return new GiftBatch(user, Optional.empty(), blind, items, count - items.size());
+    }
+
+    private static BlindBoxInfo box(byte[] bytes) {
+        var input = CodedInputStream.newInstance(bytes);
+        input.setRecursionLimit(MAX_DEPTH - 1);
+        String name = null;
+        long price = -1;
+        try {
+            for (int tag; (tag = input.readTag()) != 0;) {
+                switch (tag) {
+                    case BOX_NAME -> name = input.readStringRequireUtf8();
+                    case BOX_PRICE -> price = input.readUInt64();
+                    default -> skip(input, tag);
+                }
+            }
+        } catch (IOException malformed) {
+            // The outer length is valid. Keep the box marker even without metadata.
+            return BlindBoxInfo.EMPTY;
+        }
+        // No verified original box ID field in the V2 samples.
+        return new BlindBoxInfo(Optional.empty(), Optional.ofNullable(name),
+                price >= 0 ? OptionalLong.of(price) : OptionalLong.empty());
     }
 
     private static GiftItem item(int index, byte[] bytes) throws IOException {

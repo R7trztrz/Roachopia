@@ -33,7 +33,7 @@ class CommandDecoderTest {
     void freezesGiftBatchesAndRejectsMismatchedPayloads() {
         var items = new java.util.ArrayList<GiftItem>();
         var batch = new GiftBatch(com.r7trztrz.roachopia.core.interaction.event.LiveUser.anonymous(),
-                java.util.Optional.empty(), false, items, 0);
+                java.util.Optional.empty(), java.util.Optional.empty(), items, 0);
         items.add(null);
         assertTrue(batch.items().isEmpty());
         assertThrows(UnsupportedOperationException.class, () -> batch.items().clear());

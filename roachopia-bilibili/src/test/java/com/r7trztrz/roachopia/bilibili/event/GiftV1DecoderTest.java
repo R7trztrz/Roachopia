@@ -30,6 +30,19 @@ class GiftV1DecoderTest {
         assertFalse(item.toString().contains("secret"));
     }
 
+    @Test
+    void readsOriginalBoxIndependentlyOfReward() throws Exception {
+        var batch = GiftV1Decoder.decode(json.readTree("""
+                {"num":1,"giftId":12,"blind_gift":{"original_gift_id":9,
+                "original_gift_name":"Box","original_gift_price":5000}}
+                """));
+        var box = batch.blindBox().orElseThrow();
+        assertEquals("9", box.giftId().orElseThrow());
+        assertEquals("Box", box.giftName().orElseThrow());
+        assertEquals(5000, box.unitPrice().orElseThrow());
+        assertEquals(12, batch.items().get(0).id());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"-1", "1.5", "true", "\"100\"", "9223372036854775808"})
     void rejectsInvalidPricesEvenWithTotal(String price) throws Exception {

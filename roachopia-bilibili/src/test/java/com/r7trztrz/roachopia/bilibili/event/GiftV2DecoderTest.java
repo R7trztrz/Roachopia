@@ -60,6 +60,32 @@ class GiftV2DecoderTest {
     }
 
     @Test
+    void keepsBoxMarkerEvenWhenMetadataIsDamaged() throws Exception {
+        var out = new ByteArrayOutputStream();
+        var wire = CodedOutputStream.newInstance(out);
+        wire.writeString(3, "Box");
+        wire.writeUInt64(6, 5000);
+        wire.flush();
+        byte[] descriptor = out.toByteArray();
+        for (byte[] metadata : new byte[][]{descriptor, {26, 8}}) {
+            out.reset();
+            wire.writeByteArray(10, new byte[]{24, 1});
+            wire.writeByteArray(9, metadata);
+            wire.flush();
+            var result = assertInstanceOf(GiftBatch.class, decode(out.toByteArray()));
+            var box = result.blindBox().orElseThrow();
+            assertEquals(1, result.items().size());
+            assertTrue(box.giftId().isEmpty());
+            if (metadata == descriptor) {
+                assertEquals("Box", box.giftName().orElseThrow());
+                assertEquals(5000, box.unitPrice().orElseThrow());
+            } else {
+                assertTrue(box.unitPrice().isEmpty());
+            }
+        }
+    }
+
+    @Test
     void boundsCountDepthAndSize() throws Exception {
         byte[][] entries = new byte[257][];
         java.util.Arrays.fill(entries, new byte[]{24, 1});

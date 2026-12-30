@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.event;
 
+import com.r7trztrz.roachopia.core.interaction.event.BlindBoxInfo;
 import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
 
 import java.time.Instant;
@@ -11,10 +12,14 @@ import java.util.Optional;
  *
  * @author Simon Tian
  */
-record GiftBatch(LiveUser user, Optional<Instant> occurredAt, boolean blind, List<GiftItem> items,
-                 int invalidItems) implements CommandPayload {
+record GiftBatch(LiveUser user, Optional<Instant> occurredAt, Optional<BlindBoxInfo> blindBox,
+                 List<GiftItem> items, int invalidItems) implements CommandPayload {
     GiftBatch {
         items = List.copyOf(items);
+    }
+
+    boolean blind() {
+        return blindBox.isPresent();
     }
 
     @Override

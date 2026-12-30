@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.bilibili.event;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.r7trztrz.roachopia.core.interaction.event.BlindBoxInfo;
 import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
 
 import java.time.Instant;
@@ -23,7 +24,7 @@ final class GiftV1Decoder {
         long seconds = positive(data.path("timestamp"));
         var timestamp = seconds >= 1_000_000_000 && seconds < 253_402_300_800L
                 ? Optional.of(Instant.ofEpochSecond(seconds)) : Optional.<Instant>empty();
-        boolean blind = data.hasNonNull("blind_gift");
+        var blind = box(data.path("blind_gift"));
         try {
             var tid = data.path("tid");
             String transaction = tid.isTextual() ? tid.textValue() : Long.toString(positive(tid));
@@ -34,6 +35,17 @@ final class GiftV1Decoder {
         } catch (IllegalArgumentException invalid) {
             return new GiftBatch(user, timestamp, blind, List.of(), 1);
         }
+    }
+
+    private static Optional<BlindBoxInfo> box(JsonNode node) {
+        if (node.isMissingNode() || node.isNull()) return Optional.empty();
+        var id = node.path("original_gift_id");
+        String rawId = id.isTextual() ? id.textValue() : Long.toString(positive(id));
+        var price = node.path("original_gift_price");
+        var unit = price.isIntegralNumber() && price.canConvertToLong() && price.longValue() >= 0
+                ? OptionalLong.of(price.longValue()) : OptionalLong.empty();
+        return Optional.of(new BlindBoxInfo(Optional.of(rawId),
+                Optional.ofNullable(node.path("original_gift_name").textValue()), unit));
     }
 
     private static long positive(JsonNode node) {

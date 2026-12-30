@@ -23,6 +23,32 @@ class LiveEventTest {
     private static final LiveEventMetadata METADATA = new LiveEventMetadata(
             LivePlatform.BILIBILI, "4000000001", Optional.of("batch:1"), VIEWER, RECEIVED, RECEIVED);
 
+    @ParameterizedTest
+    @EnumSource(GuardLevel.class)
+    void guardDetailsDoNotOverrideTheOrderTotal(GuardLevel level) {
+        var info = new GuardInfo(level, Optional.of(" month "), OptionalLong.of(198000), GuardSettlement.CONFIRMED);
+        var gift = new GiftEvent(METADATA, "guard", "Guard", 12, 2016000, GiftPaymentType.PAID,
+                GiftKind.GUARD, OptionalLong.empty(), Optional.of(info));
+        assertEquals(info, gift.guard().orElseThrow());
+        assertEquals("month", info.unit().orElseThrow());
+        assertEquals(2016000, gift.interactionValue());
+        assertTrue(gift.actualPaidAmount().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> new GiftEvent(METADATA, "sc", "SC", 1, 100,
+                GiftPaymentType.PAID, GiftKind.SUPER_CHAT, OptionalLong.empty(), Optional.of(info)));
+    }
+
+    @Test
+    void guardMetadataCanBePartialWithoutInventingATier() {
+        var info = new GuardInfo(GuardLevel.CAPTAIN, Optional.of(" "), OptionalLong.empty(), GuardSettlement.FALLBACK);
+        assertTrue(info.unit().isEmpty());
+        assertTrue(new GiftEvent(METADATA, "guard", "Guard", 1, 100, GiftPaymentType.PAID,
+                GiftKind.GUARD, OptionalLong.empty()).guard().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> new GuardInfo(GuardLevel.CAPTAIN, Optional.empty(),
+                OptionalLong.of(-1), GuardSettlement.FALLBACK));
+        assertThrows(IllegalArgumentException.class, () -> new GiftEvent(METADATA, "guard", "Guard", 1, 100,
+                GiftPaymentType.PAID, GiftKind.GUARD, OptionalLong.empty(), Optional.of(SuperChatInfo.EMPTY)));
+    }
+
     @Test
     void paidMessageIsTransientAndMustMatchTheKind() {
         var info = new SuperChatInfo(Optional.of("private message"));

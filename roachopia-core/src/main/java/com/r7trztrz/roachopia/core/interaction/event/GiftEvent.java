@@ -44,6 +44,8 @@ public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftNa
         boolean matches = switch (kind) {
             case BLIND_BOX -> details.orElse(null) instanceof BlindBoxInfo;
             case SUPER_CHAT -> details.orElse(null) instanceof SuperChatInfo;
+            // Kind-only callers have no verified tier or settlement source.
+            case GUARD -> details.isEmpty() || details.orElseThrow() instanceof GuardInfo;
             default -> details.isEmpty();
         };
         if (!matches) throw new IllegalArgumentException("Gift details must match the gift kind");
@@ -64,6 +66,10 @@ public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftNa
 
     public Optional<SuperChatInfo> superChat() {
         return details.filter(SuperChatInfo.class::isInstance).map(SuperChatInfo.class::cast);
+    }
+
+    public Optional<GuardInfo> guard() {
+        return details.filter(GuardInfo.class::isInstance).map(GuardInfo.class::cast);
     }
 
     /** Only confirmed paid gifts contribute their normalized value to the shared threshold. */

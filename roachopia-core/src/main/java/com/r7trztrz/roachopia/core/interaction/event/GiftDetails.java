@@ -5,4 +5,4 @@ package com.r7trztrz.roachopia.core.interaction.event;
  *
  * @author Simon Tian
  */
-public sealed interface GiftDetails permits BlindBoxInfo, SuperChatInfo {}
+public sealed interface GiftDetails permits BlindBoxInfo, SuperChatInfo, GuardInfo {}

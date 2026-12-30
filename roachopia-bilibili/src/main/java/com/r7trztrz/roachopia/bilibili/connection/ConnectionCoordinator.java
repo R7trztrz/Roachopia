@@ -1,0 +1,196 @@
+package com.r7trztrz.roachopia.bilibili.connection;
+
+import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
+import com.r7trztrz.roachopia.bilibili.room.AnonymousChannelRequests;
+import com.r7trztrz.roachopia.bilibili.room.ChannelDiscovery;
+import com.r7trztrz.roachopia.bilibili.room.ChannelEndpoint;
+import com.r7trztrz.roachopia.bilibili.room.RoomDiscovery;
+import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
+import com.r7trztrz.roachopia.core.live.*;
+
+import java.net.http.HttpClient;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+
+import static com.r7trztrz.roachopia.core.live.ConnectionState.*;
+import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.PROTOCOL;
+
+/**
+ * Serial owner of a single logical room session and its disposable attempts.
+ * Public commands only enqueue work. Every asynchronous result is scoped to
+ * the attempt that produced it, including results delayed across a room switch.
+ *
+ * @author Simon Tian
+ */
+public final class ConnectionCoordinator implements AutoCloseable {
+    private final ConnectionExecutors executors = new ConnectionExecutors();
+    private final ConnectionInitializer initializer;
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final BiConsumer<RoomConnection, ConnectionPlan> opener;
+    private volatile LiveSession session;
+    private LiveSession.Attempt current;
+    private LiveConnectionRequest request;
+    private InitializationTask initialization;
+    private RoomConnection socket;
+    private ReconnectPolicy policy;
+    private ChannelEndpoint previous;
+    private long canonicalRoom;
+    private volatile long totalRetries;
+    private ScheduledFuture<?> retryTimer;
+    private volatile LiveSession.Attempt waiting;
+    private CompletionStage<Void> shutdown;
+    private boolean closed;
+
+    public static ConnectionCoordinator anonymous() {
+        var http = new BilibiliHttpClient();
+        return new ConnectionCoordinator(new RoomDiscovery(http),
+                new ChannelDiscovery(http, new AnonymousChannelRequests(http)), RoomConnection::open);
+    }
+
+    ConnectionCoordinator(RoomDiscovery rooms, ChannelDiscovery channels,
+                          BiConsumer<RoomConnection, ConnectionPlan> opener) {
+        initializer = new ConnectionInitializer(rooms, channels, executors);
+        this.opener = Objects.requireNonNull(opener);
+    }
+
+    public ConnectionState state() {
+        var active = session;
+        return active == null ? DISCONNECTED : active.state();
+    }
+
+    /** Count started retries only. A cancelled wait never increments this total. */
+    public long totalRetries() {
+        return totalRetries;
+    }
+
+    public synchronized CompletionStage<Void> connect(LiveConnectionRequest next, LiveClientListener listener) {
+        if (closed) return CompletableFuture.failedStage(new IllegalStateException("Client closed"));
+        return CompletableFuture.supplyAsync(() -> {
+            if (state() != DISCONNECTED && state() != FAILED) {
+                throw new IllegalStateException("Already connecting or connected");
+            }
+            request = Objects.requireNonNull(next);
+            policy = new ReconnectPolicy(System::nanoTime);
+            previous = null;
+            canonicalRoom = 0;
+            totalRetries = 0;
+            session = new LiveSession(LivePlatform.BILIBILI, listener);
+            current = session.start();
+            begin(current, 0);
+            return session.firstJoin();
+        }, executors.dispatcher).thenCompose(result -> result).minimalCompletionStage();
+    }
+
+    private void begin(LiveSession.Attempt attempt, int index) {
+        initialization = initializer.start(request, attempt, index, previous);
+        initialization.result().whenCompleteAsync((plan, error) -> {
+            if (attempt != current) return;
+            initialization = null;
+            if (error != null) {
+                Throwable cause = error instanceof CompletionException ? error.getCause() : error;
+                failed(attempt, cause instanceof LiveConnectionException failure ? failure.reason() : PROTOCOL);
+                return;
+            }
+            try {
+                if (canonicalRoom != 0 && canonicalRoom != plan.room().roomId()) {
+                    failed(attempt, PROTOCOL);
+                    return;
+                }
+                canonicalRoom = plan.room().roomId();
+                previous = plan.endpoint();
+                socket = new RoomConnection(attempt, http, executors.network, executors.dispatcher,
+                        () -> joined(attempt), reason -> failed(attempt, reason));
+                opener.accept(socket, plan);
+            } catch (LiveConnectionException failure) {
+                failed(attempt, failure.reason());
+            } catch (RuntimeException invalid) {
+                failed(attempt, PROTOCOL);
+            }
+        }, executors.dispatcher);
+    }
+
+    private void joined(LiveSession.Attempt attempt) {
+        if (attempt != current) return;
+        policy.joined();
+    }
+
+    private void failed(LiveSession.Attempt attempt, LiveConnectionException.Reason reason) {
+        if (attempt != current) return;
+        var reservation = policy.reserve(reason);
+        if (reservation.isEmpty()) {
+            current = null;
+            releaseAttempt();
+            attempt.fail(reason, policy.exhausted(reason));
+            return;
+        }
+
+        var info = reservation.orElseThrow();
+        var next = attempt.retry().orElseThrow();
+        current = next;
+        releaseAttempt();
+        waiting = next;
+        retryTimer = executors.dispatcher.schedule(() -> resume(next),
+                info.delay().toNanos(), TimeUnit.NANOSECONDS);
+        next.waitingToRetry(info);
+    }
+
+    /** Timer and manual retry compete for exactly one reserved attempt. */
+    private boolean resume(LiveSession.Attempt expected) {
+        if (expected == null || expected != waiting || expected != current) return false;
+        waiting = null;
+        retryTimer.cancel(false);
+        retryTimer = null;
+        totalRetries++;
+        begin(expected, policy.consecutiveRetries());
+        return true;
+    }
+
+    public synchronized CompletionStage<Boolean> retryNow() {
+        var expected = waiting;
+        if (closed || expected == null) return CompletableFuture.completedStage(false);
+        return CompletableFuture.supplyAsync(() -> resume(expected), executors.dispatcher).minimalCompletionStage();
+    }
+
+    private void releaseAttempt() {
+        if (initialization != null) initialization.cancel();
+        if (socket != null) socket.close();
+        initialization = null;
+        socket = null;
+    }
+
+    private void stop() {
+        if (session == null) return;
+        current = null;
+        session.beginDisconnect();
+        waiting = null;
+        if (retryTimer != null) retryTimer.cancel(false);
+        retryTimer = null;
+        releaseAttempt();
+        session.disconnected();
+        request = null;
+    }
+
+    public synchronized CompletionStage<Void> disconnect() {
+        if (closed) return shutdown;
+        return CompletableFuture.runAsync(this::stop, executors.dispatcher).minimalCompletionStage();
+    }
+
+    @Override
+    public synchronized void close() {
+        if (closed) return;
+        closed = true;
+        shutdown = CompletableFuture.runAsync(() -> {
+            try {
+                stop();
+            } finally {
+                initializer.close();
+                executors.close();
+            }
+        }, executors.dispatcher).minimalCompletionStage();
+    }
+}

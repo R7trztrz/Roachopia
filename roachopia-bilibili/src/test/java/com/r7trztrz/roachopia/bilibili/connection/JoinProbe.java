@@ -5,6 +5,7 @@ import com.r7trztrz.roachopia.core.live.*;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -14,6 +15,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 final class JoinProbe implements LiveClientListener {
     final List<ConnectionPhase> phases = new CopyOnWriteArrayList<>();
+    final CompletableFuture<LiveConnectionException.Reason> failure =
+            new CompletableFuture<>();
     volatile String resolvedRoom;
 
     @Override
@@ -33,5 +36,7 @@ final class JoinProbe implements LiveClientListener {
     public void onEvent(UUID id, LiveEvent event) {}
 
     @Override
-    public void onFailure(UUID id, LiveConnectionException.Reason reason) {}
+    public void onFailure(UUID id, LiveConnectionException.Reason reason) {
+        failure.complete(reason);
+    }
 }

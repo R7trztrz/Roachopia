@@ -25,7 +25,7 @@ class RoomJoinLiveTest {
     void joinsOnceAndDisconnects() throws Exception {
         String id = System.getProperty("roachopia.test.joinRoom");
         int seconds = Integer.getInteger("roachopia.test.observeSeconds", 0);
-        assertTrue(seconds >= 0 && seconds <= 20);
+        assertTrue(seconds >= 0 && seconds <= 120);
         var probe = new JoinProbe();
         var session = new LiveSession(LivePlatform.BILIBILI, probe);
         var request = new LiveConnectionRequest(id, LiveConnectionRequest.Mode.ANONYMOUS);
@@ -41,12 +41,20 @@ class RoomJoinLiveTest {
                 assertEquals(ConnectionState.CONNECTED, session.state());
                 System.out.printf("JOINED requested=%s canonical=%s status=%s%n", id, probe.resolvedRoom, plan.room().status());
                 TimeUnit.SECONDS.sleep(seconds);
-                assertEquals(ConnectionState.CONNECTED, session.state());
+                CompletableFuture.runAsync(() -> {
+                    assertEquals(ConnectionState.CONNECTED, session.state());
+                    if (seconds >= 60) {
+                        assertTrue(connection.heartbeatsSent() >= 3);
+                        assertTrue(connection.heartbeatReplies() >= 2);
+                    }
+                }, owner::dispatch).get(5, TimeUnit.SECONDS);
             } finally {
                 CompletableFuture.runAsync(() -> {
                     session.beginDisconnect();
                     connection.close();
                     session.disconnected();
+                    System.out.printf("HEARTBEATS sent=%d replies=%d%n",
+                            connection.heartbeatsSent(), connection.heartbeatReplies());
                     System.out.printf("SAMPLE requestedSeconds=%d businessPackets=%d peakWire=%d peakExpanded=%d decodeFailures=%d%n",
                             seconds, connection.businessPackets(), connection.peakMessageBytes(),
                             connection.peakExpandedBytes(), connection.decodeFailures());

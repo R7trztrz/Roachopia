@@ -11,6 +11,7 @@ import com.r7trztrz.roachopia.core.live.LiveSession;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -38,6 +39,8 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     private byte[] request;
     private ScheduledFuture<?> timer;
     private Deadline deadline;
+    private CompletionStage<Void> joinWrite;
+    private HeartbeatMonitor heartbeat;
     private boolean closed;
     private long businessPackets;
 
@@ -81,7 +84,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
         deadline = new Deadline(timeout, clock);
         timer = dispatcher.schedule(() -> onFailure(TIMEOUT), timeout.toNanos(), NANOSECONDS);
         // The transport reports asynchronous send failures through onFailure.
-        transport.send(request);
+        joinWrite = transport.send(request);
         request = null;
     }
 
@@ -93,7 +96,25 @@ final class RoomConnection implements PacketListener, AutoCloseable {
         deadline.remaining();
         timer.cancel(false);
         attempt.acknowledged(Long.toString(room.roomId()), room.status());
-        if (!attempt.isJoined()) close();
+        if (!isJoined()) {
+            close();
+            return;
+        }
+        heartbeat = new HeartbeatMonitor(clock);
+        // The reply can reach the dispatcher before the send completion callback.
+        joinWrite.thenRun(this::heartbeatTick);
+    }
+
+    private void heartbeatTick() {
+        if (!isJoined()) return;
+        try {
+            heartbeat.sendIfDue(() -> transport.send(HeartbeatMonitor.request()));
+            timer = dispatcher.schedule(this::heartbeatTick, heartbeat.nextDelayNanos(), NANOSECONDS);
+        } catch (LiveConnectionException expired) {
+            onFailure(expired.reason());
+        } catch (RuntimeException sendFailed) {
+            onFailure(NETWORK);
+        }
     }
 
     @Override
@@ -103,7 +124,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
 
     @Override
     public void onHeartbeatReply(Packet packet) {
-        // Heartbeat monitoring is attached after the handshake.
+        if (isJoined() && heartbeat != null) heartbeat.accept(packet);
     }
 
     @Override
@@ -134,6 +155,14 @@ final class RoomConnection implements PacketListener, AutoCloseable {
         if (timer != null) timer.cancel(false);
         request = null;
         transport.close();
+    }
+
+    long heartbeatsSent() {
+        return heartbeat == null ? 0 : heartbeat.sent();
+    }
+
+    long heartbeatReplies() {
+        return heartbeat == null ? 0 : heartbeat.replies();
     }
 
     long businessPackets() {

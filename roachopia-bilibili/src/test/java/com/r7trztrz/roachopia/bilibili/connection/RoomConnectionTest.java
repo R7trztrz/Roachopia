@@ -103,6 +103,26 @@ class RoomConnectionTest {
     }
 
     @Test
+    void heartbeatStartsAfterAckAndLateReplyCannotReviveTheSocket() throws Exception {
+        start(Duration.ofSeconds(10));
+        assertFalse(server.secondReceived.isDone());
+        reply("{\"code\":0}");
+        var heartbeat = PacketDecoder.decode(server.secondReceived.get(5, SECONDS)).get(0);
+        assertEquals(HEARTBEAT, heartbeat.operation());
+        assertEquals(CONTROL, heartbeat.version());
+        assertEquals(0, heartbeat.body().remaining());
+        assertEquals(1L, serial.submit(connection::heartbeatsSent).get(5, SECONDS));
+
+        clock.set(SECONDS.toNanos(55));
+        server.peer.get(5, SECONDS).send(PacketEncoder.encode(HEARTBEAT_REPLY, CONTROL, new byte[4]));
+        assertEquals(TIMEOUT, probe.failure.get(5, SECONDS));
+        assertEquals(ConnectionState.FAILED, session.state());
+        assertEquals(0L, serial.submit(connection::heartbeatReplies).get(5, SECONDS));
+        session.firstJoin().toCompletableFuture().get(5, SECONDS);
+        server.disconnected.get(5, SECONDS);
+    }
+
+    @Test
     void explicitRefusalTerminatesImmediately() throws Exception {
         start(Duration.ofSeconds(10));
         reply("{\"code\":-1,\"message\":\"private\"}");

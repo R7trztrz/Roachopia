@@ -18,6 +18,7 @@ public final class LoopbackSocketServer extends WebSocketServer {
     public final CompletableFuture<URI> ready = new CompletableFuture<>();
     public final CompletableFuture<WebSocket> peer = new CompletableFuture<>();
     public final CompletableFuture<byte[]> received = new CompletableFuture<>();
+    public final CompletableFuture<byte[]> secondReceived = new CompletableFuture<>();
     public final CompletableFuture<Integer> disconnected = new CompletableFuture<>();
 
     public LoopbackSocketServer() {
@@ -42,7 +43,7 @@ public final class LoopbackSocketServer extends WebSocketServer {
     public void onMessage(WebSocket ws, ByteBuffer data) {
         byte[] bytes = new byte[data.remaining()];
         data.get(bytes);
-        received.complete(bytes);
+        if (!received.complete(bytes)) secondReceived.complete(bytes);
     }
 
     @Override

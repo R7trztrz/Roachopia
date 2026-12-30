@@ -1,6 +1,9 @@
 package com.r7trztrz.roachopia.bilibili.event.reconciliation;
 
 import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
+import com.r7trztrz.roachopia.core.interaction.event.GiftKind;
+import com.r7trztrz.roachopia.core.interaction.event.GuardInfo;
+import com.r7trztrz.roachopia.core.interaction.event.GuardLevel;
 
 import java.util.LinkedHashMap;
 import java.util.Objects;
@@ -26,8 +29,21 @@ public final class PendingOrderBook implements AutoCloseable {
      */
     private record Pending(long start, Optional<GiftEvent> fallback, Consumer<GiftEvent> delivery) {}
 
+    /**
+     * Keep the settlement basis without retaining the viewer or the original event.
+     *
+     * @author Simon Tian
+     */
+    private record CompletedOrder(GiftKind kind, Optional<GuardLevel> tier, long delivered, boolean confirmed) {
+        private boolean compatible(GiftEvent receipt) {
+            return kind == receipt.kind() && tier.equals(receipt.guard().map(GuardInfo::level));
+        }
+    }
+
     private final LinkedHashMap<OrderKey, Pending> pending = new LinkedHashMap<>();
-    private final BoundedHistory<OrderKey, Void> completed;
+
+    private final BoundedHistory<OrderKey, CompletedOrder> completed;
+    private final SettlementObserver observer;
     private final EventDeduplicator history;
     private final LongSupplier clock;
     private final ScheduledExecutorService dispatcher;
@@ -40,6 +56,12 @@ public final class PendingOrderBook implements AutoCloseable {
 
     public PendingOrderBook(ReconciliationPolicy policy, LongSupplier clock,
                             ScheduledExecutorService dispatcher, EventDeduplicator history) {
+        this(policy, clock, dispatcher, history, SettlementObserver.NONE);
+    }
+
+    PendingOrderBook(ReconciliationPolicy policy, LongSupplier clock, ScheduledExecutorService dispatcher,
+                     EventDeduplicator history, SettlementObserver observer) {
+        this.observer = Objects.requireNonNull(observer);
         this.clock = Objects.requireNonNull(clock);
         this.dispatcher = Objects.requireNonNull(dispatcher);
         this.history = Objects.requireNonNull(history);
@@ -82,13 +104,33 @@ public final class PendingOrderBook implements AutoCloseable {
         if (receipt.interactionValue() <= 0) return;
         expire(clock.getAsLong());
         if (finished(key)) {
-            late++;
+            // History can outlive the bounded correction record. Never guess the delta.
+            var previous = completed.rememberedValue(key);
+            if (previous == null || previous.confirmed()) {
+                duplicates++;
+            } else if (!previous.compatible(receipt)) {
+                observer.conflict(previous.kind());
+            } else {
+                late++;
+                completed.update(key, new CompletedOrder(previous.kind(), previous.tier(), previous.delivered(), true));
+                long difference = receipt.interactionValue() - previous.delivered();
+                if (difference != 0) observer.corrected(previous.kind(), difference);
+            }
         } else {
             var order = pending.remove(key);
             confirmed++;
-            settle(key, Optional.of(receipt), order == null ? delivery : order.delivery());
+            settle(key, Optional.of(receipt), order == null ? delivery : order.delivery(), true);
         }
         schedule();
+    }
+
+    Optional<GiftEvent> fallback(OrderKey key) {
+        var item = pending.get(key);
+        return item == null ? Optional.empty() : item.fallback();
+    }
+
+    boolean known(OrderKey key) {
+        return pending.containsKey(key) || finished(key);
     }
 
     private boolean finished(OrderKey key) {
@@ -108,16 +150,20 @@ public final class PendingOrderBook implements AutoCloseable {
 
     private void finish(OrderKey key) {
         var order = pending.remove(key);
-        settle(key, order.fallback(), order.delivery());
+        settle(key, order.fallback(), order.delivery(), false);
     }
 
-    private void settle(OrderKey key, Optional<GiftEvent> value, Consumer<GiftEvent> delivery) {
+    private void settle(OrderKey key, Optional<GiftEvent> value, Consumer<GiftEvent> delivery, boolean receipt) {
         // Commit before invoking the listener. Unknown amounts never become paid events.
-        completed.remember(key);
         if (value.isEmpty()) {
+            completed.remember(key);
             discarded++;
         } else if (history.admit(key.settlementKey())) {
-            delivery.accept(value.orElseThrow());
+            var event = value.orElseThrow();
+            completed.remember(key, new CompletedOrder(event.kind(), event.guard().map(GuardInfo::level),
+                    event.interactionValue(), receipt));
+            observer.delivered(event);
+            delivery.accept(event);
         }
     }
 

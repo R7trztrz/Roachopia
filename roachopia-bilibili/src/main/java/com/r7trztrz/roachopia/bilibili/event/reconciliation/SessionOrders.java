@@ -24,8 +24,13 @@ public final class SessionOrders implements AutoCloseable {
     private boolean closed;
 
     public SessionOrders(ReconciliationPolicy policy, LongSupplier clock, ScheduledExecutorService dispatcher) {
+        this(policy, clock, dispatcher, SettlementObserver.NONE);
+    }
+
+    public SessionOrders(ReconciliationPolicy policy, LongSupplier clock, ScheduledExecutorService dispatcher,
+                         SettlementObserver observer) {
         history = new EventDeduplicator(policy, clock);
-        pending = new PendingOrderBook(policy, clock, dispatcher, history);
+        pending = new PendingOrderBook(policy, clock, dispatcher, history, observer);
     }
 
     public boolean admit(LiveEvent event) {
@@ -60,6 +65,14 @@ public final class SessionOrders implements AutoCloseable {
 
     public void confirm(LiveSession.Attempt attempt, OrderKey key, GiftEvent receipt) {
         if (!closed && attempt.accepts(receipt)) pending.confirm(key, receipt, attempt.reserveSettlement());
+    }
+
+    public Optional<GiftEvent> fallback(OrderKey key) {
+        return pending.fallback(key);
+    }
+
+    public boolean known(OrderKey key) {
+        return pending.known(key);
     }
 
     public Reconciliation snapshot() {

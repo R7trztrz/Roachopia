@@ -103,6 +103,29 @@ class PendingOrderBookTest {
     }
 
     @Test
+    void onlyFirstLateConfirmationCanChangeStatistics() {
+        var corrections = new ArrayList<Long>();
+        var observer = new SettlementObserver() {
+            @Override public void corrected(GiftKind kind, long difference) {
+                corrections.add(difference);
+            }
+        };
+        try (var observed = new PendingOrderBook(policy, now::get, serial, history, observer)) {
+            observed.register(a, Optional.of(gift(198000)), events::add);
+            now.set(SECONDS.toNanos(3));
+            observed.confirm(a, gift(138000), events::add);
+            observed.confirm(a, gift(138000), events::add);
+            observed.confirm(a, gift(123000), events::add);
+            observed.confirm(b, gift(400), events::add);
+            observed.confirm(a, gift(200000), events::add);
+            assertEquals(List.of(-60000L), corrections);
+            assertEquals(List.of(gift(198000), gift(400)), events);
+            assertEquals(1, observed.late());
+            assertEquals(3, observed.duplicates());
+        }
+    }
+
+    @Test
     void timerSettlesWithoutFurtherMessages() throws Exception {
         var result = new CompletableFuture<GiftEvent>();
         var shortPolicy = limits(Duration.ofMillis(30));

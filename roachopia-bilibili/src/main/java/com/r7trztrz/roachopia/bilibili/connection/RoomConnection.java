@@ -7,10 +7,12 @@ import com.r7trztrz.roachopia.bilibili.session.PacketListener;
 import com.r7trztrz.roachopia.bilibili.transport.WebSocketTransport;
 import com.r7trztrz.roachopia.core.live.ConnectionPhase;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Traffic;
 import com.r7trztrz.roachopia.core.live.LiveSession;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
@@ -172,6 +174,20 @@ final class RoomConnection implements PacketListener, AutoCloseable {
         if (timer != null) timer.cancel(false);
         request = null;
         transport.close();
+    }
+
+    Traffic traffic() {
+        return new Traffic(transport.receivedMessages(), transport.receivedBytes(),
+                peakMessageBytes(), peakExpandedBytes(), packets.decodedPackets(), businessPackets,
+                packets.unknownPackets(), decodeFailures(), heartbeatsSent(), heartbeatReplies());
+    }
+
+    Duration connectedFor() {
+        return heartbeat == null ? Duration.ZERO : heartbeat.connectedFor();
+    }
+
+    Optional<Duration> sinceHeartbeatReply() {
+        return heartbeat == null ? Optional.empty() : heartbeat.sinceReply();
     }
 
     long heartbeatsSent() {

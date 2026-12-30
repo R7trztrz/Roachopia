@@ -16,6 +16,9 @@ public interface LiveClient extends AutoCloseable {
     /** Initially DISCONNECTED. Safe to read from other threads. */
     ConnectionState state();
 
+    /** Collect a consistent snapshot asynchronously, including after disconnect. */
+    CompletionStage<LiveDiagnostics> diagnostics();
+
     /**
      * Start a fresh session with a listener scoped to this call. Complete only
      * after the first successful room acknowledgement, including after retries.

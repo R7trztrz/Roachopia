@@ -23,6 +23,7 @@ public final class LiveSession {
     private final CompletableFuture<Void> joined = new CompletableFuture<>();
     private volatile ConnectionState state = ConnectionState.DISCONNECTED;
     private Attempt current;
+    private ConnectionPhase phase;
     private String roomId;
     private LiveRoomStatus status;
 
@@ -33,6 +34,23 @@ public final class LiveSession {
 
     public ConnectionState state() {
         return state;
+    }
+
+    public UUID id() {
+        return id;
+    }
+
+    /** Read progress and the last confirmed room on the session dispatcher. */
+    public Optional<ConnectionPhase> phase() {
+        return Optional.ofNullable(phase);
+    }
+
+    public Optional<String> roomId() {
+        return Optional.ofNullable(roomId);
+    }
+
+    public Optional<LiveRoomStatus> roomStatus() {
+        return Optional.ofNullable(status);
     }
 
     public CompletionStage<Void> firstJoin() {
@@ -66,6 +84,7 @@ public final class LiveSession {
 
     private void transition(ConnectionState next) {
         if (state != next) {
+            phase = null;
             state = next;
             listener.onStateChanged(id, next);
         }
@@ -92,7 +111,8 @@ public final class LiveSession {
 
         public void phase(ConnectionPhase phase) {
             if (isConnecting()) {
-                listener.onPhaseChanged(id, Objects.requireNonNull(phase, "phase"));
+                LiveSession.this.phase = Objects.requireNonNull(phase, "phase");
+                listener.onPhaseChanged(id, phase);
             }
         }
 

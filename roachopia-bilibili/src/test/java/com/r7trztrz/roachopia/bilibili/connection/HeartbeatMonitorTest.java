@@ -8,6 +8,7 @@ import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static com.r7trztrz.roachopia.bilibili.protocol.PacketOperation.*;
@@ -31,6 +32,17 @@ class HeartbeatMonitorTest {
 
     private void at(long seconds) {
         now.set(SECONDS.toNanos(seconds));
+    }
+
+    @Test
+    void distinguishesJoinedTimeFromTheLatestValidReply() throws IOException {
+        assertTrue(monitor.sinceReply().isEmpty());
+        monitor.sendIfDue(() -> {});
+        at(4);
+        monitor.accept(packet(HEARTBEAT_REPLY, 4));
+        at(12);
+        assertEquals(Duration.ofSeconds(12), monitor.connectedFor());
+        assertEquals(Duration.ofSeconds(8), monitor.sinceReply().orElseThrow());
     }
 
     @Test

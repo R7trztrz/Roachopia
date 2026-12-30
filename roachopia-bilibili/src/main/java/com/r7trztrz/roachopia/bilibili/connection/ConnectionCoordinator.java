@@ -9,7 +9,9 @@ import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 import com.r7trztrz.roachopia.core.live.*;
 
 import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -41,6 +43,11 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private ChannelEndpoint previous;
     private long canonicalRoom;
     private volatile long totalRetries;
+    private LiveDiagnostics.Traffic completedTraffic = LiveDiagnostics.Traffic.EMPTY;
+    private LiveDiagnostics disconnectedSnapshot;
+    private ReconnectInfo pendingRetry;
+    private LiveConnectionException.Reason lastFailure;
+    private boolean exhausted;
     private ScheduledFuture<?> retryTimer;
     private volatile LiveSession.Attempt waiting;
     private CompletionStage<Void> shutdown;
@@ -63,6 +70,26 @@ public final class ConnectionCoordinator implements AutoCloseable {
         return active == null ? DISCONNECTED : active.state();
     }
 
+    /** Serialize reads with packet delivery. No polling thread or per-packet snapshot allocation. */
+    public synchronized CompletionStage<LiveDiagnostics> diagnostics() {
+        if (closed) return shutdown.thenApply(ignored -> snapshot());
+        return CompletableFuture.supplyAsync(this::snapshot, executors.dispatcher).minimalCompletionStage();
+    }
+
+    private LiveDiagnostics snapshot() {
+        if (disconnectedSnapshot != null) return disconnectedSnapshot;
+        var active = Optional.ofNullable(session);
+        var phase = active.flatMap(LiveSession::phase)
+                .filter(value -> value != ConnectionPhase.WAITING_TO_RETRY || pendingRetry != null);
+        return new LiveDiagnostics(LivePlatform.BILIBILI, active.map(LiveSession::id), state(), phase,
+                active.flatMap(LiveSession::roomId), active.flatMap(LiveSession::roomStatus),
+                socket == null ? Duration.ZERO : socket.connectedFor(),
+                socket == null ? Optional.empty() : socket.sinceHeartbeatReply(),
+                socket == null ? completedTraffic : completedTraffic.plus(socket.traffic()),
+                totalRetries, policy == null ? 0 : policy.consecutiveRetries(),
+                Optional.ofNullable(pendingRetry), Optional.ofNullable(lastFailure), exhausted);
+    }
+
     /** Count started retries only. A cancelled wait never increments this total. */
     public long totalRetries() {
         return totalRetries;
@@ -74,7 +101,12 @@ public final class ConnectionCoordinator implements AutoCloseable {
             if (state() != DISCONNECTED && state() != FAILED) {
                 throw new IllegalStateException("Already connecting or connected");
             }
+            Objects.requireNonNull(listener);
             request = Objects.requireNonNull(next);
+            disconnectedSnapshot = null;
+            completedTraffic = LiveDiagnostics.Traffic.EMPTY;
+            lastFailure = null;
+            exhausted = false;
             policy = new ReconnectPolicy(System::nanoTime);
             previous = null;
             canonicalRoom = 0;
@@ -121,11 +153,13 @@ public final class ConnectionCoordinator implements AutoCloseable {
 
     private void failed(LiveSession.Attempt attempt, LiveConnectionException.Reason reason) {
         if (attempt != current) return;
+        lastFailure = reason;
         var reservation = policy.reserve(reason);
         if (reservation.isEmpty()) {
             current = null;
             releaseAttempt();
-            attempt.fail(reason, policy.exhausted(reason));
+            exhausted = policy.exhausted(reason);
+            attempt.fail(reason, exhausted);
             return;
         }
 
@@ -133,6 +167,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
         var next = attempt.retry().orElseThrow();
         current = next;
         releaseAttempt();
+        pendingRetry = info;
         waiting = next;
         retryTimer = executors.dispatcher.schedule(() -> resume(next),
                 info.delay().toNanos(), TimeUnit.NANOSECONDS);
@@ -143,6 +178,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private boolean resume(LiveSession.Attempt expected) {
         if (expected == null || expected != waiting || expected != current) return false;
         waiting = null;
+        pendingRetry = null;
         retryTimer.cancel(false);
         retryTimer = null;
         totalRetries++;
@@ -158,7 +194,10 @@ public final class ConnectionCoordinator implements AutoCloseable {
 
     private void releaseAttempt() {
         if (initialization != null) initialization.cancel();
-        if (socket != null) socket.close();
+        if (socket != null) {
+            socket.close();
+            completedTraffic = completedTraffic.plus(socket.traffic());
+        }
         initialization = null;
         socket = null;
     }
@@ -168,10 +207,13 @@ public final class ConnectionCoordinator implements AutoCloseable {
         current = null;
         session.beginDisconnect();
         waiting = null;
+        pendingRetry = null;
         if (retryTimer != null) retryTimer.cancel(false);
         retryTimer = null;
         releaseAttempt();
         session.disconnected();
+        disconnectedSnapshot = snapshot();
+        session = null;
         request = null;
     }
 

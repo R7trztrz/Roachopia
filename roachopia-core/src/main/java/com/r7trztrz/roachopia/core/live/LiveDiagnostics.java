@@ -1,0 +1,55 @@
+package com.r7trztrz.roachopia.core.live;
+
+import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
+
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Immutable point-in-time view of one logical connection. Traffic survives
+ * retries and disconnect until another explicit connect. Times describe only
+ * the currently acknowledged transport. Never include credentials or payloads.
+ *
+ * @author Simon Tian
+ */
+public record LiveDiagnostics(
+        LivePlatform platform,
+        Optional<UUID> sessionId,
+        ConnectionState state,
+        Optional<ConnectionPhase> phase,
+        Optional<String> roomId,
+        Optional<LiveRoomStatus> roomStatus,
+        Duration connectedFor,
+        Optional<Duration> sinceHeartbeatReply,
+        Traffic traffic,
+        long totalRetries,
+        int consecutiveRetries,
+        Optional<ReconnectInfo> pendingRetry,
+        Optional<LiveConnectionException.Reason> lastFailure,
+        boolean retriesExhausted
+) {
+    /**
+     * Wire bytes include incomplete fragments. Message counts are complete
+     * messages only. Peaks are per message, including nested expansions.
+     *
+     * @author Simon Tian
+     */
+    public record Traffic(
+            long receivedMessages, long receivedBytes, long peakMessageBytes, long peakExpandedBytes,
+            long decodedPackets, long businessPackets, long unknownPackets, long decodeFailures,
+            long heartbeatsSent, long heartbeatReplies
+    ) {
+        public static final Traffic EMPTY = new Traffic(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+        /** Combine disjoint attempts. Peak values are never additive. */
+        public Traffic plus(Traffic next) {
+            return new Traffic(receivedMessages + next.receivedMessages, receivedBytes + next.receivedBytes,
+                    Math.max(peakMessageBytes, next.peakMessageBytes),
+                    Math.max(peakExpandedBytes, next.peakExpandedBytes),
+                    decodedPackets + next.decodedPackets, businessPackets + next.businessPackets,
+                    unknownPackets + next.unknownPackets, decodeFailures + next.decodeFailures,
+                    heartbeatsSent + next.heartbeatsSent, heartbeatReplies + next.heartbeatReplies);
+        }
+    }
+}

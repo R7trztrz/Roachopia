@@ -37,6 +37,8 @@ public final class WebSocketTransport implements AutoCloseable {
     private WebSocket socket;
     private boolean sending;
     private volatile boolean closed;
+    private long receivedBytes;
+    private long receivedMessages;
     private long currentBytes;
     private long peakBytes;
 
@@ -106,8 +108,17 @@ public final class WebSocketTransport implements AutoCloseable {
         return peakBytes;
     }
 
+    public long receivedBytes() {
+        return receivedBytes;
+    }
+
+    public long receivedMessages() {
+        return receivedMessages;
+    }
+
     private void receive(ByteBuffer data, boolean last) {
         if (closed) return;
+        receivedBytes += data.remaining();
         currentBytes += data.remaining();
         peakBytes = Math.max(peakBytes, currentBytes);
         try {
@@ -116,6 +127,7 @@ public final class WebSocketTransport implements AutoCloseable {
                 requestNext();
                 return;
             }
+            receivedMessages++;
             currentBytes = 0;
             listener.onMessage(message.get()).whenCompleteAsync((ignored, failure) -> {
                 if (failure == null) requestNext();

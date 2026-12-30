@@ -102,6 +102,11 @@ class ConnectionCoordinatorTest {
             assertEquals(i, info.attempt());
             assertEquals(NETWORK, info.reason());
             assertEquals(ConnectionState.RECONNECTING, owner.state());
+            var waiting = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+            assertEquals(ConnectionPhase.WAITING_TO_RETRY, waiting.phase().orElseThrow());
+            assertEquals(info, waiting.pendingRetry().orElseThrow());
+            assertEquals(i - 1, waiting.totalRetries());
+            assertEquals(i, waiting.consecutiveRetries());
             assertFalse(first.isDone());
             assertTrue(owner.retryNow().toCompletableFuture().get(3, SECONDS));
         }
@@ -110,6 +115,11 @@ class ConnectionCoordinatorTest {
         assertEquals(NETWORK, terminal.reason());
         assertTrue(terminal.retriesExhausted());
         assertTrue(probe.exhausted);
+        var failed = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+        assertTrue(failed.retriesExhausted());
+        assertEquals(NETWORK, failed.lastFailure().orElseThrow());
+        assertTrue(failed.pendingRetry().isEmpty());
+        assertEquals(5, failed.totalRetries());
         assertEquals(6, calls.get());
         assertEquals(1, probe.sessions.stream().distinct().count());
         assertFalse(owner.retryNow().toCompletableFuture().join());
@@ -135,6 +145,9 @@ class ConnectionCoordinatorTest {
             var join = owner.connect(REQUEST, probe).toCompletableFuture();
             acknowledge(first);
             join.get(3, SECONDS);
+            var initial = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+            assertEquals(1, initial.traffic().receivedMessages());
+            assertTrue(initial.sinceHeartbeatReply().isEmpty());
             first.peer.get().close(1011, "service unavailable");
             var info = probe.retries.poll(3, SECONDS);
             assertNotNull(info);
@@ -150,9 +163,29 @@ class ConnectionCoordinatorTest {
             assertEquals(List.of(ConnectionState.CONNECTING, ConnectionState.CONNECTED,
                     ConnectionState.RECONNECTING, ConnectionState.CONNECTED), probe.states);
             assertFalse(probe.failure.isDone());
+            var restored = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+            assertEquals(initial.sessionId(), restored.sessionId());
+            assertEquals(2, restored.traffic().receivedMessages());
+            assertEquals(2, restored.traffic().heartbeatsSent());
+            assertEquals(2 * initial.traffic().receivedBytes(), restored.traffic().receivedBytes());
+            assertEquals(initial.traffic().peakMessageBytes(), restored.traffic().peakMessageBytes());
+            assertEquals(1, initial.traffic().receivedMessages());
+            assertFalse(restored.toString().contains("test-"));
             second.peer.get().close(1008, "policy");
             assertEquals(ACCESS_DENIED, probe.failure.get(3, SECONDS));
             assertFalse(join.isCompletedExceptionally());
+            var ended = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+            assertEquals(restored.traffic(), ended.traffic());
+            assertEquals(ACCESS_DENIED, ended.lastFailure().orElseThrow());
+            owner.disconnect().toCompletableFuture().get(3, SECONDS);
+            assertEquals(ended.traffic(), owner.diagnostics().toCompletableFuture().get(3, SECONDS).traffic());
+            status = 403;
+            assertThrows(ExecutionException.class,
+                    () -> owner.connect(REQUEST, probe).toCompletableFuture().get(3, SECONDS));
+            var fresh = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+            assertEquals(LiveDiagnostics.Traffic.EMPTY, fresh.traffic());
+            assertEquals(0, fresh.totalRetries());
+            assertNotEquals(ended.sessionId(), fresh.sessionId());
             assertTrue(probe.retries.isEmpty());
         } finally {
             owner.disconnect().toCompletableFuture().get(3, SECONDS);

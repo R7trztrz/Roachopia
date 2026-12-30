@@ -6,6 +6,8 @@ import com.r7trztrz.roachopia.bilibili.protocol.PacketOperation;
 import com.r7trztrz.roachopia.bilibili.protocol.PacketVersion;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 
+import java.time.Duration;
+import java.util.Optional;
 import java.util.function.LongSupplier;
 
 import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.TIMEOUT;
@@ -21,6 +23,7 @@ final class HeartbeatMonitor {
     private static final long INTERVAL = SECONDS.toNanos(25);
     private static final long LIFETIME = SECONDS.toNanos(55);
     private final LongSupplier clock;
+    private final long started;
     private long lastHealthy;
     private long lastSent;
     private long sent;
@@ -28,7 +31,8 @@ final class HeartbeatMonitor {
 
     HeartbeatMonitor(LongSupplier clock) {
         this.clock = clock;
-        lastHealthy = clock.getAsLong();
+        started = clock.getAsLong();
+        lastHealthy = started;
     }
 
     /** A delayed dispatcher sends once rather than replaying missed intervals. */
@@ -65,6 +69,14 @@ final class HeartbeatMonitor {
         long now = clock.getAsLong();
         if (now - lastHealthy >= LIFETIME) throw new LiveConnectionException(TIMEOUT);
         return now;
+    }
+
+    Duration connectedFor() {
+        return Duration.ofNanos(clock.getAsLong() - started);
+    }
+
+    Optional<Duration> sinceReply() {
+        return replies == 0 ? Optional.empty() : Optional.of(Duration.ofNanos(clock.getAsLong() - lastHealthy));
     }
 
     long sent() {

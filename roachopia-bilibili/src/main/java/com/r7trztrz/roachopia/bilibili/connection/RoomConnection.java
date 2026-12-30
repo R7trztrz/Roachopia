@@ -30,6 +30,8 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
 final class RoomConnection implements PacketListener, AutoCloseable {
     private static final Duration ACK_TIMEOUT = Duration.ofSeconds(10);
     private final LiveSession.Attempt attempt;
+    private final Runnable joined;
+    private final Consumer<LiveConnectionException.Reason> failure;
     private final ScheduledExecutorService dispatcher;
     private final PacketDispatcher packets;
     private final WebSocketTransport transport;
@@ -51,6 +53,20 @@ final class RoomConnection implements PacketListener, AutoCloseable {
 
     RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
                    ScheduledExecutorService dispatcher, Duration timeout, LongSupplier clock) {
+        this(attempt, http, worker, dispatcher, timeout, clock, () -> {}, attempt::fail);
+    }
+
+    RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
+                   ScheduledExecutorService dispatcher, Runnable joined,
+                   Consumer<LiveConnectionException.Reason> failure) {
+        this(attempt, http, worker, dispatcher, ACK_TIMEOUT, System::nanoTime, joined, failure);
+    }
+
+    private RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
+                           ScheduledExecutorService dispatcher, Duration timeout, LongSupplier clock,
+                           Runnable joined, Consumer<LiveConnectionException.Reason> failure) {
+        this.joined = joined;
+        this.failure = failure;
         this.attempt = attempt;
         this.dispatcher = dispatcher;
         this.timeout = timeout;
@@ -100,6 +116,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
             close();
             return;
         }
+        joined.run();
         heartbeat = new HeartbeatMonitor(clock);
         // The reply can reach the dispatcher before the send completion callback.
         joinWrite.thenRun(this::heartbeatTick);
@@ -145,7 +162,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     public void onFailure(LiveConnectionException.Reason reason) {
         if (closed) return;
         close();
-        attempt.fail(reason);
+        failure.accept(reason);
     }
 
     @Override

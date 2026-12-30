@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.bilibili.room.AnonymousChannelRequests;
 import com.r7trztrz.roachopia.bilibili.room.ChannelDiscovery;
+import com.r7trztrz.roachopia.bilibili.room.ChannelEndpoint;
 import com.r7trztrz.roachopia.bilibili.room.RoomDiscovery;
 import com.r7trztrz.roachopia.core.live.ConnectionPhase;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
@@ -14,7 +15,6 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -34,10 +34,9 @@ public final class ConnectionInitializer implements AutoCloseable {
     private final ChannelDiscovery channels;
     private final Duration timeout;
     private final LongSupplier clock;
-    private final ScheduledThreadPoolExecutor dispatcher = new ScheduledThreadPoolExecutor(1,
-            work -> new Thread(work, "bilibili-dispatch"));
-    private final ThreadPoolExecutor network = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(1), work -> new Thread(work, "bilibili-initialize"));
+    private final ConnectionExecutors owned;
+    private final ScheduledThreadPoolExecutor dispatcher;
+    private final ThreadPoolExecutor network;
     private volatile InitializationTask active;
     private boolean closed;
 
@@ -57,11 +56,22 @@ public final class ConnectionInitializer implements AutoCloseable {
     }
 
     ConnectionInitializer(RoomDiscovery rooms, ChannelDiscovery channels, Duration timeout, LongSupplier clock) {
+        this(rooms, channels, timeout, clock, new ConnectionExecutors(), true);
+    }
+
+    ConnectionInitializer(RoomDiscovery rooms, ChannelDiscovery channels, ConnectionExecutors shared) {
+        this(rooms, channels, Deadline.DEFAULT, System::nanoTime, shared, false);
+    }
+
+    private ConnectionInitializer(RoomDiscovery rooms, ChannelDiscovery channels, Duration timeout,
+                                  LongSupplier clock, ConnectionExecutors threads, boolean standalone) {
+        owned = standalone ? threads : null;
+        dispatcher = threads.dispatcher;
+        network = threads.network;
         this.rooms = Objects.requireNonNull(rooms);
         this.channels = Objects.requireNonNull(channels);
         this.timeout = Objects.requireNonNull(timeout);
         this.clock = Objects.requireNonNull(clock);
-        dispatcher.setRemoveOnCancelPolicy(true);
     }
 
     /** Reuse the same serial dispatcher and idle network worker after HTTP preparation. */
@@ -78,6 +88,11 @@ public final class ConnectionInitializer implements AutoCloseable {
     /** The caller must cancel the previous task before switching rooms. */
     public synchronized InitializationTask start(LiveConnectionRequest request, LiveSession.Attempt attempt,
                                                  int attemptIndex) {
+        return start(request, attempt, attemptIndex, null);
+    }
+
+    synchronized InitializationTask start(LiveConnectionRequest request, LiveSession.Attempt attempt,
+                                          int attemptIndex, ChannelEndpoint previous) {
         Objects.requireNonNull(request);
         Objects.requireNonNull(attempt);
         if (closed || active != null) throw new IllegalStateException("Initializer closed or busy");
@@ -86,11 +101,12 @@ public final class ConnectionInitializer implements AutoCloseable {
         active = task;
         task.timer = dispatcher.schedule(() -> finish(task, null, new LiveConnectionException(TIMEOUT)),
                 timeout.toNanos(), TimeUnit.NANOSECONDS);
-        dispatcher.execute(() -> begin(task, request, attemptIndex));
+        dispatcher.execute(() -> begin(task, request, attemptIndex, previous));
         return task;
     }
 
-    private void begin(InitializationTask task, LiveConnectionRequest request, int index) {
+    private void begin(InitializationTask task, LiveConnectionRequest request, int index,
+                       ChannelEndpoint previous) {
         if (active != task) return;
         if (!task.attempt.isConnecting()) {
             cancel(task);
@@ -104,7 +120,7 @@ public final class ConnectionInitializer implements AutoCloseable {
             var room = rooms.resolve(request.roomId(), remaining(task));
             return () -> submit(task, ConnectionPhase.PREPARING_CHANNEL, () -> {
                 var channel = channels.resolve(room, () -> remaining(task));
-                var plan = new ConnectionPlan(room, channel, channel.endpointForAttempt(index));
+                var plan = new ConnectionPlan(room, channel, channel.endpointForAttempt(index, previous));
                 return () -> finish(task, plan, null);
             });
         });
@@ -217,7 +233,6 @@ public final class ConnectionInitializer implements AutoCloseable {
         if (closed) return;
         closed = true;
         if (active != null) cancel(active);
-        network.shutdownNow();
-        dispatcher.shutdown();
+        if (owned != null) owned.close();
     }
 }

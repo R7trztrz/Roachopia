@@ -21,6 +21,14 @@ class ChannelInfoTest {
     private final ChannelEndpoint b = new ChannelEndpoint("b.chat.bilibili.com", 2245);
 
     @Test
+    void skipsPreviousEndpointAfterReorderingButAllowsSingleHost() {
+        var refreshed = new ChannelInfo(42, List.of(b, a), "fixture");
+        assertEquals(b, refreshed.endpointForAttempt(1, a));
+        assertEquals(a, refreshed.endpointForAttempt(1, b));
+        assertEquals(a, new ChannelInfo(42, List.of(a), "fixture").endpointForAttempt(1, a));
+    }
+
+    @Test
     void normalizesHostAndFixesSchemeAndPath() {
         assertEquals(URI.create("wss://a.bilibili.com:443/sub"), a.uri());
         assertEquals(new ChannelEndpoint("a.BILIBILI.COM", 443), a);

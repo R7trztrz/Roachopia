@@ -41,6 +41,18 @@ public final class ChannelInfo {
         return endpoints.get(attempt % endpoints.size());
     }
 
+    /** A refreshed host list may put the last failed endpoint at the next index. */
+    public ChannelEndpoint endpointForAttempt(int attempt, ChannelEndpoint previous) {
+        var selected = endpointForAttempt(attempt);
+        if (!selected.equals(previous)) return selected;
+        int start = attempt % endpoints.size();
+        for (int offset = 1; offset < endpoints.size(); offset++) {
+            var alternative = endpoints.get((start + offset) % endpoints.size());
+            if (!alternative.equals(previous)) return alternative;
+        }
+        return selected;
+    }
+
     public String token() {
         return token;
     }

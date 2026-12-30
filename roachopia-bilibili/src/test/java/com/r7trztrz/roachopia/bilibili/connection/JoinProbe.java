@@ -1,0 +1,62 @@
+package com.r7trztrz.roachopia.bilibili.connection;
+
+import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
+import com.r7trztrz.roachopia.core.live.*;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Observes public lifecycle metadata only, without retaining event payloads.
+ *
+ * @author Simon Tian
+ */
+final class JoinProbe implements LiveClientListener {
+    final List<ConnectionPhase> phases = new CopyOnWriteArrayList<>();
+    final CompletableFuture<LiveConnectionException.Reason> failure =
+            new CompletableFuture<>();
+    final BlockingQueue<ReconnectInfo> retries = new LinkedBlockingQueue<>();
+    final List<ConnectionState> states = new CopyOnWriteArrayList<>();
+    final List<UUID> sessions = new CopyOnWriteArrayList<>();
+    volatile boolean exhausted;
+    volatile String resolvedRoom;
+
+    @Override
+    public void onPhaseChanged(UUID id, ConnectionPhase phase) {
+        phases.add(phase);
+    }
+
+    @Override
+    public void onStateChanged(UUID id, ConnectionState state) {
+        sessions.add(id);
+        states.add(state);
+    }
+
+    @Override
+    public void onReconnectScheduled(UUID id, ReconnectInfo info) {
+        retries.add(info);
+    }
+
+    @Override
+    public void onFailure(UUID id, LiveConnectionException.Reason reason, boolean retriesExhausted) {
+        exhausted = retriesExhausted;
+        onFailure(id, reason);
+    }
+
+    @Override
+    public void onRoomStatus(UUID id, String room, LiveRoomStatus status) {
+        resolvedRoom = room;
+    }
+
+    @Override
+    public void onEvent(UUID id, LiveEvent event) {}
+
+    @Override
+    public void onFailure(UUID id, LiveConnectionException.Reason reason) {
+        failure.complete(reason);
+    }
+}

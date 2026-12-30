@@ -1,0 +1,80 @@
+package com.r7trztrz.roachopia.bilibili.connection;
+
+import com.r7trztrz.roachopia.bilibili.BilibiliLiveClient;
+import com.r7trztrz.roachopia.core.live.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+
+import static com.r7trztrz.roachopia.core.live.ConnectionState.*;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Opt-in anonymous acceptance test through the platform-neutral client only.
+ * Print public room metadata and aggregate counters, never individual events.
+ *
+ * @author Simon Tian
+ */
+@EnabledIfSystemProperty(named = "roachopia.test.clientRoom", matches = "[1-9][0-9]{0,18}")
+class BilibiliLiveClientLiveTest {
+    @Test
+    void collectsDiagnosticsFromPublicClient() throws Exception {
+        var request = new LiveConnectionRequest(System.getProperty("roachopia.test.clientRoom"),
+                LiveConnectionRequest.Mode.ANONYMOUS);
+        int seconds = Integer.getInteger("roachopia.test.observeSeconds", 10);
+        assertTrue(seconds >= 0 && seconds <= 3600);
+        var probe = new JoinProbe();
+        try (LiveClient client = new BilibiliLiveClient()) {
+            client.connect(request, probe).toCompletableFuture().get(60, SECONDS);
+            var initial = client.diagnostics().toCompletableFuture().get(5, SECONDS);
+            long receivedAtJoin = initial.traffic().receivedMessages();
+            for (int elapsed = 30; elapsed < seconds; elapsed += 30) {
+                SECONDS.sleep(30);
+                var point = client.diagnostics().toCompletableFuture().get(5, SECONDS);
+                assertEquals(initial.sessionId(), point.sessionId());
+                System.out.printf("LIVE_PROGRESS elapsed=%ds state=%s retries=%d %s%n",
+                        elapsed, point.state(), point.totalRetries(), point.traffic());
+            }
+            if (seconds > 0) SECONDS.sleep((seconds - 1) % 30 + 1);
+            var sample = client.diagnostics().toCompletableFuture().get(5, SECONDS);
+            assertEquals(CONNECTED, sample.state());
+            assertEquals(probe.resolvedRoom, sample.roomId().orElseThrow());
+            assertEquals(probe.sessions.get(0), sample.sessionId().orElseThrow());
+            assertTrue(sample.phase().isEmpty());
+            var traffic = sample.traffic();
+            assertEquals(initial.sessionId(), sample.sessionId());
+            assertEquals(receivedAtJoin, initial.traffic().receivedMessages());
+            assertTrue(traffic.receivedMessages() >= receivedAtJoin);
+            assertTrue(traffic.decodedPackets() >= 1);
+            if (seconds >= 35 && sample.totalRetries() == initial.totalRetries()) {
+                assertTrue(traffic.heartbeatReplies() >= 2);
+            }
+            if (seconds >= 10) {
+                assertTrue(traffic.heartbeatReplies() > 0);
+                assertTrue(sample.sinceHeartbeatReply().isPresent());
+            }
+            System.out.printf("LIVE_SAMPLE room=%s status=%s connected=%ds retries=%d %s%n",
+                    sample.roomId().orElseThrow(), sample.roomStatus().orElseThrow(),
+                    sample.connectedFor().toSeconds(), sample.totalRetries(), traffic);
+            client.disconnect().toCompletableFuture().get(5, SECONDS);
+            var end = client.diagnostics().toCompletableFuture().get(5, SECONDS);
+            assertEquals(DISCONNECTED, end.state());
+            assertEquals(sample.sessionId(), end.sessionId());
+            assertTrue(end.traffic().receivedBytes() >= traffic.receivedBytes());
+            String next = System.getProperty("roachopia.test.switchRoom");
+            if (next != null) {
+                assertTrue(next.matches("[1-9][0-9]{0,18}"));
+                var other = new LiveConnectionRequest(next, LiveConnectionRequest.Mode.ANONYMOUS);
+                client.connect(other, new JoinProbe()).toCompletableFuture().get(60, SECONDS);
+                var switched = client.diagnostics().toCompletableFuture().get(5, SECONDS);
+                assertEquals(CONNECTED, switched.state());
+                assertNotEquals(end.sessionId(), switched.sessionId());
+                assertNotEquals(end.roomId(), switched.roomId());
+                System.out.printf("LIVE_SWITCH room=%s status=%s%n",
+                        switched.roomId().orElseThrow(), switched.roomStatus().orElseThrow());
+                client.disconnect().toCompletableFuture().get(5, SECONDS);
+                assertEquals(DISCONNECTED, client.state());
+            }
+        }
+    }
+}

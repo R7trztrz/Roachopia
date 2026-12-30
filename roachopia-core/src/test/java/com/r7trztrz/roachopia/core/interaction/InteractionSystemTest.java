@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.core.interaction;
 
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
+import com.r7trztrz.roachopia.core.interaction.event.GiftKind;
 import com.r7trztrz.roachopia.core.interaction.event.GiftPaymentType;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -57,6 +59,52 @@ class InteractionSystemTest {
         assertTrue(system.accept(chat).isEmpty());
         assertTrue(system.accept(paid(98)).isEmpty());
         assertEquals(1, system.accept(paid(1)).orElseThrow().count());
+    }
+
+    @Test
+    void creditsHostValueOnceEvenWhenTheViewerPaidLess() {
+        var system = new InteractionSystem(new InteractionRules(1, 100));
+        var gift = new GiftEvent(viewer, "flower", "flower", 2, 2_000, GiftPaymentType.PAID,
+                GiftKind.NORMAL, OptionalLong.of(1_200));
+        assertEquals(1_200, gift.actualPaidAmount().orElseThrow());
+        assertEquals(20, system.accept(gift).orElseThrow().count());
+    }
+
+    @Test
+    void blindBoxCreditsTheRewardRegardlessOfPurchaseCost() {
+        var system = new InteractionSystem(new InteractionRules(1, 1_000));
+        var reward = new GiftEvent(viewer, "reward", "reward", 1, 50_000, GiftPaymentType.PAID,
+                GiftKind.BLIND_BOX, OptionalLong.of(1_000));
+        assertEquals(50, system.accept(reward).orElseThrow().count());
+        var lowValue = new GiftEvent(viewer, "reward", "reward", 1, 50, GiftPaymentType.PAID,
+                GiftKind.BLIND_BOX, OptionalLong.of(1_000));
+        assertTrue(system.accept(lowValue).isEmpty());
+        assertEquals(1, system.accept(paid(950)).orElseThrow().count());
+    }
+
+    @Test
+    void allGiftKindsShareProgressAndOnlyTheCrossingViewerGetsCredit() {
+        var system = new InteractionSystem(new InteractionRules(1, 1_000));
+        for (var kind : new GiftKind[]{GiftKind.NORMAL, GiftKind.BLIND_BOX, GiftKind.SUPER_CHAT, GiftKind.GUARD}) {
+            var gift = new GiftEvent(viewer, "g", "gift", 1, 225, GiftPaymentType.PAID, kind, OptionalLong.empty());
+            assertTrue(system.accept(gift).isEmpty());
+        }
+        var anonymous = metadata(LiveUser.anonymous());
+        var trigger = new GiftEvent(anonymous, "g", "gift", 1, 150, GiftPaymentType.PAID,
+                GiftKind.INTERACTIVE, OptionalLong.empty());
+        var request = system.accept(trigger).orElseThrow();
+        assertEquals(1, request.count());
+        assertEquals(SpawnOrigin.from(trigger), request.origin());
+        assertTrue(request.origin().userId().isEmpty());
+        assertEquals(1, system.accept(paid(950)).orElseThrow().count());
+    }
+
+    @Test
+    void actualPaymentIsNeverAFallbackForMissingInteractionValue() {
+        var system = new InteractionSystem(InteractionRules.DEFAULT);
+        var gift = new GiftEvent(viewer, "g", "gift", 1, 0, GiftPaymentType.PAID,
+                GiftKind.BLIND_BOX, OptionalLong.of(Long.MAX_VALUE));
+        assertTrue(system.accept(gift).isEmpty());
     }
 
     @Test

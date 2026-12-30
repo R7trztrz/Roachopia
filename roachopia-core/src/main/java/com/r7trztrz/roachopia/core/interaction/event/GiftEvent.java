@@ -1,31 +1,46 @@
 package com.r7trztrz.roachopia.core.interaction.event;
 
 import java.util.Objects;
+import java.util.OptionalLong;
 
 /**
- * One gift entry, possibly one of several in a single platform message.
- * Total value is already aggregated across the quantity, in thousandths of a yuan.
- * Non-monetary currencies are not convertible by default.
+ * One normalized gift entry. Both amounts are totals for the entire quantity,
+ * in thousandths of a yuan. The adapter supplies the host-side value (for a
+ * blind box, the opened reward) and resolves any receipts before submission.
+ * Actual payment is optional and must never be inferred from the gift value.
  *
  * @author Simon Tian
  */
 public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftName, long quantity,
-                        long totalValue, GiftPaymentType paymentType) implements LiveEvent {
+                        long totalValue, GiftPaymentType paymentType, GiftKind kind,
+                        OptionalLong actualPaidAmount) implements LiveEvent {
+
+    /** Ordinary gift without independent evidence of the amount paid. */
+    public GiftEvent(LiveEventMetadata metadata, String giftId, String giftName, long quantity,
+                     long totalValue, GiftPaymentType paymentType) {
+        this(metadata, giftId, giftName, quantity, totalValue, paymentType, GiftKind.NORMAL, OptionalLong.empty());
+    }
+
     public GiftEvent {
         Objects.requireNonNull(metadata, "metadata");
         giftId = Objects.requireNonNull(giftId, "giftId").strip();
         Objects.requireNonNull(giftName, "giftName");
         Objects.requireNonNull(paymentType, "paymentType");
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(actualPaidAmount, "actualPaidAmount");
         if (giftId.isEmpty() || giftName.isBlank()) {
             throw new IllegalArgumentException("Gift ID and name must not be blank");
         }
-        if (quantity <= 0 || totalValue < 0) {
-            throw new IllegalArgumentException("Expected positive quantity and non-negative total value");
+        if (quantity <= 0 || totalValue < 0 || actualPaidAmount.orElse(0) < 0) {
+            throw new IllegalArgumentException("Expected positive quantity and non-negative amounts");
+        }
+        if (paymentType == GiftPaymentType.FREE && actualPaidAmount.orElse(0) > 0) {
+            throw new IllegalArgumentException("A free gift cannot have a positive payment");
         }
     }
 
-    /** Only confirmed payments contribute to the default monetary threshold. */
-    public long paidValue() {
+    /** Only confirmed paid gifts contribute their normalized value to the shared threshold. */
+    public long interactionValue() {
         return paymentType == GiftPaymentType.PAID ? totalValue : 0;
     }
 }

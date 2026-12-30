@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.bilibili.event;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.ReconciliationPolicy;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Commands;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
@@ -43,6 +44,10 @@ public final class CommandDispatcher implements AutoCloseable {
 
     public Gifts gifts() {
         return gifts.snapshot(known.getOrDefault("SEND_GIFT", 0L), known.getOrDefault("SEND_GIFT_V2", 0L));
+    }
+
+    public BlindBoxes blindBoxes() {
+        return gifts.blindBoxes();
     }
 
     public Reconciliation reconciliation() {

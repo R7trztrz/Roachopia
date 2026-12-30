@@ -2,10 +2,12 @@ package com.r7trztrz.roachopia.bilibili.event;
 
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.EventKey;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
+import com.r7trztrz.roachopia.core.interaction.event.BlindBoxInfo;
 import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 
 import java.util.OptionalLong;
@@ -40,13 +42,18 @@ final class GiftEventMapper {
 
     private final Counts ordinary = new Counts();
     private final Counts rewards = new Counts();
-    private long missingIds;
+    private long missingIds, missingRewardPrices, missingBoxMetadata;
     private long decodeFailures, timestampFallbacks, blindBatches;
 
     Gifts snapshot(long v1, long v2) {
         return new Gifts(v1, v2, ordinary.items, ordinary.paid, ordinary.free, ordinary.unknown,
                 missingIds, ordinary.invalidItems,
                 decodeFailures, orders.amountConflicts(), timestampFallbacks, blindBatches);
+    }
+
+    BlindBoxes blindBoxes() {
+        return new BlindBoxes(blindBatches, rewards.items, rewards.paid, rewards.free, rewards.unknown,
+                missingRewardPrices, missingBoxMetadata, rewards.invalidItems);
     }
 
     GiftEventMapper(SessionOrders orders) {
@@ -59,10 +66,14 @@ final class GiftEventMapper {
             return;
         }
         var counts = batch.blind() ? rewards : ordinary;
-        if (batch.blind()) blindBatches++;
+        if (batch.blind()) {
+            blindBatches++;
+            if (batch.blindBox().orElseThrow().equals(BlindBoxInfo.EMPTY)) missingBoxMetadata++;
+        }
         counts.items += batch.items().size() + batch.invalidItems();
         counts.invalidItems += batch.invalidItems();
         for (var item : batch.items()) {
+            if (batch.blind() && item.price().isEmpty()) missingRewardPrices++;
             var valuation = GiftValuation.calculate(item, batch.blind(), orders);
             if (valuation.isEmpty()) {
                 counts.invalidItems++;

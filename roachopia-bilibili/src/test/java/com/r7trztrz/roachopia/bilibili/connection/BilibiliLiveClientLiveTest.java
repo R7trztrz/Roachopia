@@ -72,6 +72,9 @@ class BilibiliLiveClientLiveTest {
                     chats.danmakuEvents() + chats.invalidDanmaku());
             assertEquals(chats.danmakuEvents(), probe.chats);
             assertEquals(chats.anonymousDanmaku(), probe.anonymous);
+            var boxes = end.blindBoxes();
+            assertEquals(boxes.paid() + boxes.free() + boxes.unknown(), probe.boxes);
+            System.out.printf("LIVE_BLIND_BOXES %s gold=%s%n", boxes, probe.boxGold);
             var gifts = end.gifts();
             assertEquals(gifts.paid() + gifts.free() + gifts.unknown(), probe.gifts);
             System.out.printf("LIVE_GIFTS %s duplicate=%d gold=%s%n",

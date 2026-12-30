@@ -26,6 +26,7 @@ public record LiveDiagnostics(
         Traffic traffic,
         Commands commands,
         Gifts gifts,
+        BlindBoxes blindBoxes,
         Reconciliation reconciliation,
         long totalRetries,
         int consecutiveRetries,
@@ -34,7 +35,7 @@ public record LiveDiagnostics(
         boolean retriesExhausted
 ) {
     /**
-     * Ordinary gift counters only. Item counts include replays, while paid, free
+     * Gift notifications span both kinds. Ordinary item counts include replays, while paid, free
      * and unknown count deliveries. No viewer or transaction data is retained.
      *
      * @author Simon Tian
@@ -42,6 +43,15 @@ public record LiveDiagnostics(
     public record Gifts(long v1Notifications, long v2Notifications, long items, long paid, long free,
                         long unknown, long missingIds, long invalidItems, long v2DecodeFailures,
                         long amountConflicts, long timestampFallbacks, long blindBatches) {}
+
+    /**
+     * Box inputs include replays. Payment counts include only delivered rewards.
+     * Missing metadata counts batches with no usable original box fields.
+     *
+     * @author Simon Tian
+     */
+    public record BlindBoxes(long batches, long items, long paid, long free, long unknown,
+                             long missingRewardPrices, long missingBoxMetadata, long invalidItems) {}
 
     /**
      * Session totals and the current pending count. No order or viewer identifiers.

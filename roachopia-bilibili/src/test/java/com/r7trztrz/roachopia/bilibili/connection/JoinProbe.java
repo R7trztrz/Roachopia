@@ -27,6 +27,8 @@ final class JoinProbe implements LiveClientListener {
     volatile boolean exhausted;
     volatile String resolvedRoom;
     volatile long gifts;
+    volatile long boxes;
+    volatile java.math.BigInteger boxGold = java.math.BigInteger.ZERO;
     volatile java.math.BigInteger gold = java.math.BigInteger.ZERO;
     volatile long chats;
     volatile long anonymous;
@@ -62,8 +64,14 @@ final class JoinProbe implements LiveClientListener {
     @Override
     public void onEvent(UUID id, LiveEvent event) {
         if (event instanceof GiftEvent gift) {
-            gifts++;
-            gold = gold.add(java.math.BigInteger.valueOf(gift.interactionValue()));
+            var value = java.math.BigInteger.valueOf(gift.interactionValue());
+            if (gift.blindBox().isPresent()) {
+                boxes++;
+                boxGold = boxGold.add(value);
+            } else {
+                gifts++;
+                gold = gold.add(value);
+            }
             if (!id.equals(sessions.get(0)) || !gift.metadata().roomId().equals(resolvedRoom)) invalidDelivery = true;
         }
         if (event instanceof DanmakuEvent chat) {

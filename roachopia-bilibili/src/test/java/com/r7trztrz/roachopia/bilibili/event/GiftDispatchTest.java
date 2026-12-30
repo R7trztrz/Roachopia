@@ -122,6 +122,14 @@ class GiftDispatchTest {
         gold("\"blind_gift\":{},\"tid\":1,\"price\":1");
         send("SEND_GIFT_V2", boxes(reward("missing", 2, null, 10000)));
         assertEquals(List.of(FREE, PAID, UNKNOWN), events.stream().map(GiftEvent::paymentType).toList());
+        var stats = dispatcher.blindBoxes();
+        assertEquals(4, stats.batches());
+        assertEquals(3, stats.missingBoxMetadata());
+        assertEquals(1, stats.invalidItems());
+        assertEquals(1, stats.missingRewardPrices());
+        assertEquals(1, stats.free());
+        assertEquals(1, stats.unknown());
+        assertEquals(1, stats.paid());
         assertEquals(2, events.stream().mapToLong(GiftEvent::interactionValue).sum());
         assertEquals(1, dispatcher.reconciliation().amountOverflows());
     }
@@ -138,6 +146,10 @@ class GiftDispatchTest {
         send("SEND_GIFT_V2", batch);
         assertEquals(4, events.size());
         assertEquals(13, events.stream().mapToLong(GiftEvent::quantity).sum());
+        assertEquals(3, dispatcher.blindBoxes().batches());
+        assertEquals(7, dispatcher.blindBoxes().items());
+        assertEquals(4, dispatcher.blindBoxes().paid());
+        assertEquals(0, dispatcher.gifts().paid());
         assertEquals(53100, events.stream().mapToLong(GiftEvent::interactionValue).sum());
         assertEquals(3, dispatcher.reconciliation().duplicateGifts());
         for (var gift : events) {

@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.bilibili.connection;
 
 import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
+import com.r7trztrz.roachopia.bilibili.room.AnonymousChannelRequests;
 import com.r7trztrz.roachopia.bilibili.room.ChannelDiscovery;
 import com.r7trztrz.roachopia.bilibili.room.RoomDiscovery;
 import com.r7trztrz.roachopia.core.live.ConnectionPhase;
@@ -38,6 +39,12 @@ public final class ConnectionInitializer implements AutoCloseable {
             new LinkedBlockingQueue<>(1), work -> new Thread(work, "bilibili-initialize"));
     private volatile InitializationTask active;
     private boolean closed;
+
+    /** Prepare an anonymous connection without starting a WebSocket or logging in. */
+    public static ConnectionInitializer anonymous() {
+        var http = new BilibiliHttpClient();
+        return new ConnectionInitializer(http, new AnonymousChannelRequests(http));
+    }
 
     /** Use one transport for both lookups. The trusted adapter supplies a fresh authorized request. */
     public ConnectionInitializer(BilibiliHttpClient http, ChannelDiscovery.RequestFactory requests) {

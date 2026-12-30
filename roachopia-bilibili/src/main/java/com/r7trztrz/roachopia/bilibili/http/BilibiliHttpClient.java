@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -24,6 +25,7 @@ import java.util.concurrent.TimeoutException;
  * @author Simon Tian
  */
 public final class BilibiliHttpClient {
+    static final URI GUEST_NAVIGATION = URI.create("https://api.bilibili.com/x/web-interface/nav");
     static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
@@ -70,7 +72,7 @@ public final class BilibiliHttpClient {
         try {
             // Bound the complete response, including stalls after the headers have arrived.
             var response = pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
-            return parse(response.body());
+            return parse(response.body(), request.uri());
         } catch (InterruptedException cancelled) {
             pending.cancel(true);
             throw cancelled;
@@ -90,8 +92,17 @@ public final class BilibiliHttpClient {
         }
     }
 
+    /** Fetch public navigation metadata without account credentials. */
+    public JsonNode guestNavigation(Duration remaining) throws BilibiliApiException, InterruptedException {
+        return get(HttpRequest.newBuilder(GUEST_NAVIGATION).GET().build(), remaining);
+    }
+
     /** Validate the envelope only. Different endpoints have different data shapes. */
     static JsonNode parse(byte[] body) throws BilibiliApiException {
+        return parse(body, null);
+    }
+
+    static JsonNode parse(byte[] body, URI endpoint) throws BilibiliApiException {
         JsonNode root;
         try {
             root = JSON.readTree(body);
@@ -102,7 +113,9 @@ public final class BilibiliHttpClient {
         if (!code.isIntegralNumber() || !code.canConvertToInt()) {
             throw BilibiliApiException.response(200, Reason.PROTOCOL);
         }
-        if (code.intValue() != 0) {
+        // Anonymous navigation may return public metadata alongside the logged-out status.
+        boolean loggedOutGuest = GUEST_NAVIGATION.equals(endpoint) && code.intValue() == -101;
+        if (code.intValue() != 0 && !loggedOutGuest) {
             throw BilibiliApiException.platform(code.intValue());
         }
         return root;

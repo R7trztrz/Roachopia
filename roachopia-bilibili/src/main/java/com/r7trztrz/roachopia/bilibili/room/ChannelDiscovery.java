@@ -26,7 +26,8 @@ public final class ChannelDiscovery {
      */
     @FunctionalInterface
     public interface RequestFactory {
-        HttpRequest create(long roomId) throws BilibiliApiException, InterruptedException;
+        HttpRequest create(long roomId, Supplier<Duration> remaining)
+                throws BilibiliApiException, InterruptedException;
     }
 
     private final BilibiliHttpClient http;
@@ -45,7 +46,7 @@ public final class ChannelDiscovery {
     public ChannelInfo resolve(RoomInfo room, Supplier<Duration> remaining)
             throws BilibiliApiException, InterruptedException {
         long roomId = room.roomId();
-        var request = requests.create(roomId);
+        var request = requests.create(roomId, remaining);
         return parse(roomId, http.get(request, remaining.get()).path("data"));
     }
 

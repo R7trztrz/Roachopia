@@ -80,7 +80,7 @@ class ConnectionInitializerTest implements LiveClientListener {
             }
         });
         server.start();
-        initializer = create(this::request, Deadline.DEFAULT);
+        initializer = create((id, remaining) -> request(id), Deadline.DEFAULT);
     }
 
     private ConnectionInitializer create(ChannelDiscovery.RequestFactory factory, Duration budget) {
@@ -254,7 +254,7 @@ class ConnectionInitializerTest implements LiveClientListener {
     void requestPreparationConsumesBudgetAndRetryGetsFreshTime() throws Exception {
         initializer.close();
         var preparations = new AtomicInteger();
-        initializer = create(id -> {
+        initializer = create((id, remaining) -> {
             if (preparations.incrementAndGet() == 1) clock.addAndGet(SECONDS.toNanos(30));
             return request(id);
         }, Deadline.DEFAULT);
@@ -272,7 +272,7 @@ class ConnectionInitializerTest implements LiveClientListener {
             if (phase == PREPARING_CHANNEL) serial.set(Thread.currentThread());
         };
         initializer = new ConnectionInitializer(LoopbackRooms.at(http, server.getAddress().getPort()),
-                new ChannelDiscovery(http, this::request), Deadline.DEFAULT, () -> {
+                new ChannelDiscovery(http, (id, remaining) -> request(id)), Deadline.DEFAULT, () -> {
                     // The serial thread checks time again just before claiming the prepared plan.
                     if (Thread.currentThread() == serial.get() && channelCalls.get() == 1) {
                         entered.countDown();
@@ -314,7 +314,7 @@ class ConnectionInitializerTest implements LiveClientListener {
     @Test
     void watchdogStopsABlockedWorker() throws Exception {
         initializer.close();
-        initializer = create(this::request, Duration.ofSeconds(1));
+        initializer = create((id, remaining) -> request(id), Duration.ofSeconds(1));
         stall = "/room";
         var task = initializer.start(GUEST, attempt, 0);
         assertTrue(entered.await(3, SECONDS));

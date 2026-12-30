@@ -36,7 +36,7 @@ class ChannelDiscoveryHttpTest {
     @BeforeEach
     void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        discovery = new ChannelDiscovery(new BilibiliHttpClient(), id -> {
+        discovery = new ChannelDiscovery(new BilibiliHttpClient(), (id, remaining) -> {
             requests.incrementAndGet();
             assertEquals(42, id);
             var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/channel?id=" + id);
@@ -102,7 +102,7 @@ class ChannelDiscoveryHttpTest {
     @Test
     void cancelledPreparationSendsNoRequest() {
         responses(response(1));
-        var cancelled = new ChannelDiscovery(new BilibiliHttpClient(), id -> {
+        var cancelled = new ChannelDiscovery(new BilibiliHttpClient(), (id, remaining) -> {
             throw new InterruptedException();
         });
         assertThrows(InterruptedException.class, () -> cancelled.resolve(ROOM));

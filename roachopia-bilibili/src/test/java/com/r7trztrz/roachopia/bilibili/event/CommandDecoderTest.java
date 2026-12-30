@@ -21,6 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Simon Tian
  */
 class CommandDecoderTest {
+    private final java.util.concurrent.ScheduledExecutorService serial =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+
+    @org.junit.jupiter.api.AfterEach
+    void stopDispatcher() {
+        serial.shutdownNow();
+    }
+
     private BilibiliCommand parse(String json) throws IOException {
         var wire = PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, json.getBytes(UTF_8));
         return CommandDecoder.decode(PacketDecoder.decode(wire).get(0), Instant.EPOCH);
@@ -53,7 +61,7 @@ class CommandDecoderTest {
 
     @Test
     void boundsUnknownNamesAndFreezesSnapshots() throws Exception {
-        var commands = new CommandDispatcher();
+        var commands = new CommandDispatcher(serial);
         for (int i = 0; i < 70; i++) dispatch(commands, parse("{\"cmd\":\"EVENT_" + i + "\"}"));
         var first = commands.snapshot();
         dispatch(commands, parse("{\"cmd\":\"EVENT_0\"}"));

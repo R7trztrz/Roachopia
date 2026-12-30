@@ -25,12 +25,23 @@ public record LiveDiagnostics(
         Optional<Duration> sinceHeartbeatReply,
         Traffic traffic,
         Commands commands,
+        Reconciliation reconciliation,
         long totalRetries,
         int consecutiveRetries,
         Optional<ReconnectInfo> pendingRetry,
         Optional<LiveConnectionException.Reason> lastFailure,
         boolean retriesExhausted
 ) {
+    /**
+     * Session totals and the current pending count. No order or viewer identifiers.
+     *
+     * @author Simon Tian
+     */
+    public record Reconciliation(long duplicateDanmaku, long duplicateGifts, long missingMessageIds,
+                                 int pendingOrders, long confirmedOrders, long timedOutOrders,
+                                 long earlySettlements, long discardedOrders, long lateReceipts,
+                                 long capacityEvictions, long expiredEntries, long amountOverflows) {}
+
     /**
      * Business command counts, separate from binary packet failures. The unknown
      * total includes names omitted by the adapter's safety and capacity limits.

@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.live;
 
+import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 
@@ -91,6 +92,27 @@ public final class LiveSession {
     }
 
     /**
+     * One-shot delivery reserved while joined. It belongs to this session, so
+     * changing attempts cannot lose a confirmed order or redirect it to another room.
+     *
+     * @author Simon Tian
+     */
+    public final class Settlement implements java.util.function.Consumer<GiftEvent> {
+        private boolean used;
+
+        private Settlement() {}
+
+        @Override
+        public void accept(GiftEvent gift) {
+            if (used || (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING)) return;
+            var metadata = gift.metadata();
+            if (platform != metadata.platform() || !roomId.equals(metadata.roomId())) return;
+            used = true;
+            listener.onEvent(id, gift);
+        }
+    }
+
+    /**
      * Handle for exactly one transport attempt within a logical session.
      *
      * @author Simon Tian
@@ -140,14 +162,21 @@ public final class LiveSession {
             }
         }
 
-        public void accept(LiveEvent event) {
-            if (current != this || state != ConnectionState.CONNECTED) {
-                return;
-            }
+        /** Check ownership before an order can affect session-local history. */
+        public boolean accepts(LiveEvent event) {
+            if (!isJoined()) return false;
             var metadata = event.metadata();
-            if (platform == metadata.platform() && roomId.equals(metadata.roomId())) {
-                listener.onEvent(id, event);
-            }
+            return platform == metadata.platform() && roomId.equals(metadata.roomId());
+        }
+
+        /** Reserve only for a verified order observed on this active attempt. */
+        public Settlement reserveSettlement() {
+            if (!isJoined()) throw new IllegalStateException("No active joined attempt");
+            return new Settlement();
+        }
+
+        public void accept(LiveEvent event) {
+            if (accepts(event)) listener.onEvent(id, event);
         }
 
         /** Invalidate this attempt immediately, before scheduling any retry delay. */

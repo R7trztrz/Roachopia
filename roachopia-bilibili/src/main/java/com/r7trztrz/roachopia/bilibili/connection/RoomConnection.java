@@ -58,7 +58,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
 
     RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
                    ScheduledExecutorService dispatcher, Duration timeout, LongSupplier clock) {
-        this(attempt, http, worker, dispatcher, timeout, clock, new CommandDispatcher(), () -> {}, attempt::fail);
+        this(attempt, http, worker, dispatcher, timeout, clock, new CommandDispatcher(dispatcher), () -> {}, attempt::fail);
     }
 
     RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,

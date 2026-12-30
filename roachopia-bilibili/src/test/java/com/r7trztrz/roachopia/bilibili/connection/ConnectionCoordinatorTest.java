@@ -205,6 +205,8 @@ class ConnectionCoordinatorTest {
             assertEquals(1, end.commands().invalidDanmaku());
             assertEquals(2, end.commands().danmakuEvents());
             assertEquals(2, probe.chats);
+            assertEquals(2, end.reconciliation().missingMessageIds());
+            assertEquals(0, end.reconciliation().duplicateDanmaku());
             assertEquals(1, probe.anonymous);
             assertFalse(probe.invalidDelivery);
             assertEquals(1L, end.commands().unknownNames().get("CUSTOM_COMMAND"));

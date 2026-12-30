@@ -1,16 +1,19 @@
 package com.r7trztrz.roachopia.bilibili.event;
 
+import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
+import com.r7trztrz.roachopia.bilibili.event.reconciliation.ReconciliationPolicy;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Commands;
-
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 
 import java.util.HashMap;
-import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
 
 /**
  * Session-scoped routing and bounded counters. Only the serial dispatcher
@@ -18,8 +21,9 @@ import java.util.Map;
  *
  * @author Simon Tian
  */
-public final class CommandDispatcher {
+public final class CommandDispatcher implements AutoCloseable {
     private static final int MAX_UNKNOWN_NAMES = 64;
+    private final SessionOrders orders;
     private final Map<String, Long> known = new HashMap<>();
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
@@ -29,6 +33,19 @@ public final class CommandDispatcher {
     private long anonymousDanmaku;
     private long invalidDanmaku;
     private long timestampFallbacks;
+
+    public CommandDispatcher(ScheduledExecutorService dispatcher) {
+        orders = new SessionOrders(ReconciliationPolicy.DEFAULT, System::nanoTime, dispatcher);
+    }
+
+    public Reconciliation reconciliation() {
+        return orders.snapshot();
+    }
+
+    @Override
+    public void close() {
+        orders.close();
+    }
 
     public void accept(BilibiliCommand command, String roomId, Consumer<LiveEvent> publish) {
         switch (command.type()) {
@@ -59,6 +76,7 @@ public final class CommandDispatcher {
         var metadata = new LiveEventMetadata(LivePlatform.BILIBILI, roomId, Optional.empty(), chat.user(),
                 chat.occurredAt().orElse(command.receivedAt()), command.receivedAt());
         var event = new DanmakuEvent(metadata, chat.content());
+        if (!orders.admit(event)) return;
         danmakuEvents++;
         if (chat.user().isAnonymous()) anonymousDanmaku++;
         if (chat.occurredAt().isEmpty()) timestampFallbacks++;

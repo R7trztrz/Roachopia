@@ -1,0 +1,174 @@
+package com.r7trztrz.roachopia.bilibili.event.reconciliation;
+
+import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
+
+import java.util.LinkedHashMap;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
+
+/**
+ * One serial session's verified order relationships. All writes and timer callbacks
+ * run on the same dispatcher. No viewer, timestamp or amount is used for matching.
+ *
+ * @author Simon Tian
+ */
+public final class PendingOrderBook implements AutoCloseable {
+    /**
+     * A fallback may be enriched but its first deadline and delivery scope never change.
+     *
+     * @author Simon Tian
+     */
+    private record Pending(long start, Optional<GiftEvent> fallback, Consumer<GiftEvent> delivery) {}
+
+    private final LinkedHashMap<OrderKey, Pending> pending = new LinkedHashMap<>();
+    private final BoundedHistory<OrderKey> completed;
+    private final EventDeduplicator history;
+    private final LongSupplier clock;
+    private final ScheduledExecutorService dispatcher;
+    private final int capacity;
+    private final long timeout;
+    private ScheduledFuture<?> timer;
+    private long scheduledStart;
+    private boolean closed;
+    private long confirmed, timedOut, early, discarded, late, duplicates;
+
+    public PendingOrderBook(ReconciliationPolicy policy, LongSupplier clock,
+                            ScheduledExecutorService dispatcher, EventDeduplicator history) {
+        this.clock = Objects.requireNonNull(clock);
+        this.dispatcher = Objects.requireNonNull(dispatcher);
+        this.history = Objects.requireNonNull(history);
+        completed = new BoundedHistory<>(policy.completedCapacity(), policy.completedTtl(), clock);
+        capacity = policy.pendingCapacity();
+        timeout = policy.confirmationTimeout().toNanos();
+    }
+
+    /** An empty fallback means that the initial notification cannot establish a value. */
+    public void register(OrderKey key, Optional<GiftEvent> fallback, Consumer<GiftEvent> delivery) {
+        if (closed) return;
+        Objects.requireNonNull(key);
+        Objects.requireNonNull(delivery);
+        var valid = fallback.filter(event -> event.interactionValue() > 0);
+        long now = clock.getAsLong();
+        expire(now);
+        if (finished(key)) {
+            duplicates++;
+        } else {
+            var existing = pending.get(key);
+            if (existing != null) {
+                if (existing.fallback().isEmpty() && valid.isPresent()) {
+                    pending.put(key, new Pending(existing.start(), valid, existing.delivery()));
+                } else {
+                    duplicates++;
+                }
+            } else {
+                if (pending.size() == capacity) makeSpace();
+                pending.put(key, new Pending(now, valid, delivery));
+            }
+        }
+        schedule();
+    }
+
+    /** A verified receipt can arrive before the original notification. */
+    public void confirm(OrderKey key, GiftEvent receipt, Consumer<GiftEvent> delivery) {
+        if (closed) return;
+        Objects.requireNonNull(key);
+        Objects.requireNonNull(delivery);
+        if (receipt.interactionValue() <= 0) return;
+        expire(clock.getAsLong());
+        if (finished(key)) {
+            late++;
+        } else {
+            var order = pending.remove(key);
+            confirmed++;
+            settle(key, Optional.of(receipt), order == null ? delivery : order.delivery());
+        }
+        schedule();
+    }
+
+    private boolean finished(OrderKey key) {
+        return completed.contains(key) || history.settled(key);
+    }
+
+    private void makeSpace() {
+        for (var entry : pending.entrySet()) {
+            if (entry.getValue().fallback().isPresent()) {
+                early++;
+                finish(entry.getKey());
+                return;
+            }
+        }
+        finish(pending.keySet().iterator().next());
+    }
+
+    private void finish(OrderKey key) {
+        var order = pending.remove(key);
+        settle(key, order.fallback(), order.delivery());
+    }
+
+    private void settle(OrderKey key, Optional<GiftEvent> value, Consumer<GiftEvent> delivery) {
+        // Commit before invoking the listener. Unknown amounts never become paid events.
+        completed.remember(key);
+        if (value.isEmpty()) {
+            discarded++;
+        } else if (history.admit(key.settlementKey())) {
+            delivery.accept(value.orElseThrow());
+        }
+    }
+
+    private void expire(long now) {
+        while (!pending.isEmpty()) {
+            var first = pending.entrySet().iterator().next();
+            if (now - first.getValue().start() < timeout) return;
+            if (first.getValue().fallback().isPresent()) timedOut++;
+            finish(first.getKey());
+        }
+    }
+
+    private void schedule() {
+        if (pending.isEmpty()) {
+            if (timer != null) timer.cancel(false);
+            timer = null;
+            return;
+        }
+        long start = pending.values().iterator().next().start();
+        if (timer != null && scheduledStart == start) return;
+        if (timer != null) timer.cancel(false);
+        scheduledStart = start;
+        long delay = Math.max(0, timeout - (clock.getAsLong() - start));
+        timer = dispatcher.schedule(this::wake, delay, NANOSECONDS);
+    }
+
+    private void wake() {
+        if (closed) return;
+        timer = null;
+        expire(clock.getAsLong());
+        schedule();
+    }
+
+    public int size() { return pending.size(); }
+    public long confirmed() { return confirmed; }
+    public long timedOut() { return timedOut; }
+    public long early() { return early; }
+    public long discarded() { return discarded; }
+    public long late() { return late; }
+    public long duplicates() { return duplicates; }
+    public long expired() { return completed.expired(); }
+    public long evicted() { return completed.evicted(); }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        if (timer != null) timer.cancel(false);
+        timer = null;
+        expire(clock.getAsLong());
+        while (!pending.isEmpty()) finish(pending.keySet().iterator().next());
+        completed.clear();
+    }
+}

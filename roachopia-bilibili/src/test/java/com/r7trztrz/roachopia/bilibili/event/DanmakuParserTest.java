@@ -25,8 +25,16 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Simon Tian
  */
 class DanmakuParserTest {
+    private final java.util.concurrent.ScheduledExecutorService serial =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+
+    @org.junit.jupiter.api.AfterEach
+    void stopDispatcher() {
+        serial.shutdownNow();
+    }
+
     private static final Instant RECEIVED = Instant.parse("2026-01-02T03:04:05Z");
-    private final CommandDispatcher dispatcher = new CommandDispatcher();
+    private final CommandDispatcher dispatcher = new CommandDispatcher(serial);
     private final List<LiveEvent> events = new ArrayList<>();
 
     private BilibiliCommand send(String info) throws IOException {

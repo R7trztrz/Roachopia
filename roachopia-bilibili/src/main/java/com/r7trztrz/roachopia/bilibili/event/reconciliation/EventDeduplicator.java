@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 
+import java.util.OptionalLong;
 import java.util.function.LongSupplier;
 
 import static com.r7trztrz.roachopia.bilibili.event.reconciliation.EventKey.Domain.*;
@@ -15,11 +16,29 @@ import static com.r7trztrz.roachopia.bilibili.event.reconciliation.EventKey.Doma
  * @author Simon Tian
  */
 public final class EventDeduplicator {
-    private final BoundedHistory<EventKey> chats;
-    private final BoundedHistory<EventKey> gifts;
+    private final BoundedHistory<EventKey, Void> chats;
+    private final BoundedHistory<EventKey, OptionalLong> gifts;
     private long duplicateDanmaku;
     private long duplicateGifts;
     private long missingIds;
+    private long amountConflicts;
+
+    long amountConflicts() { return amountConflicts; }
+
+    /** Unknown value can be resolved once without extending the original TTL. */
+    boolean admitGift(EventKey key, OptionalLong amount) {
+        if (gifts.remember(key, amount)) return true;
+        var previous = gifts.rememberedValue(key);
+        if (previous != null && amount.isPresent()) {
+            if (previous.isEmpty()) {
+                gifts.update(key, amount);
+                return true;
+            }
+            if (!previous.equals(amount)) amountConflicts++;
+        }
+        duplicateGifts++;
+        return false;
+    }
 
     public EventDeduplicator(ReconciliationPolicy policy, LongSupplier clock) {
         chats = new BoundedHistory<>(policy.danmakuCapacity(), policy.danmakuTtl(), clock);

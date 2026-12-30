@@ -27,7 +27,7 @@ public final class PendingOrderBook implements AutoCloseable {
     private record Pending(long start, Optional<GiftEvent> fallback, Consumer<GiftEvent> delivery) {}
 
     private final LinkedHashMap<OrderKey, Pending> pending = new LinkedHashMap<>();
-    private final BoundedHistory<OrderKey> completed;
+    private final BoundedHistory<OrderKey, Void> completed;
     private final EventDeduplicator history;
     private final LongSupplier clock;
     private final ScheduledExecutorService dispatcher;

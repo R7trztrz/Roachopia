@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class BoundedHistoryTest {
     private final AtomicLong now = new AtomicLong();
-    private final BoundedHistory<String> history = new BoundedHistory<>(2, Duration.ofNanos(10), now::get);
+    private final BoundedHistory<String, Void> history = new BoundedHistory<>(2, Duration.ofNanos(10), now::get);
 
     @Test
     void duplicatesNeverRefreshAndExpiredKeysLeaveBeforeEviction() {
@@ -28,6 +28,18 @@ class BoundedHistoryTest {
         assertEquals(1, history.expired());
         assertEquals(0, history.evicted());
         assertTrue(history.remember("a"));
+    }
+
+    @Test
+    void confirmationKeepsOriginalDeadline() {
+        var values = new BoundedHistory<String, Long>(2, Duration.ofNanos(10), now::get);
+        values.remember("order", 0L);
+        now.set(9);
+        values.update("order", 100L);
+        assertFalse(values.remember("order", 500L));
+        assertEquals(100L, values.rememberedValue("order"));
+        now.set(10);
+        assertTrue(values.remember("order", 500L));
     }
 
     @Test

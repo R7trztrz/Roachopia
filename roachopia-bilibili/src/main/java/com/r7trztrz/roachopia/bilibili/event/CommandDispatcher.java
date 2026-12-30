@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 public final class CommandDispatcher implements AutoCloseable {
     private static final int MAX_UNKNOWN_NAMES = 64;
     private final SessionOrders orders;
+    private final GiftEventMapper gifts;
     private final Map<String, Long> known = new HashMap<>();
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
@@ -36,6 +37,7 @@ public final class CommandDispatcher implements AutoCloseable {
 
     public CommandDispatcher(ScheduledExecutorService dispatcher) {
         orders = new SessionOrders(ReconciliationPolicy.DEFAULT, System::nanoTime, dispatcher);
+        gifts = new GiftEventMapper(orders);
     }
 
     public Reconciliation reconciliation() {
@@ -61,6 +63,8 @@ public final class CommandDispatcher implements AutoCloseable {
                 known.merge(command.name(), 1L, Long::sum);
                 if (command.type() == BilibiliCommand.Type.DANMAKU) {
                     publishChat(command, roomId, publish);
+                } else if (command.type() == BilibiliCommand.Type.GIFT) {
+                    gifts.accept(command, roomId, publish);
                 }
             }
         }

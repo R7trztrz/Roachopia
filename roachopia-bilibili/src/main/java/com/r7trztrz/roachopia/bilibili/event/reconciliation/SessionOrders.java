@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.bilibili.event.reconciliation;
 
 import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
+import com.r7trztrz.roachopia.core.interaction.event.GiftPaymentType;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.live.LiveSession;
 
@@ -29,6 +30,16 @@ public final class SessionOrders implements AutoCloseable {
 
     public boolean admit(LiveEvent event) {
         return !closed && history.admit(event);
+    }
+
+    public boolean admitGift(GiftEvent gift, EventKey key) {
+        var amount = gift.paymentType() == GiftPaymentType.UNKNOWN
+                ? OptionalLong.empty() : OptionalLong.of(gift.interactionValue());
+        return !closed && history.admitGift(key, amount);
+    }
+
+    public long amountConflicts() {
+        return history.amountConflicts();
     }
 
     /** Check the entire amount before reserving any event identity. */

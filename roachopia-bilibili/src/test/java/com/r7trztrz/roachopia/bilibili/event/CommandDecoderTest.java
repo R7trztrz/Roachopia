@@ -47,7 +47,7 @@ class CommandDecoderTest {
     }
 
     private void dispatch(CommandDispatcher commands, BilibiliCommand command) {
-        commands.accept(command, "42", ignored -> fail("Unexpected event"));
+        CommandFixture.join(commands, ignored -> fail("Unexpected event")).accept(command);
     }
 
     @ParameterizedTest

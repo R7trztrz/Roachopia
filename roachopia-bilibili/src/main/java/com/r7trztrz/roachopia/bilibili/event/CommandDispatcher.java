@@ -8,7 +8,7 @@ import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
-import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
+import com.r7trztrz.roachopia.core.live.LiveSession;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 
@@ -33,6 +33,7 @@ public final class CommandDispatcher implements AutoCloseable {
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
     private long malformed;
+    private boolean closed;
 
     private long danmakuEvents;
     private long anonymousDanmaku;
@@ -64,10 +65,18 @@ public final class CommandDispatcher implements AutoCloseable {
 
     @Override
     public void close() {
+        closed = true;
         orders.close();
     }
 
-    public void accept(BilibiliCommand command, String roomId, Consumer<LiveEvent> publish) {
+    /** Bind once per successful join, never once per packet. */
+    public Consumer<BilibiliCommand> bind(LiveSession.Attempt attempt) {
+        var context = new CommandContext(attempt, orders);
+        return command -> accept(command, context);
+    }
+
+    private void accept(BilibiliCommand command, CommandContext context) {
+        if (closed || !context.active()) return;
         switch (command.type()) {
             case MALFORMED -> malformed++;
             case UNKNOWN -> {
@@ -80,30 +89,30 @@ public final class CommandDispatcher implements AutoCloseable {
             default -> {
                 known.merge(command.name(), 1L, Long::sum);
                 if (command.type() == BilibiliCommand.Type.DANMAKU) {
-                    publishChat(command, roomId, publish);
+                    publishChat(command, context);
                 } else if (command.type() == BilibiliCommand.Type.GIFT) {
-                    gifts.accept(command, roomId, publish);
+                    gifts.accept(command, context);
                 } else if (command.type() == BilibiliCommand.Type.SUPER_CHAT) {
-                    superChats.accept(command, roomId, publish);
+                    superChats.accept(command, context);
                 }
             }
         }
     }
 
-    private void publishChat(BilibiliCommand command, String roomId, Consumer<LiveEvent> publish) {
+    private void publishChat(BilibiliCommand command, CommandContext context) {
         if (!(command.payload() instanceof BilibiliCommand.Chat chat)) {
             invalidDanmaku++;
             return;
         }
         // No verified stable chat identifier is available from this envelope.
-        var metadata = new LiveEventMetadata(LivePlatform.BILIBILI, roomId, Optional.empty(), chat.user(),
+        var metadata = new LiveEventMetadata(LivePlatform.BILIBILI, context.roomId(), Optional.empty(), chat.user(),
                 chat.occurredAt().orElse(command.receivedAt()), command.receivedAt());
         var event = new DanmakuEvent(metadata, chat.content());
         if (!orders.admit(event)) return;
         danmakuEvents++;
         if (chat.user().isAnonymous()) anonymousDanmaku++;
         if (chat.occurredAt().isEmpty()) timestampFallbacks++;
-        publish.accept(event);
+        context.publish(event);
     }
 
     public Commands snapshot() {

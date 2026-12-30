@@ -30,6 +30,8 @@ class SuperChatDispatchTest {
     private final ScheduledExecutorService serial = Executors.newSingleThreadScheduledExecutor();
     private final CommandDispatcher dispatcher = new CommandDispatcher(serial);
     private final List<GiftEvent> events = new ArrayList<>();
+    private final java.util.function.Consumer<BilibiliCommand> route =
+            CommandFixture.join(dispatcher, event -> events.add(assertInstanceOf(GiftEvent.class, event)));
 
     @AfterEach
     void stop() {
@@ -42,7 +44,7 @@ class SuperChatDispatchTest {
         var wire = PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, json.getBytes(UTF_8));
         var parsed = CommandDecoder.decode(PacketDecoder.decode(wire).get(0), Instant.EPOCH);
         assertFalse(parsed.toString().contains("private"));
-        dispatcher.accept(parsed, "42", event -> events.add(assertInstanceOf(GiftEvent.class, event)));
+        route.accept(parsed);
     }
 
     @Test

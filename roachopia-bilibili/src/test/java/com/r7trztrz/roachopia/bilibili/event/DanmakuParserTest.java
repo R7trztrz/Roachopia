@@ -36,12 +36,14 @@ class DanmakuParserTest {
     private static final Instant RECEIVED = Instant.parse("2026-01-02T03:04:05Z");
     private final CommandDispatcher dispatcher = new CommandDispatcher(serial);
     private final List<LiveEvent> events = new ArrayList<>();
+    private final java.util.function.Consumer<BilibiliCommand> route =
+            CommandFixture.join(dispatcher, events::add);
 
     private BilibiliCommand send(String info) throws IOException {
         String json = "{\"cmd\":\"DANMU_MSG:4:0\",\"info\":" + info + "}";
         var wire = PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, json.getBytes(UTF_8));
         var command = CommandDecoder.decode(PacketDecoder.decode(wire).get(0), RECEIVED);
-        dispatcher.accept(command, "42", events::add);
+        route.accept(command);
         return command;
     }
 

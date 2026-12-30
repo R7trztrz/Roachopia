@@ -131,6 +131,12 @@ public final class LiveSession {
             return current == this && state == ConnectionState.CONNECTED;
         }
 
+        /** Only the current acknowledged attempt can bind a command route. */
+        public String joinedRoomId() {
+            if (!isJoined()) throw new IllegalStateException("No active joined room");
+            return roomId;
+        }
+
         public void phase(ConnectionPhase phase) {
             if (isConnecting()) {
                 LiveSession.this.phase = Objects.requireNonNull(phase, "phase");

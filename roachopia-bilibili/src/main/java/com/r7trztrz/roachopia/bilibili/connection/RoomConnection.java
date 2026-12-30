@@ -38,6 +38,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     private final Consumer<LiveConnectionException.Reason> failure;
     private final ScheduledExecutorService dispatcher;
     private final CommandDispatcher commands;
+    private Consumer<BilibiliCommand> route;
     private final PacketDispatcher packets;
     private final WebSocketTransport transport;
     private final LongSupplier clock;
@@ -122,6 +123,7 @@ final class RoomConnection implements PacketListener, AutoCloseable {
             close();
             return;
         }
+        route = commands.bind(attempt);
         joined.run();
         heartbeat = new HeartbeatMonitor(clock);
         // The reply can reach the dispatcher before the send completion callback.
@@ -152,8 +154,9 @@ final class RoomConnection implements PacketListener, AutoCloseable {
 
     @Override
     public void onBusinessMessage(BilibiliCommand command) {
+        if (!isJoined()) return;
         businessPackets++;
-        commands.accept(command, Long.toString(room.roomId()), attempt::accept);
+        route.accept(command);
     }
 
     @Override

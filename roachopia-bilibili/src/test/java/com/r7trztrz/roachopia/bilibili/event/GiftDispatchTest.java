@@ -28,6 +28,8 @@ class GiftDispatchTest {
     private final ScheduledExecutorService serial = Executors.newSingleThreadScheduledExecutor();
     private final CommandDispatcher dispatcher = new CommandDispatcher(serial);
     private final List<GiftEvent> events = new ArrayList<>();
+    private final java.util.function.Consumer<BilibiliCommand> route =
+            CommandFixture.join(dispatcher, event -> events.add((GiftEvent) event));
 
     @AfterEach
     void close() {
@@ -39,7 +41,7 @@ class GiftDispatchTest {
         String json = "{\"cmd\":\"" + name + "\",\"data\":" + data + "}";
         var wire = PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, json.getBytes(UTF_8));
         var command = CommandDecoder.decode(PacketDecoder.decode(wire).get(0), Instant.EPOCH);
-        dispatcher.accept(command, "42", event -> events.add((GiftEvent) event));
+        route.accept(command);
     }
 
     private void gold(String fields) throws IOException {

@@ -4,14 +4,12 @@ import com.r7trztrz.roachopia.bilibili.event.reconciliation.EventKey;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
 import com.r7trztrz.roachopia.core.interaction.event.BlindBoxInfo;
 import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
-import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 
 import java.util.OptionalLong;
-import java.util.function.Consumer;
 
 import static com.r7trztrz.roachopia.core.interaction.event.GiftKind.*;
 
@@ -60,7 +58,7 @@ final class GiftEventMapper {
         this.orders = orders;
     }
 
-    void accept(BilibiliCommand command, String room, Consumer<LiveEvent> publish) {
+    void accept(BilibiliCommand command, CommandContext context) {
         if (!(command.payload() instanceof GiftBatch batch)) {
             decodeFailures++;
             return;
@@ -84,7 +82,7 @@ final class GiftEventMapper {
             var key = item.transaction().map(tid ->
                     new EventKey(EventKey.Domain.GIFT, command.name() + ":" + tid, item.index()));
             var messageId = key.map(id -> id.transactionId() + ":" + id.itemIndex());
-            var metadata = new LiveEventMetadata(LivePlatform.BILIBILI, room, messageId, batch.user(),
+            var metadata = new LiveEventMetadata(LivePlatform.BILIBILI, context.roomId(), messageId, batch.user(),
                     batch.occurredAt().orElse(command.receivedAt()), command.receivedAt());
             String id = item.id() > 0 ? Long.toString(item.id()) : "unknown";
             String name = item.name() == null || item.name().isBlank() ? "Unknown gift" : item.name();
@@ -95,7 +93,7 @@ final class GiftEventMapper {
             if (key.isEmpty()) missingIds++;
             if (batch.occurredAt().isEmpty()) timestampFallbacks++;
             counts.delivered(gift);
-            publish.accept(gift);
+            context.publish(gift);
         }
     }
 }

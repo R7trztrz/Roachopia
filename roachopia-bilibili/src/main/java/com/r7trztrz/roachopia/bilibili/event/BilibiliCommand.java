@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  *
  * @author Simon Tian
  */
-public record BilibiliCommand(Type type, String name, Instant receivedAt, Optional<Chat> chat) {
+public record BilibiliCommand(Type type, String name, Instant receivedAt, CommandPayload payload) {
     private static final Pattern SAFE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
     /**
@@ -30,7 +30,7 @@ public record BilibiliCommand(Type type, String name, Instant receivedAt, Option
      *
      * @author Simon Tian
      */
-    public record Chat(String content, LiveUser user, Optional<Instant> occurredAt) {
+    public record Chat(String content, LiveUser user, Optional<Instant> occurredAt) implements CommandPayload {
         @Override
         public String toString() {
             return "Chat[redacted]";
@@ -38,7 +38,10 @@ public record BilibiliCommand(Type type, String name, Instant receivedAt, Option
     }
 
     public BilibiliCommand {
-        Objects.requireNonNull(chat);
+        Objects.requireNonNull(payload);
+        if (payload instanceof Chat && type != Type.DANMAKU || payload instanceof GiftBatch && type != Type.GIFT) {
+            throw new IllegalArgumentException("Unexpected command payload");
+        }
         Objects.requireNonNull(type);
         Objects.requireNonNull(receivedAt);
         if (!SAFE.matcher(name).matches()) name = "";

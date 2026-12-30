@@ -67,11 +67,10 @@ public final class CommandDispatcher implements AutoCloseable {
     }
 
     private void publishChat(BilibiliCommand command, String roomId, Consumer<LiveEvent> publish) {
-        if (command.chat().isEmpty()) {
+        if (!(command.payload() instanceof BilibiliCommand.Chat chat)) {
             invalidDanmaku++;
             return;
         }
-        var chat = command.chat().orElseThrow();
         // No verified stable chat identifier is available from this envelope.
         var metadata = new LiveEventMetadata(LivePlatform.BILIBILI, roomId, Optional.empty(), chat.user(),
                 chat.occurredAt().orElse(command.receivedAt()), command.receivedAt());

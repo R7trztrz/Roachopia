@@ -29,6 +29,18 @@ class CommandDecoderTest {
         serial.shutdownNow();
     }
 
+    @Test
+    void freezesGiftBatchesAndRejectsMismatchedPayloads() {
+        var items = new java.util.ArrayList<GiftItem>();
+        var batch = new GiftBatch(com.r7trztrz.roachopia.core.interaction.event.LiveUser.anonymous(),
+                java.util.Optional.empty(), false, items, 0);
+        items.add(null);
+        assertTrue(batch.items().isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> batch.items().clear());
+        assertThrows(IllegalArgumentException.class, () -> new BilibiliCommand(
+                BilibiliCommand.Type.DANMAKU, "DANMU_MSG", Instant.EPOCH, batch));
+    }
+
     private BilibiliCommand parse(String json) throws IOException {
         var wire = PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, json.getBytes(UTF_8));
         return CommandDecoder.decode(PacketDecoder.decode(wire).get(0), Instant.EPOCH);

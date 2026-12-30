@@ -7,7 +7,6 @@ import com.r7trztrz.roachopia.bilibili.protocol.Packet;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Optional;
 
 import static com.r7trztrz.roachopia.bilibili.event.BilibiliCommand.Type.*;
 
@@ -38,13 +37,16 @@ public final class CommandDecoder {
                 if (!name.isBlank()) {
                     var type = classify(name);
                     return new BilibiliCommand(type, name, receivedAt,
-                            type == DANMAKU ? DanmakuParser.parse(root) : Optional.empty());
+                            switch (type) {
+                                case DANMAKU -> DanmakuParser.parse(root);
+                                default -> CommandPayload.Empty.INSTANCE;
+                            });
                 }
             }
         } catch (IOException invalid) {
             // Parser exceptions can contain provider data. Report only the category.
         }
-        return new BilibiliCommand(MALFORMED, "", receivedAt, Optional.empty());
+        return new BilibiliCommand(MALFORMED, "", receivedAt, CommandPayload.Empty.INSTANCE);
     }
 
     private static BilibiliCommand.Type classify(String name) {

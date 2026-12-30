@@ -15,10 +15,10 @@ import java.util.Optional;
 final class DanmakuParser {
     private DanmakuParser() {}
 
-    static Optional<BilibiliCommand.Chat> parse(JsonNode root) {
+    static CommandPayload parse(JsonNode root) {
         var info = root.path("info");
         String content = info.path(1).textValue();
-        if (content == null || content.isBlank()) return Optional.empty();
+        if (content == null || content.isBlank()) return CommandPayload.Empty.INSTANCE;
 
         var sender = info.path(2);
         var uid = sender.path(0);
@@ -32,6 +32,6 @@ final class DanmakuParser {
         long millis = time.isIntegralNumber() && time.canConvertToLong() ? time.longValue() : 0;
         Optional<Instant> occurredAt = millis >= 1_000_000_000_000L && millis < 253_402_300_800_000L
                 ? Optional.of(Instant.ofEpochMilli(millis)) : Optional.empty();
-        return Optional.of(new BilibiliCommand.Chat(content, user, occurredAt));
+        return new BilibiliCommand.Chat(content, user, occurredAt);
     }
 }

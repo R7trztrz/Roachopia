@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.transport;
 
+import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
 import com.r7trztrz.roachopia.bilibili.room.ChannelEndpoint;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason;
@@ -150,10 +151,7 @@ public final class WebSocketTransport implements AutoCloseable {
         if (failure instanceof TimeoutException || failure instanceof HttpTimeoutException) return TIMEOUT;
         if (failure instanceof java.net.ProtocolException) return PROTOCOL;
         if (failure instanceof WebSocketHandshakeException rejected) {
-            int status = rejected.getResponse().statusCode();
-            if (status == 429) return RATE_LIMITED;
-            if (status == 401 || status == 403) return ACCESS_DENIED;
-            if (status < 500) return PROTOCOL;
+            return BilibiliApiException.classifyStatus(rejected.getResponse().statusCode());
         }
         return NETWORK;
     }
@@ -199,35 +197,41 @@ public final class WebSocketTransport implements AutoCloseable {
             // The handshake completion requests the first callback after publishing readiness.
         }
 
+        // A peer may finish sending while local shutdown is stopping the dispatcher.
+        private CompletionStage<?> dispatch(WebSocket ws, Runnable callback) {
+            if (closed) return null;
+            try {
+                return CompletableFuture.runAsync(() -> {
+                    if (!closed) callback.run();
+                }, dispatcher);
+            } catch (RejectedExecutionException stopped) {
+                ws.abort();
+                return null;
+            }
+        }
+
         @Override
         public CompletionStage<?> onBinary(WebSocket ws, ByteBuffer data, boolean last) {
             // Keep the JDK buffer valid until the dispatcher has copied the fragment.
-            return CompletableFuture.runAsync(() -> receive(data, last), dispatcher);
+            return dispatch(ws, () -> receive(data, last));
         }
 
         @Override
         public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
-            return CompletableFuture.runAsync(() -> fail(PROTOCOL), dispatcher);
+            return dispatch(ws, () -> fail(PROTOCOL));
         }
 
         @Override
         public CompletionStage<?> onClose(WebSocket ws, int statusCode, String reason) {
-            return CompletableFuture.runAsync(() -> {
-                if (closed) return;
+            return dispatch(ws, () -> {
                 terminate();
                 listener.onClosed(statusCode);
-            }, dispatcher);
+            });
         }
 
         @Override
         public void onError(WebSocket ws, Throwable error) {
-            // A late JDK failure may race the owner's dispatcher shutdown.
-            if (closed) return;
-            try {
-                dispatcher.execute(() -> fail(classify(error)));
-            } catch (RejectedExecutionException stopped) {
-                ws.abort();
-            }
+            dispatch(ws, () -> fail(classify(error)));
         }
     }
 }

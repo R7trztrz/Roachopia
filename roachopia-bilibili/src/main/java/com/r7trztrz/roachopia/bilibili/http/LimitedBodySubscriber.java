@@ -27,21 +27,12 @@ final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]>
     LimitedBodySubscriber(HttpResponse.ResponseInfo info) {
         int status = info.statusCode();
         if (status != 200) {
-            rejection = BilibiliApiException.response(status, classify(status));
+            rejection = BilibiliApiException.response(status, BilibiliApiException.classifyStatus(status));
         } else if (info.headers().firstValueAsLong("Content-Length").orElse(0) > MAX_RESPONSE_BYTES) {
             rejection = BilibiliApiException.response(status, Reason.PROTOCOL);
         } else {
             rejection = null;
         }
-    }
-
-    private static Reason classify(int status) {
-        return switch (status) {
-            case 401, 403 -> Reason.ACCESS_DENIED;
-            case 408, 504 -> Reason.TIMEOUT;
-            case 429 -> Reason.RATE_LIMITED;
-            default -> status >= 500 && status < 600 ? Reason.NETWORK : Reason.PROTOCOL;
-        };
     }
 
     @Override

@@ -15,7 +15,10 @@ import org.junit.jupiter.api.Timeout;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpRequest;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
@@ -41,6 +44,8 @@ class ConnectionCoordinatorTest {
     private final CountDownLatch entered = new CountDownLatch(1);
     private volatile CountDownLatch gate = new CountDownLatch(0);
     private volatile int status = 503;
+    private final Set<Thread> workers = ConcurrentHashMap.newKeySet();
+    private final Set<Thread> dispatchers = ConcurrentHashMap.newKeySet();
     private HttpServer http;
     private ConnectionCoordinator owner;
     private BiConsumer<RoomConnection, ConnectionPlan> open = (socket, plan) -> {
@@ -61,7 +66,8 @@ class ConnectionCoordinatorTest {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                byte[] body = "{\"code\":0,\"data\":{\"room_id\":42,\"live_status\":1}}".getBytes(UTF_8);
+                int room = "id=8".equals(exchange.getRequestURI().getQuery()) ? 43 : 42;
+                byte[] body = "{\"code\":0,\"data\":{\"room_id\":%d,\"live_status\":1}}".formatted(room).getBytes(UTF_8);
                 exchange.sendResponseHeaders(response, body.length);
                 exchange.getResponseBody().write(body);
             }
@@ -82,8 +88,13 @@ class ConnectionCoordinatorTest {
         var client = new BilibiliHttpClient();
         var uri = URI.create("http://127.0.0.1:" + port + "/channel");
         owner = new ConnectionCoordinator(LoopbackRooms.at(client, port),
-                new ChannelDiscovery(client, (id, remaining) -> HttpRequest.newBuilder(uri).build()),
-                (socket, plan) -> open.accept(socket, plan));
+                new ChannelDiscovery(client, (id, remaining) -> {
+                    workers.add(Thread.currentThread());
+                    return HttpRequest.newBuilder(uri).build();
+                }), (socket, plan) -> {
+                    dispatchers.add(Thread.currentThread());
+                    open.accept(socket, plan);
+                });
     }
 
     @AfterEach
@@ -91,6 +102,44 @@ class ConnectionCoordinatorTest {
         owner.close();
         owner.disconnect().toCompletableFuture().get(3, SECONDS);
         http.stop(0);
+    }
+
+    @Test
+    void switchesRoomsWithoutRetainingSocketsTimersOrOwnedThreads() throws Exception {
+        status = 200;
+        var ids = new HashSet<UUID>();
+        for (int i = 0; i < 6; i++) {
+            var peer = new LoopbackSocketServer();
+            peer.start();
+            try {
+                peer.ready.get(3, SECONDS);
+                open = (socket, plan) -> socket.open(plan, peer::connect);
+                var request = new LiveConnectionRequest(i % 2 == 0 ? "7" : "8", LiveConnectionRequest.Mode.ANONYMOUS);
+                var join = owner.connect(request, probe).toCompletableFuture();
+                acknowledge(peer);
+                join.get(3, SECONDS);
+                var sample = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+                assertTrue(ids.add(sample.sessionId().orElseThrow()));
+                assertEquals(i % 2 == 0 ? "42" : "43", sample.roomId().orElseThrow());
+                assertEquals(1, sample.traffic().heartbeatsSent());
+                assertEquals(0, sample.totalRetries());
+                owner.disconnect().toCompletableFuture().get(3, SECONDS);
+                peer.disconnected.get(3, SECONDS);
+                assertEquals(ConnectionState.DISCONNECTED, owner.state());
+            } finally {
+                peer.stop(1000);
+            }
+        }
+        assertTrue(probe.retries.isEmpty());
+        assertFalse(probe.failure.isDone());
+        assertEquals(1, workers.size());
+        assertEquals(1, dispatchers.size());
+        owner.close();
+        owner.disconnect().toCompletableFuture().get(3, SECONDS);
+        for (var thread : List.of(workers.iterator().next(), dispatchers.iterator().next())) {
+            thread.join(2000);
+            assertFalse(thread.isAlive(), thread.getName());
+        }
     }
 
     @Test

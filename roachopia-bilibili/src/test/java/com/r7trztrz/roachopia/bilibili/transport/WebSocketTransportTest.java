@@ -10,6 +10,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -161,19 +163,21 @@ class WebSocketTransportTest implements TransportListener {
         assertFalse(opened.isDone());
     }
 
-    @Test
-    void handshakeRefusalIsNotReportedAsTransientNetworkLoss() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"401,ACCESS_DENIED", "403,ACCESS_DENIED", "404,PROTOCOL", "408,TIMEOUT",
+            "429,RATE_LIMITED", "503,NETWORK", "504,TIMEOUT"})
+    void classifiesHandshakeFailureLikeRoomDiscovery(int status, Reason reason) throws Exception {
         var refusal = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         refusal.createContext("/sub", exchange -> {
             try (exchange) {
-                exchange.sendResponseHeaders(403, -1);
+                exchange.sendResponseHeaders(status, -1);
             }
         });
         refusal.start();
         try {
             var endpoint = URI.create("ws://127.0.0.1:" + refusal.getAddress().getPort() + "/sub");
             dispatcher.submit(() -> transport.open(endpoint)).get(5, SECONDS);
-            assertEquals(Reason.ACCESS_DENIED, terminal.poll(5, SECONDS));
+            assertEquals(reason, terminal.poll(5, SECONDS));
             assertFalse(opened.isDone());
         } finally {
             refusal.stop(0);

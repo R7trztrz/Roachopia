@@ -23,6 +23,16 @@ public final class BilibiliApiException extends IOException {
         this.platformCode = platformCode;
     }
 
+    /** Apply the same retry classification to API responses and failed WebSocket upgrades. */
+    public static Reason classifyStatus(int status) {
+        return switch (status) {
+            case 401, 403 -> Reason.ACCESS_DENIED;
+            case 408, 504 -> Reason.TIMEOUT;
+            case 429 -> Reason.RATE_LIMITED;
+            default -> status >= 500 && status < 600 ? Reason.NETWORK : Reason.PROTOCOL;
+        };
+    }
+
     static BilibiliApiException transport(Reason reason) {
         return new BilibiliApiException(reason, OptionalInt.empty(), OptionalInt.empty());
     }

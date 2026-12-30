@@ -27,6 +27,7 @@ public final class CommandDispatcher implements AutoCloseable {
     private static final int MAX_UNKNOWN_NAMES = 64;
     private final SessionOrders orders;
     private final GiftEventMapper gifts;
+    private final SuperChatMapper superChats;
     private final Map<String, Long> known = new HashMap<>();
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
@@ -40,6 +41,7 @@ public final class CommandDispatcher implements AutoCloseable {
     public CommandDispatcher(ScheduledExecutorService dispatcher) {
         orders = new SessionOrders(ReconciliationPolicy.DEFAULT, System::nanoTime, dispatcher);
         gifts = new GiftEventMapper(orders);
+        superChats = new SuperChatMapper(orders);
     }
 
     public Gifts gifts() {
@@ -75,6 +77,8 @@ public final class CommandDispatcher implements AutoCloseable {
                     publishChat(command, roomId, publish);
                 } else if (command.type() == BilibiliCommand.Type.GIFT) {
                     gifts.accept(command, roomId, publish);
+                } else if (command.type() == BilibiliCommand.Type.SUPER_CHAT) {
+                    superChats.accept(command, roomId, publish);
                 }
             }
         }

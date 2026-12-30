@@ -140,14 +140,25 @@ public final class LiveSession {
             return Optional.of(current);
         }
 
+        /** Publish only for the replacement attempt, never for its predecessor. */
+        public void waitingToRetry(ReconnectInfo info) {
+            if (current != this || state != ConnectionState.RECONNECTING) return;
+            phase(ConnectionPhase.WAITING_TO_RETRY);
+            listener.onReconnectScheduled(id, Objects.requireNonNull(info));
+        }
+
         public void fail(LiveConnectionException.Reason reason) {
+            fail(reason, false);
+        }
+
+        public void fail(LiveConnectionException.Reason reason, boolean retriesExhausted) {
             if (current != this) {
                 return;
             }
-            var failure = new LiveConnectionException(reason);
+            var failure = new LiveConnectionException(reason, retriesExhausted);
             current = null;
             transition(ConnectionState.FAILED);
-            listener.onFailure(id, reason);
+            listener.onFailure(id, reason, retriesExhausted);
             joined.completeExceptionally(failure);
         }
     }

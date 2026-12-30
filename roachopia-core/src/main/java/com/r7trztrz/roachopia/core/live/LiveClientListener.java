@@ -18,6 +18,14 @@ public interface LiveClientListener {
     default void onPhaseChanged(UUID sessionId, ConnectionPhase phase) {
     }
 
+    /** A single notification per scheduled attempt, scoped to the current session. */
+    default void onReconnectScheduled(UUID sessionId, ReconnectInfo info) {}
+
+    /** Retains the actual reason even when the retry budget is exhausted. */
+    default void onFailure(UUID sessionId, LiveConnectionException.Reason reason, boolean retriesExhausted) {
+        onFailure(sessionId, reason);
+    }
+
     /** Includes the resolved room ID, which may differ from a requested alias. */
     void onRoomStatus(UUID sessionId, String roomId, LiveRoomStatus status);
 

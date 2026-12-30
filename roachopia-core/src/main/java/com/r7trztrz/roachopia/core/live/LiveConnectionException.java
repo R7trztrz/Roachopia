@@ -26,10 +26,20 @@ public final class LiveConnectionException extends RuntimeException {
     }
 
     private final Reason reason;
+    private final boolean retriesExhausted;
 
     public LiveConnectionException(Reason reason) {
+        this(reason, false);
+    }
+
+    public LiveConnectionException(Reason reason, boolean retriesExhausted) {
         super(Objects.requireNonNull(reason, "reason").name());
         this.reason = reason;
+        this.retriesExhausted = retriesExhausted;
+    }
+
+    public boolean retriesExhausted() {
+        return retriesExhausted;
     }
 
     public Reason reason() {

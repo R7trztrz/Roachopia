@@ -9,5 +9,6 @@ public enum ConnectionPhase {
     RESOLVING_ROOM,
     PREPARING_CHANNEL,
     OPENING_SOCKET,
-    WAITING_FOR_ACK
+    WAITING_FOR_ACK,
+    WAITING_TO_RETRY
 }

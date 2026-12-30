@@ -30,6 +30,9 @@ public interface LiveClient extends AutoCloseable {
      */
     CompletionStage<Void> disconnect();
 
+    /** Skip only the current backoff. False means there was no pending retry to claim. */
+    CompletionStage<Boolean> retryNow();
+
     /** Permanently stop this client. Repeated calls are safe. */
     @Override
     void close();

@@ -89,7 +89,7 @@ final class GiftEventMapper {
             String id = item.id() > 0 ? Long.toString(item.id()) : "unknown";
             String name = item.name() == null || item.name().isBlank() ? "Unknown gift" : item.name();
             var gift = new GiftEvent(metadata, id, name, item.quantity(), amount.value(), amount.type(),
-                    batch.blind() ? BLIND_BOX : NORMAL, OptionalLong.empty(), batch.blindBox());
+                    batch.blind() ? BLIND_BOX : NORMAL, OptionalLong.empty(), batch.blindBox().map(box -> box));
             boolean admitted = key.isPresent() ? orders.admitGift(gift, key.orElseThrow()) : orders.admit(gift);
             if (!admitted) continue;
             if (key.isEmpty()) missingIds++;

@@ -10,7 +10,7 @@ import java.util.OptionalLong;
  *
  * @author Simon Tian
  */
-public record BlindBoxInfo(Optional<String> giftId, Optional<String> giftName, OptionalLong unitPrice) {
+public record BlindBoxInfo(Optional<String> giftId, Optional<String> giftName, OptionalLong unitPrice) implements GiftDetails {
     public static final BlindBoxInfo EMPTY = new BlindBoxInfo(Optional.empty(), Optional.empty(), OptionalLong.empty());
 
     public BlindBoxInfo {

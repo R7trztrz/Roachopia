@@ -14,13 +14,17 @@ import java.util.OptionalLong;
  */
 public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftName, long quantity,
                         long totalValue, GiftPaymentType paymentType, GiftKind kind,
-                        OptionalLong actualPaidAmount, Optional<BlindBoxInfo> blindBox) implements LiveEvent {
+                        OptionalLong actualPaidAmount, Optional<GiftDetails> details) implements LiveEvent {
 
     /** Preserve callers that only know the event kind. */
     public GiftEvent(LiveEventMetadata metadata, String giftId, String giftName, long quantity,
                      long totalValue, GiftPaymentType paymentType, GiftKind kind, OptionalLong actualPaidAmount) {
         this(metadata, giftId, giftName, quantity, totalValue, paymentType, kind, actualPaidAmount,
-                kind == GiftKind.BLIND_BOX ? Optional.of(BlindBoxInfo.EMPTY) : Optional.empty());
+                switch (kind) {
+                    case BLIND_BOX -> Optional.of(BlindBoxInfo.EMPTY);
+                    case SUPER_CHAT -> Optional.of(SuperChatInfo.EMPTY);
+                    default -> Optional.empty();
+                });
     }
 
     /** Ordinary gift without independent evidence of the amount paid. */
@@ -36,9 +40,13 @@ public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftNa
         Objects.requireNonNull(paymentType, "paymentType");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(actualPaidAmount, "actualPaidAmount");
-        if (Objects.requireNonNull(blindBox).isPresent() != (kind == GiftKind.BLIND_BOX)) {
-            throw new IllegalArgumentException("Box metadata must match the gift kind");
-        }
+        Objects.requireNonNull(details, "details");
+        boolean matches = switch (kind) {
+            case BLIND_BOX -> details.orElse(null) instanceof BlindBoxInfo;
+            case SUPER_CHAT -> details.orElse(null) instanceof SuperChatInfo;
+            default -> details.isEmpty();
+        };
+        if (!matches) throw new IllegalArgumentException("Gift details must match the gift kind");
         if (giftId.isEmpty() || giftName.isBlank()) {
             throw new IllegalArgumentException("Gift ID and name must not be blank");
         }
@@ -48,6 +56,14 @@ public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftNa
         if (paymentType == GiftPaymentType.FREE && actualPaidAmount.orElse(0) > 0) {
             throw new IllegalArgumentException("A free gift cannot have a positive payment");
         }
+    }
+
+    public Optional<BlindBoxInfo> blindBox() {
+        return details.filter(BlindBoxInfo.class::isInstance).map(BlindBoxInfo.class::cast);
+    }
+
+    public Optional<SuperChatInfo> superChat() {
+        return details.filter(SuperChatInfo.class::isInstance).map(SuperChatInfo.class::cast);
     }
 
     /** Only confirmed paid gifts contribute their normalized value to the shared threshold. */

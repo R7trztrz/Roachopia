@@ -24,6 +24,19 @@ class LiveEventTest {
             LivePlatform.BILIBILI, "4000000001", Optional.of("batch:1"), VIEWER, RECEIVED, RECEIVED);
 
     @Test
+    void paidMessageIsTransientAndMustMatchTheKind() {
+        var info = new SuperChatInfo(Optional.of("private message"));
+        var gift = new GiftEvent(METADATA, "sc", "SC", 1, 30000, GiftPaymentType.PAID,
+                GiftKind.SUPER_CHAT, OptionalLong.empty(), Optional.of(info));
+        assertEquals(info, gift.superChat().orElseThrow());
+        assertTrue(gift.blindBox().isEmpty());
+        assertFalse(gift.toString().contains("private message"));
+        assertEquals(SuperChatInfo.EMPTY, new SuperChatInfo(Optional.of(" ")));
+        assertThrows(IllegalArgumentException.class, () -> new GiftEvent(METADATA, "sc", "SC", 1, 30000,
+                GiftPaymentType.PAID, GiftKind.BLIND_BOX, OptionalLong.empty(), Optional.of(info)));
+    }
+
+    @Test
     void separatesRewardValueFromOptionalBoxFields() {
         var box = new BlindBoxInfo(Optional.of(" 42 "), Optional.of(" "), OptionalLong.of(5000));
         var event = new GiftEvent(METADATA, "1", "reward", 2, 500, GiftPaymentType.PAID,

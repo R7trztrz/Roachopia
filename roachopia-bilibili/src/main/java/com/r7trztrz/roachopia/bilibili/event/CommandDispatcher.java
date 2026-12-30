@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 /**
  * Session-scoped routing and bounded counters. Only the serial dispatcher
@@ -29,6 +30,7 @@ public final class CommandDispatcher implements AutoCloseable {
     private final SessionOrders orders;
     private final GiftEventMapper gifts;
     private final SuperChatMapper superChats;
+    private final GuardMapper guards;
     private final Map<String, Long> known = new HashMap<>();
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
@@ -41,7 +43,13 @@ public final class CommandDispatcher implements AutoCloseable {
     private long timestampFallbacks;
 
     public CommandDispatcher(ScheduledExecutorService dispatcher) {
-        orders = new SessionOrders(ReconciliationPolicy.DEFAULT, System::nanoTime, dispatcher);
+        this(dispatcher, ReconciliationPolicy.DEFAULT, System::nanoTime, Boolean.getBoolean("roachopia.dev"));
+    }
+
+    CommandDispatcher(ScheduledExecutorService dispatcher, ReconciliationPolicy policy, LongSupplier clock,
+                      boolean development) {
+        guards = new GuardMapper(development, policy, clock);
+        orders = new SessionOrders(policy, clock, dispatcher, guards);
         gifts = new GiftEventMapper(orders);
         superChats = new SuperChatMapper(orders);
     }
@@ -67,6 +75,7 @@ public final class CommandDispatcher implements AutoCloseable {
     public void close() {
         closed = true;
         orders.close();
+        guards.close();
     }
 
     /** Bind once per successful join, never once per packet. */
@@ -94,6 +103,10 @@ public final class CommandDispatcher implements AutoCloseable {
                     gifts.accept(command, context);
                 } else if (command.type() == BilibiliCommand.Type.SUPER_CHAT) {
                     superChats.accept(command, context);
+                } else if (command.type() == BilibiliCommand.Type.GUARD) {
+                    guards.accept(command, context);
+                } else if (command.payload() instanceof DisplayOrder effect && orders.known(effect.key())) {
+                    guards.recordEcho();
                 }
             }
         }

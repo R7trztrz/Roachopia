@@ -94,7 +94,7 @@ class GuardDecoderTest {
     }
 
     @Test
-    void decodingAloneCannotStartOrSettleAnOrder() throws Exception {
+    void aPurchaseWaitsForItsReceipt() throws Exception {
         var command = decode("GUARD_BUY", """
                 {"guard_level":3,"price":198000,"order_id":"private-order"}
                 """);
@@ -103,8 +103,10 @@ class GuardDecoderTest {
         assertEquals("private-order", purchase.identifier().orElseThrow());
         var serial = Executors.newSingleThreadScheduledExecutor();
         try (var dispatcher = new CommandDispatcher(serial)) {
-            CommandFixture.join(dispatcher, event -> fail("Premature delivery")).accept(command);
-            assertEquals(0, dispatcher.reconciliation().pendingOrders());
+            var events = new java.util.ArrayList<com.r7trztrz.roachopia.core.interaction.event.LiveEvent>();
+            CommandFixture.join(dispatcher, events::add).accept(command);
+            assertTrue(events.isEmpty());
+            assertEquals(1, dispatcher.reconciliation().pendingOrders());
             assertEquals(1L, dispatcher.snapshot().recognized().get("GUARD_BUY"));
         } finally {
             serial.shutdownNow();

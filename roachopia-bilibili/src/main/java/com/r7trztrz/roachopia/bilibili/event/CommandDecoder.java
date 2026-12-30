@@ -40,6 +40,7 @@ public final class CommandDecoder {
                             switch (type) {
                                 case DANMAKU -> DanmakuParser.parse(root);
                                 case SUPER_CHAT -> SuperChatDecoder.decode(name, root.path("data"));
+                                case INTERACTIVE -> DisplayOrder.decode(root.path("data"));
                                 case GUARD -> GuardDecoder.decode(name, root.path("data"));
                                 case GIFT -> name.equals("SEND_GIFT") ? GiftV1Decoder.decode(root.path("data"))
                                         : GiftV2Decoder.decode(root.path("data"));

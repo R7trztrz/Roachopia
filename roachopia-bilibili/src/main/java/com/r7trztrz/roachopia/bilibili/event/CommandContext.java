@@ -36,6 +36,10 @@ final class CommandContext {
         attempt.accept(event);
     }
 
+    Optional<GiftEvent> fallback(OrderKey key) {
+        return orders.fallback(key);
+    }
+
     void register(OrderKey key, Optional<GiftEvent> fallback) {
         orders.register(attempt, key, fallback);
     }

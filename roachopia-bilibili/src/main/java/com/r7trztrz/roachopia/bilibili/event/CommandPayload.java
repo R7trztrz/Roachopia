@@ -5,7 +5,7 @@ package com.r7trztrz.roachopia.bilibili.event;
  *
  * @author Simon Tian
  */
-public sealed interface CommandPayload permits BilibiliCommand.Chat, GiftBatch, CommandPayload.Empty {
+public sealed interface CommandPayload permits BilibiliCommand.Chat, GiftBatch, SuperChatPayload, CommandPayload.Empty {
     /**
      * Payload-free command marker.
      *

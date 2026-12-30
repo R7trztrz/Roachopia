@@ -39,7 +39,8 @@ public final class CommandDecoder {
                     return new BilibiliCommand(type, name, receivedAt,
                             switch (type) {
                                 case DANMAKU -> DanmakuParser.parse(root);
-                                case GIFT -> GiftV1Decoder.decode(root.path("data"));
+                                case GIFT -> name.equals("SEND_GIFT") ? GiftV1Decoder.decode(root.path("data"))
+                                        : GiftV2Decoder.decode(root.path("data"));
                                 default -> CommandPayload.Empty.INSTANCE;
                             });
                 }

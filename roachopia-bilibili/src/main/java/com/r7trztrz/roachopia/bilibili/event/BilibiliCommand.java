@@ -41,7 +41,8 @@ public record BilibiliCommand(Type type, String name, Instant receivedAt, Comman
         Objects.requireNonNull(payload);
         if (payload instanceof Chat && type != Type.DANMAKU
                 || payload instanceof GiftBatch && type != Type.GIFT
-                || payload instanceof SuperChatPayload && type != Type.SUPER_CHAT) {
+                || payload instanceof SuperChatPayload && type != Type.SUPER_CHAT
+                || payload instanceof GuardPayload && type != Type.GUARD) {
             throw new IllegalArgumentException("Unexpected command payload");
         }
         Objects.requireNonNull(type);

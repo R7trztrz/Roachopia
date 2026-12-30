@@ -23,6 +23,23 @@ class LiveEventTest {
     private static final LiveEventMetadata METADATA = new LiveEventMetadata(
             LivePlatform.BILIBILI, "4000000001", Optional.of("batch:1"), VIEWER, RECEIVED, RECEIVED);
 
+    @Test
+    void separatesRewardValueFromOptionalBoxFields() {
+        var box = new BlindBoxInfo(Optional.of(" 42 "), Optional.of(" "), OptionalLong.of(5000));
+        var event = new GiftEvent(METADATA, "1", "reward", 2, 500, GiftPaymentType.PAID,
+                GiftKind.BLIND_BOX, OptionalLong.empty(), Optional.of(box));
+        assertEquals("42", box.giftId().orElseThrow());
+        assertTrue(box.giftName().isEmpty());
+        assertTrue(event.actualPaidAmount().isEmpty());
+        assertEquals(500, event.interactionValue());
+        assertEquals(BlindBoxInfo.EMPTY, new GiftEvent(METADATA, "1", "reward", 1, 0,
+                GiftPaymentType.UNKNOWN, GiftKind.BLIND_BOX, OptionalLong.empty()).blindBox().orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> new BlindBoxInfo(
+                Optional.empty(), Optional.empty(), OptionalLong.of(-1)));
+        assertThrows(IllegalArgumentException.class, () -> new GiftEvent(METADATA, "1", "reward", 1,
+                0, GiftPaymentType.UNKNOWN, GiftKind.NORMAL, OptionalLong.empty(), Optional.of(box)));
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"  ", "0", " 0 "})

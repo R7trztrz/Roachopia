@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.core.interaction.event;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
@@ -13,7 +14,14 @@ import java.util.OptionalLong;
  */
 public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftName, long quantity,
                         long totalValue, GiftPaymentType paymentType, GiftKind kind,
-                        OptionalLong actualPaidAmount) implements LiveEvent {
+                        OptionalLong actualPaidAmount, Optional<BlindBoxInfo> blindBox) implements LiveEvent {
+
+    /** Preserve callers that only know the event kind. */
+    public GiftEvent(LiveEventMetadata metadata, String giftId, String giftName, long quantity,
+                     long totalValue, GiftPaymentType paymentType, GiftKind kind, OptionalLong actualPaidAmount) {
+        this(metadata, giftId, giftName, quantity, totalValue, paymentType, kind, actualPaidAmount,
+                kind == GiftKind.BLIND_BOX ? Optional.of(BlindBoxInfo.EMPTY) : Optional.empty());
+    }
 
     /** Ordinary gift without independent evidence of the amount paid. */
     public GiftEvent(LiveEventMetadata metadata, String giftId, String giftName, long quantity,
@@ -28,6 +36,9 @@ public record GiftEvent(LiveEventMetadata metadata, String giftId, String giftNa
         Objects.requireNonNull(paymentType, "paymentType");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(actualPaidAmount, "actualPaidAmount");
+        if (Objects.requireNonNull(blindBox).isPresent() != (kind == GiftKind.BLIND_BOX)) {
+            throw new IllegalArgumentException("Box metadata must match the gift kind");
+        }
         if (giftId.isEmpty() || giftName.isBlank()) {
             throw new IllegalArgumentException("Gift ID and name must not be blank");
         }

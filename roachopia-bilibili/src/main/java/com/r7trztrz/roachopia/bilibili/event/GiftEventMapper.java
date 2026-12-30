@@ -8,21 +8,44 @@ import com.r7trztrz.roachopia.core.interaction.event.LiveEventMetadata;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 
+import java.util.OptionalLong;
 import java.util.function.Consumer;
 
+import static com.r7trztrz.roachopia.core.interaction.event.GiftKind.*;
+
 /**
- * Serial admission of validated ordinary gifts, independent of the wire format.
+ * Serial admission of validated gifts, independent of the wire format.
  *
  * @author Simon Tian
  */
 final class GiftEventMapper {
     private final SessionOrders orders;
 
-    private long items, paid, free, unknown, missingIds, invalidItems;
+    /**
+     * Track wire entries separately from admitted events for each gift kind.
+     *
+     * @author Simon Tian
+     */
+    private static final class Counts {
+        private long items, paid, free, unknown, invalidItems;
+
+        void delivered(GiftEvent event) {
+            switch (event.paymentType()) {
+                case PAID -> paid++;
+                case FREE -> free++;
+                case UNKNOWN -> unknown++;
+            }
+        }
+    }
+
+    private final Counts ordinary = new Counts();
+    private final Counts rewards = new Counts();
+    private long missingIds;
     private long decodeFailures, timestampFallbacks, blindBatches;
 
     Gifts snapshot(long v1, long v2) {
-        return new Gifts(v1, v2, items, paid, free, unknown, missingIds, invalidItems,
+        return new Gifts(v1, v2, ordinary.items, ordinary.paid, ordinary.free, ordinary.unknown,
+                missingIds, ordinary.invalidItems,
                 decodeFailures, orders.amountConflicts(), timestampFallbacks, blindBatches);
     }
 
@@ -35,16 +58,14 @@ final class GiftEventMapper {
             decodeFailures++;
             return;
         }
-        if (batch.blind()) {
-            blindBatches++;
-            return;
-        }
-        items += batch.items().size() + batch.invalidItems();
-        invalidItems += batch.invalidItems();
+        var counts = batch.blind() ? rewards : ordinary;
+        if (batch.blind()) blindBatches++;
+        counts.items += batch.items().size() + batch.invalidItems();
+        counts.invalidItems += batch.invalidItems();
         for (var item : batch.items()) {
-            var valuation = GiftValuation.ordinary(item, orders);
+            var valuation = GiftValuation.calculate(item, batch.blind(), orders);
             if (valuation.isEmpty()) {
-                invalidItems++;
+                counts.invalidItems++;
                 continue;
             }
             var amount = valuation.orElseThrow();
@@ -56,16 +77,13 @@ final class GiftEventMapper {
                     batch.occurredAt().orElse(command.receivedAt()), command.receivedAt());
             String id = item.id() > 0 ? Long.toString(item.id()) : "unknown";
             String name = item.name() == null || item.name().isBlank() ? "Unknown gift" : item.name();
-            var gift = new GiftEvent(metadata, id, name, item.quantity(), amount.value(), amount.type());
+            var gift = new GiftEvent(metadata, id, name, item.quantity(), amount.value(), amount.type(),
+                    batch.blind() ? BLIND_BOX : NORMAL, OptionalLong.empty(), batch.blindBox());
             boolean admitted = key.isPresent() ? orders.admitGift(gift, key.orElseThrow()) : orders.admit(gift);
             if (!admitted) continue;
             if (key.isEmpty()) missingIds++;
             if (batch.occurredAt().isEmpty()) timestampFallbacks++;
-            switch (gift.paymentType()) {
-                case PAID -> paid++;
-                case FREE -> free++;
-                case UNKNOWN -> unknown++;
-            }
+            counts.delivered(gift);
             publish.accept(gift);
         }
     }

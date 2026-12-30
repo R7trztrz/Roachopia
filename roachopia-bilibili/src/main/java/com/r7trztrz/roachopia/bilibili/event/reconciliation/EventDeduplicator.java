@@ -16,8 +16,15 @@ import static com.r7trztrz.roachopia.bilibili.event.reconciliation.EventKey.Doma
  * @author Simon Tian
  */
 public final class EventDeduplicator {
+    /**
+     * A pending box needs evidence of an opened reward before settlement.
+     *
+     * @author Simon Tian
+     */
+    private record GiftValue(OptionalLong amount, boolean blind) {}
+
     private final BoundedHistory<EventKey, Void> chats;
-    private final BoundedHistory<EventKey, OptionalLong> gifts;
+    private final BoundedHistory<EventKey, GiftValue> gifts;
     private long duplicateDanmaku;
     private long duplicateGifts;
     private long missingIds;
@@ -26,15 +33,19 @@ public final class EventDeduplicator {
     long amountConflicts() { return amountConflicts; }
 
     /** Unknown value can be resolved once without extending the original TTL. */
-    boolean admitGift(EventKey key, OptionalLong amount) {
-        if (gifts.remember(key, amount)) return true;
+    boolean admitGift(EventKey key, OptionalLong amount, boolean blind) {
+        var incoming = new GiftValue(amount, blind);
+        if (gifts.remember(key, incoming)) return true;
         var previous = gifts.rememberedValue(key);
-        if (previous != null && amount.isPresent()) {
-            if (previous.isEmpty()) {
-                gifts.update(key, amount);
+        if (previous != null && previous.amount().isEmpty()) {
+            // An ordinary echo cannot prove the value of a known box reward.
+            if (amount.isPresent() && (!previous.blind() || blind)) {
+                gifts.update(key, incoming);
                 return true;
             }
-            if (!previous.equals(amount)) amountConflicts++;
+            if (blind && !previous.blind()) gifts.update(key, incoming);
+        } else if (previous != null && amount.isPresent() && !previous.amount().equals(amount)) {
+            amountConflicts++;
         }
         duplicateGifts++;
         return false;

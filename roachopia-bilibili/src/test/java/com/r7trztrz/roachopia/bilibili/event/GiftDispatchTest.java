@@ -66,10 +66,9 @@ class GiftDispatchTest {
     }
 
     @Test
-    void rejectsOverflowBeforeAdmissionAndExcludesBlindAndCombo() throws Exception {
+    void rejectsOverflowBeforeAdmissionAndExcludesCombo() throws Exception {
         gold("\"tid\":1,\"price\":" + Long.MAX_VALUE);
         gold("\"tid\":1,\"total_coin\":120");
-        gold("\"blind_gift\":{},\"price\":12");
         send("COMBO_SEND", "{}");
         assertEquals(1, events.size());
         assertEquals(120, events.get(0).interactionValue());
@@ -101,6 +100,77 @@ class GiftDispatchTest {
         assertEquals(1, dispatcher.gifts().invalidItems());
         assertEquals(1, dispatcher.gifts().missingIds());
         assertEquals(1, dispatcher.gifts().timestampFallbacks());
+    }
+
+    @Test
+    void onlyAnOpenedRewardCanConfirmAnUnknownBox() throws Exception {
+        gold("\"tid\":1,\"blind_gift\":{},\"total_coin\":10000");
+        gold("\"tid\":1,\"total_coin\":10000");
+        gold("\"tid\":1,\"price\":5000");
+        gold("\"tid\":1,\"blind_gift\":{},\"price\":120");
+        gold("\"tid\":1,\"blind_gift\":{},\"price\":120");
+        assertEquals(List.of(UNKNOWN, PAID), events.stream().map(GiftEvent::paymentType).toList());
+        assertEquals(240, events.get(1).interactionValue());
+        assertTrue(events.stream().allMatch(event -> event.blindBox().isPresent()));
+        assertEquals(3, dispatcher.reconciliation().duplicateGifts());
+    }
+
+    @Test
+    void zeroAndMissingRewardPricesDifferAndOverflowDoesNotReserveIdentity() throws Exception {
+        gold("\"blind_gift\":{},\"price\":0,\"total_coin\":10000");
+        gold("\"blind_gift\":{},\"tid\":1,\"price\":" + Long.MAX_VALUE);
+        gold("\"blind_gift\":{},\"tid\":1,\"price\":1");
+        send("SEND_GIFT_V2", boxes(reward("missing", 2, null, 10000)));
+        assertEquals(List.of(FREE, PAID, UNKNOWN), events.stream().map(GiftEvent::paymentType).toList());
+        assertEquals(2, events.stream().mapToLong(GiftEvent::interactionValue).sum());
+        assertEquals(1, dispatcher.reconciliation().amountOverflows());
+    }
+
+    @Test
+    void valuesOpenedRewardsAndRejectsBatchReplay() throws Exception {
+        send("SEND_GIFT", """
+                {"giftId":35311,"num":3,"price":2500,"coin_type":"gold","tid":"box-v1","total_coin":15000,
+                 "blind_gift":{"original_gift_name":"Box","original_gift_price":5000}}
+                """);
+        String batch = boxes(reward("blind-1", 1, 2500L, 2500), reward("blind-2", 8, 5200L, 40000),
+                reward("blind-3", 1, 1500L, 1500));
+        send("SEND_GIFT_V2", batch);
+        send("SEND_GIFT_V2", batch);
+        assertEquals(4, events.size());
+        assertEquals(13, events.stream().mapToLong(GiftEvent::quantity).sum());
+        assertEquals(53100, events.stream().mapToLong(GiftEvent::interactionValue).sum());
+        assertEquals(3, dispatcher.reconciliation().duplicateGifts());
+        for (var gift : events) {
+            assertEquals(com.r7trztrz.roachopia.core.interaction.event.GiftKind.BLIND_BOX, gift.kind());
+            assertTrue(gift.actualPaidAmount().isEmpty());
+            assertEquals(5000, gift.blindBox().orElseThrow().unitPrice().orElseThrow());
+        }
+    }
+
+    private static String boxes(byte[]... entries) throws IOException {
+        var buffer = new ByteArrayOutputStream();
+        var wire = CodedOutputStream.newInstance(buffer);
+        wire.writeString(3, "Box");
+        wire.writeUInt64(6, 5000);
+        wire.flush();
+        byte[] box = buffer.toByteArray();
+        buffer.reset();
+        wire.writeByteArray(9, box);
+        wire.flush();
+        buffer.write(GiftV2DecoderTest.batch(entries));
+        return "{\"pb\":\"" + Base64.getEncoder().encodeToString(buffer.toByteArray()) + "\"}";
+    }
+
+    private static byte[] reward(String tid, long quantity, Long price, long total) throws IOException {
+        var buffer = new ByteArrayOutputStream();
+        var wire = CodedOutputStream.newInstance(buffer);
+        wire.writeUInt64(3, quantity);
+        if (price != null) wire.writeUInt64(5, price);
+        wire.writeUInt64(7, total);
+        wire.writeString(8, "gold");
+        wire.writeString(9, tid);
+        wire.flush();
+        return buffer.toByteArray();
     }
 
     @Test

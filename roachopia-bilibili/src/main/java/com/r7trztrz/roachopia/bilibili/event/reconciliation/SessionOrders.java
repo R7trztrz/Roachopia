@@ -35,7 +35,7 @@ public final class SessionOrders implements AutoCloseable {
     public boolean admitGift(GiftEvent gift, EventKey key) {
         var amount = gift.paymentType() == GiftPaymentType.UNKNOWN
                 ? OptionalLong.empty() : OptionalLong.of(gift.interactionValue());
-        return !closed && history.admitGift(key, amount);
+        return !closed && history.admitGift(key, amount, gift.blindBox().isPresent());
     }
 
     public long amountConflicts() {

@@ -105,6 +105,9 @@ class GuardDispatchTest {
         assertEquals(276000, events.get(0).totalValue());
         assertTrue(events.get(0).metadata().user().isAnonymous());
         assertEquals(100, events.get(1).totalValue());
+        assertEquals(2, dispatcher.guards().missingOrderIds());
+        assertEquals(1, dispatcher.guards().ambiguousNotifications());
+        assertEquals(1, dispatcher.guards().potentialMatches());
     }
 
     @Test
@@ -121,6 +124,12 @@ class GuardDispatchTest {
         assertEquals(198000, events.get(0).totalValue());
         assertEquals(GuardSettlement.FALLBACK, events.get(0).guard().orElseThrow().settlement());
         assertEquals(1, dispatcher.reconciliation().lateReceipts());
+        var stats = dispatcher.guards();
+        assertEquals(1, stats.invalidMessages());
+        assertEquals(1, stats.fallbacks());
+        assertEquals(1, stats.lateCorrections());
+        assertEquals(198000, stats.deliveredGold().longValueExact());
+        assertEquals(138000, stats.correctedGold().longValueExact());
     }
 
     @Test
@@ -137,6 +146,38 @@ class GuardDispatchTest {
                 """);
         receipt("123", 1, 138000);
         assertEquals(List.of(GiftKind.NORMAL, GiftKind.GUARD), events.stream().map(GiftEvent::kind).toList());
+        assertEquals(1, dispatcher.guards().displayEchoes());
+    }
+
+    @Test
+    void separatesTierCountsAndRetainsTheDeliveredSnapshot() throws Exception {
+        send(V1, "{\"guard_level\":1,\"payflow_id\":\"one\",\"price\":100}");
+        var before = dispatcher.guards();
+        send(V1, "{\"guard_level\":2,\"payflow_id\":\"two\",\"price\":200}");
+        receipt("three", 1, 300);
+        assertEquals(1, before.delivered());
+        var snapshot = dispatcher.guards();
+        assertEquals(3, snapshot.confirmed());
+        assertEquals(1, snapshot.captains());
+        assertEquals(1, snapshot.admirals());
+        assertEquals(1, snapshot.governors());
+        assertEquals(600, snapshot.correctedGold().longValueExact());
+        assertEquals(snapshot.correctedGold(), snapshot.deliveredGold());
+        assertFalse(snapshot.toString().contains("three"));
+    }
+
+    @Test
+    void mismatchedLateTierCannotConsumeTheOnlyCorrection() throws Exception {
+        buy("first", 1);
+        now.set(SECONDS.toNanos(3));
+        buy("second", 1);
+        send(V1, "{\"guard_level\":1,\"price\":500,\"payflow_id\":\"first\"}");
+        assertEquals(198000, dispatcher.guards().correctedGold().longValueExact());
+        assertEquals(1, dispatcher.guards().ambiguousNotifications());
+        receipt("first", 1, 138000);
+        assertEquals(138000, dispatcher.guards().correctedGold().longValueExact());
+        assertEquals(1, dispatcher.guards().lateCorrections());
+        assertEquals(1, events.size());
     }
 
     @Test

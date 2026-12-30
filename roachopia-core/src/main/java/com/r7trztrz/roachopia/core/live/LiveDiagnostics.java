@@ -2,6 +2,7 @@ package com.r7trztrz.roachopia.core.live;
 
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 
+import java.math.BigInteger;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +29,7 @@ public record LiveDiagnostics(
         Gifts gifts,
         BlindBoxes blindBoxes,
         SuperChats superChats,
+        Guards guards,
         Reconciliation reconciliation,
         long totalRetries,
         int consecutiveRetries,
@@ -63,6 +65,18 @@ public record LiveDiagnostics(
     public record SuperChats(long standardMessages, long japaneseMessages, long deleteNotifications,
                              long delivered, long anonymous, long missingIds, long missingMessages,
                              long invalidMessages, long timestampFallbacks) {}
+
+    /**
+     * Membership notification and order totals. Only development mode observes
+     * potential matches. A late price change never changes deliveredGold.
+     *
+     * @author Simon Tian
+     */
+    public record Guards(long purchaseNotifications, long v1Receipts, long v2Receipts, long delivered,
+                         long captains, long admirals, long governors, long confirmed, long fallbacks,
+                         long missingOrderIds, long invalidMessages, long ambiguousNotifications,
+                         long lateCorrections, long potentialMatches, long displayEchoes,
+                         BigInteger deliveredGold, BigInteger correctedGold) {}
 
     /**
      * Session totals and the current pending count. No order or viewer identifiers.

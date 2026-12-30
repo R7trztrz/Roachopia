@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class JoinProbeTest {
     @Test
-    void separatesAllThreeSourcesAndSumsWithoutWrapping() {
+    void separatesSourcesAndSumsWithoutWrapping() {
         var probe = new JoinProbe();
         var id = UUID.randomUUID();
         probe.sessions.add(id);
@@ -34,6 +34,11 @@ class JoinProbeTest {
         assertEquals(BigInteger.valueOf(53100), probe.boxGold);
         assertEquals(BigInteger.valueOf(80000), probe.superChatGold);
         assertEquals(BigInteger.valueOf(145100), probe.totalGold());
+        probe.onEvent(id, new GiftEvent(metadata, "guard", "Guard", 1, 138000, GiftPaymentType.PAID,
+                GiftKind.GUARD, OptionalLong.empty()));
+        assertEquals(1, probe.guards);
+        assertEquals(BigInteger.valueOf(138000), probe.guardGold);
+        assertEquals(BigInteger.valueOf(283100), probe.totalGold());
         probe.onEvent(id, new GiftEvent(metadata, "1", "normal", 1, Long.MAX_VALUE, GiftPaymentType.PAID));
         assertTrue(probe.totalGold().compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0);
         assertFalse(probe.invalidDelivery);

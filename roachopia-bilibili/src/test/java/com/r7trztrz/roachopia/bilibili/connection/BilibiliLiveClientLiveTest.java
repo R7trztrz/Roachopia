@@ -81,8 +81,15 @@ class BilibiliLiveClientLiveTest {
                     gifts, end.reconciliation().duplicateGifts(), probe.gold);
             assertEquals(end.superChats().delivered(), probe.superChats);
             System.out.printf("LIVE_SUPER_CHATS %s gold=%s%n", end.superChats(), probe.superChatGold);
-            System.out.printf("LIVE_REVENUE ordinary=%s blindBoxes=%s superChats=%s total=%s%n",
-                    probe.gold, probe.boxGold, probe.superChatGold, probe.totalGold());
+            var guards = end.guards();
+            assertEquals(guards.delivered(), probe.guards);
+            assertEquals(guards.deliveredGold(), probe.guardGold);
+            assertEquals(guards.delivered(), guards.confirmed() + guards.fallbacks());
+            assertEquals(guards.delivered(), guards.captains() + guards.admirals() + guards.governors());
+            System.out.printf("LIVE_GUARDS %s%n", guards);
+            var corrected = probe.totalGold().subtract(probe.guardGold).add(guards.correctedGold());
+            System.out.printf("LIVE_REVENUE ordinary=%s blindBoxes=%s superChats=%s guards=%s deliveredGold=%s correctedGold=%s%n",
+                    probe.gold, probe.boxGold, probe.superChatGold, guards.correctedGold(), probe.totalGold(), corrected);
             assertFalse(probe.invalidDelivery);
             System.out.printf("LIVE_CHAT events=%d anonymous=%d identified=%d invalid=%d timeFallbacks=%d%n",
                     probe.chats, probe.anonymous, probe.chats - probe.anonymous,

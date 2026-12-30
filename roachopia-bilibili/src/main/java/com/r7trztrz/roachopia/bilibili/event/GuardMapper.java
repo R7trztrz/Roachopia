@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.bilibili.event;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.ReconciliationPolicy;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SettlementObserver;
 import com.r7trztrz.roachopia.core.interaction.event.*;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Guards;
 
 import java.math.BigInteger;
 import java.util.Locale;
@@ -90,6 +91,12 @@ final class GuardMapper implements SettlementObserver {
         if (kind != GiftKind.GUARD) return;
         correction = correction.add(BigInteger.valueOf(difference));
         corrections++;
+    }
+
+    Guards snapshot(long purchases, long v1, long v2) {
+        return new Guards(purchases, v1, v2, confirmed + fallbacks, captains, admirals, governors,
+                confirmed, fallbacks, missingIds, invalid, ambiguous, corrections,
+                association.potentialMatches(), echoes, deliveredGold, deliveredGold.add(correction));
     }
 
     void recordEcho() {

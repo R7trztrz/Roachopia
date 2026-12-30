@@ -6,6 +6,7 @@ import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Commands;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.SuperChats;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Guards;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.live.LiveSession;
@@ -65,6 +66,11 @@ public final class CommandDispatcher implements AutoCloseable {
     public SuperChats superChats() {
         return superChats.snapshot(known.getOrDefault("SUPER_CHAT_MESSAGE", 0L),
                 known.getOrDefault("SUPER_CHAT_MESSAGE_JPN", 0L), known.getOrDefault(SuperChatDecoder.DELETE, 0L));
+    }
+
+    public Guards guards() {
+        return guards.snapshot(known.getOrDefault("GUARD_BUY", 0L), known.getOrDefault("USER_TOAST_MSG", 0L),
+                known.getOrDefault("USER_TOAST_MSG_V2", 0L));
     }
 
     public Reconciliation reconciliation() {

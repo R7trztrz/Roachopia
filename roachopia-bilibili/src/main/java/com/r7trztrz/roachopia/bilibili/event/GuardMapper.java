@@ -61,7 +61,8 @@ final class GuardMapper implements SettlementObserver {
 
     private static boolean conflicts(GiftEvent original, GuardPayload payload) {
         var user = original.metadata().user();
-        return original.guard().map(guard -> guard.level() != payload.level()).orElse(true)
+        return original.guard().map(guard -> guard.level() != payload.level())
+                .orElse(original.kind() != GiftKind.INTERACTIVE)
                 || (!user.isAnonymous() && !payload.user().isAnonymous() && !user.id().equals(payload.user().id()));
     }
 

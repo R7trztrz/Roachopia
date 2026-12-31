@@ -27,7 +27,15 @@ public final class PendingOrderBook implements AutoCloseable {
      *
      * @author Simon Tian
      */
-    private record Pending(long start, Optional<GiftEvent> fallback, Consumer<GiftEvent> delivery) {}
+    private record Pending(long start, Optional<GiftEvent> fallback, Consumer<GiftEvent> delivery) {
+        boolean accepts(GiftEvent incoming, boolean receipt) {
+            if (fallback.isEmpty()) return true;
+            var current = fallback.orElseThrow();
+            var next = OrderEvidence.of(incoming, receipt);
+            var previous = OrderEvidence.of(current, false);
+            return next.supersedes(previous) || (receipt && current.kind() == incoming.kind());
+        }
+    }
 
     /**
      * Keep the settlement basis without retaining the viewer or the original event.
@@ -83,7 +91,7 @@ public final class PendingOrderBook implements AutoCloseable {
         } else {
             var existing = pending.get(key);
             if (existing != null) {
-                if (existing.fallback().isEmpty() && valid.isPresent()) {
+                if (valid.isPresent() && existing.accepts(valid.orElseThrow(), false)) {
                     pending.put(key, new Pending(existing.start(), valid, existing.delivery()));
                 } else {
                     duplicates++;
@@ -117,9 +125,14 @@ public final class PendingOrderBook implements AutoCloseable {
                 if (difference != 0) observer.corrected(previous.kind(), difference);
             }
         } else {
-            var order = pending.remove(key);
-            confirmed++;
-            settle(key, Optional.of(receipt), order == null ? delivery : order.delivery(), true);
+            var order = pending.get(key);
+            if (order != null && !order.accepts(receipt, true)) {
+                observer.conflict(order.fallback().orElseThrow().kind());
+            } else {
+                pending.remove(key);
+                confirmed++;
+                settle(key, Optional.of(receipt), order == null ? delivery : order.delivery(), true);
+            }
         }
         schedule();
     }

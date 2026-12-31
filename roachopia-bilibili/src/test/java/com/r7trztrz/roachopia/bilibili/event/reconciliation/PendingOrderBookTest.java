@@ -102,6 +102,42 @@ class PendingOrderBookTest {
         assertEquals(List.of(gift(2)), events);
     }
 
+    private static GiftEvent candidate(GiftKind kind, long value) {
+        return new GiftEvent(gift(1).metadata(), "fixture", "gift", 1, value, GiftPaymentType.PAID,
+                kind, java.util.OptionalLong.empty());
+    }
+
+    @Test
+    void strongerEvidenceKeepsTheFirstDeadlineAndDeliveryScope() {
+        var display = candidate(GiftKind.INTERACTIVE, 500);
+        var purchase = candidate(GiftKind.GUARD, 198000);
+        book.register(a, Optional.of(display), events::add);
+        now.set(SECONDS.toNanos(2));
+        book.register(a, Optional.of(purchase), ignored -> fail("Changed delivery scope"));
+        book.register(a, Optional.of(display), ignored -> fail("Downgrade"));
+        assertEquals(purchase, book.fallback(a).orElseThrow());
+        assertEquals(1, book.duplicates());
+        assertEquals(1, serial.getQueue().size());
+        now.set(SECONDS.toNanos(3));
+        book.register(b, Optional.empty(), events::add);
+        assertEquals(List.of(purchase), events);
+        assertEquals(1, book.timedOut());
+    }
+
+    @Test
+    void receiptCanConfirmDisplayImmediatelyAndNeverDowngradeGuard() {
+        var display = candidate(GiftKind.INTERACTIVE, 198000);
+        var guard = candidate(GiftKind.GUARD, 138000);
+        book.register(a, Optional.of(display), events::add);
+        book.confirm(a, guard, ignored -> fail("Changed delivery scope"));
+        book.register(a, Optional.of(display), events::add);
+        book.register(b, Optional.of(guard), events::add);
+        book.confirm(b, display, events::add);
+        assertEquals(Optional.of(guard), book.fallback(b));
+        assertEquals(List.of(guard), events);
+        assertEquals(1, book.confirmed());
+    }
+
     @Test
     void onlyFirstLateConfirmationCanChangeStatistics() {
         var corrections = new ArrayList<Long>();

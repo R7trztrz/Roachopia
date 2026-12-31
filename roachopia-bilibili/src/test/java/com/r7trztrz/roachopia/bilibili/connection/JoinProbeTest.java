@@ -39,6 +39,11 @@ class JoinProbeTest {
         assertEquals(1, probe.guards);
         assertEquals(BigInteger.valueOf(138000), probe.guardGold);
         assertEquals(BigInteger.valueOf(283100), probe.totalGold());
+        probe.onEvent(id, new GiftEvent(metadata, "42", "item", 1, 100, GiftPaymentType.PAID,
+                GiftKind.INTERACTIVE, OptionalLong.empty()));
+        assertEquals(1, probe.interactive);
+        assertEquals(BigInteger.valueOf(100), probe.interactiveGold);
+        assertEquals(BigInteger.valueOf(283200), probe.totalGold());
         probe.onEvent(id, new GiftEvent(metadata, "1", "normal", 1, Long.MAX_VALUE, GiftPaymentType.PAID));
         assertTrue(probe.totalGold().compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0);
         assertFalse(probe.invalidDelivery);

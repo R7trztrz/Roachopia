@@ -88,16 +88,28 @@ class BilibiliLiveClientLiveTest {
             assertEquals(guards.delivered(), guards.confirmed() + guards.fallbacks());
             assertEquals(guards.delivered(), guards.captains() + guards.admirals() + guards.governors());
             System.out.printf("LIVE_GUARDS %s%n", guards);
+            var interactive = end.interactiveGifts();
+            assertEquals(probe.interactive, interactive.delivered());
+            assertEquals(interactive.notifications(), interactive.recognized() + interactive.invalidMessages()
+                    + interactive.missingOrderIds() + interactive.identityConflicts() + interactive.amountConflicts()
+                    + interactive.unsupportedCombos() + interactive.unsupportedBatches()
+                    + interactive.multipleEffects() + interactive.blindDisplays());
+            System.out.printf("LIVE_INTERACTIVE %s gold=%s%n", interactive, probe.interactiveGold);
             var revenue = end.revenue();
+            assertEquals(probe.interactiveGold, revenue.delivered().get(INTERACTIVE));
             assertEquals(probe.gold, revenue.delivered().get(NORMAL));
             assertEquals(probe.boxGold, revenue.delivered().get(BLIND_BOX));
             assertEquals(probe.superChatGold, revenue.delivered().get(SUPER_CHAT));
             assertEquals(probe.guardGold, revenue.delivered().get(GUARD));
             assertEquals(probe.totalGold(), revenue.deliveredGold());
-            var corrected = probe.totalGold().subtract(probe.guardGold).add(guards.correctedGold());
+            var correctedInteractive = revenue.corrected().get(INTERACTIVE);
+            var corrected = probe.gold.add(probe.boxGold).add(probe.superChatGold)
+                    .add(guards.correctedGold()).add(correctedInteractive);
             assertEquals(corrected, revenue.correctedGold());
-            System.out.printf("LIVE_REVENUE ordinary=%s blindBoxes=%s superChats=%s guards=%s deliveredGold=%s correctedGold=%s%n",
-                    probe.gold, probe.boxGold, probe.superChatGold, guards.correctedGold(), probe.totalGold(), corrected);
+            System.out.printf("LIVE_REVENUE ordinary=%s blindBoxes=%s superChats=%s guards=%s interactive=%s "
+                            + "deliveredGold=%s correctedGold=%s%n",
+                    probe.gold, probe.boxGold, probe.superChatGold, guards.correctedGold(), correctedInteractive,
+                    probe.totalGold(), corrected);
             assertFalse(probe.invalidDelivery);
             System.out.printf("LIVE_CHAT events=%d anonymous=%d identified=%d invalid=%d timeFallbacks=%d%n",
                     probe.chats, probe.anonymous, probe.chats - probe.anonymous,

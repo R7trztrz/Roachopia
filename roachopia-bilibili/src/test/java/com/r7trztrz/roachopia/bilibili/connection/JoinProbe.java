@@ -30,6 +30,8 @@ final class JoinProbe implements LiveClientListener {
     volatile long boxes;
     volatile long superChats;
     volatile long guards;
+    volatile long interactive;
+    volatile java.math.BigInteger interactiveGold = java.math.BigInteger.ZERO;
     volatile java.math.BigInteger guardGold = java.math.BigInteger.ZERO;
     volatile java.math.BigInteger superChatGold = java.math.BigInteger.ZERO;
     volatile java.math.BigInteger boxGold = java.math.BigInteger.ZERO;
@@ -66,7 +68,7 @@ final class JoinProbe implements LiveClientListener {
     }
 
     java.math.BigInteger totalGold() {
-        return gold.add(boxGold).add(superChatGold).add(guardGold);
+        return gold.add(boxGold).add(superChatGold).add(guardGold).add(interactiveGold);
     }
 
     @Override
@@ -76,6 +78,9 @@ final class JoinProbe implements LiveClientListener {
             if (gift.kind() == com.r7trztrz.roachopia.core.interaction.event.GiftKind.GUARD) {
                 guards++;
                 guardGold = guardGold.add(value);
+            } else if (gift.kind() == com.r7trztrz.roachopia.core.interaction.event.GiftKind.INTERACTIVE) {
+                interactive++;
+                interactiveGold = interactiveGold.add(value);
             } else if (gift.superChat().isPresent()) {
                 superChats++;
                 superChatGold = superChatGold.add(value);

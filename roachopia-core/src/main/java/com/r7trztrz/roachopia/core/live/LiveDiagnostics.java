@@ -31,6 +31,7 @@ public record LiveDiagnostics(
         BlindBoxes blindBoxes,
         SuperChats superChats,
         Guards guards,
+        InteractiveGifts interactiveGifts,
         Revenue revenue,
         Reconciliation reconciliation,
         long totalRetries,
@@ -39,6 +40,19 @@ public record LiveDiagnostics(
         Optional<LiveConnectionException.Reason> lastFailure,
         boolean retriesExhausted
 ) {
+    /**
+     * Display classifications count notifications, including replays. Guard displays overlap
+     * those classifications. Delivered counts reflect callbacks, not corrected categories.
+     * Reclassified counts pending takeovers, lateReclassifications counts post-delivery moves.
+     *
+     * @author Simon Tian
+     */
+    public record InteractiveGifts(long notifications, long recognized, long delivered, long invalidMessages,
+                                   long missingOrderIds, long identityConflicts, long amountConflicts,
+                                   long unsupportedCombos, long unsupportedBatches, long multipleEffects,
+                                   long blindDisplays, long guardDisplays, long reclassified,
+                                   long lateReclassifications) {}
+
     /**
      * Session values in gold seeds. Corrections never change delivered game events.
      *

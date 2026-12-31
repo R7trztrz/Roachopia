@@ -97,6 +97,10 @@ final class GuardMapper implements SettlementObserver {
                 revenue.corrected().get(GiftKind.GUARD));
     }
 
+    long displayEchoes() {
+        return echoes;
+    }
+
     void recordEcho() {
         echoes++;
     }

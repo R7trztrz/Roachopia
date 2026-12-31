@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.live.LiveDiagnostics.SuperChats;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Guards;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.InteractiveGifts;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Revenue;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
@@ -34,6 +35,7 @@ public final class CommandDispatcher implements AutoCloseable {
     private final SuperChatMapper superChats;
     private final GuardMapper guards;
     private final RevenueTracker revenue;
+    private final InteractiveMapper interactive = new InteractiveMapper();
     private final Map<String, Long> known = new HashMap<>();
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
@@ -52,7 +54,7 @@ public final class CommandDispatcher implements AutoCloseable {
     CommandDispatcher(ScheduledExecutorService dispatcher, ReconciliationPolicy policy, LongSupplier clock,
                       boolean development) {
         guards = new GuardMapper(development, policy, clock);
-        revenue = new RevenueTracker(guards);
+        revenue = new RevenueTracker(guards, interactive);
         orders = new SessionOrders(policy, clock, dispatcher, revenue);
         gifts = new GiftEventMapper(orders);
         superChats = new SuperChatMapper(orders);
@@ -74,6 +76,10 @@ public final class CommandDispatcher implements AutoCloseable {
     public Guards guards() {
         return guards.snapshot(known.getOrDefault("GUARD_BUY", 0L), known.getOrDefault("USER_TOAST_MSG", 0L),
                 known.getOrDefault("USER_TOAST_MSG_V2", 0L), revenue());
+    }
+
+    public InteractiveGifts interactiveGifts() {
+        return interactive.snapshot(known.getOrDefault("REVENUE_DISPLAY_EFFECT", 0L), guards.displayEchoes());
     }
 
     public Revenue revenue() {
@@ -118,8 +124,10 @@ public final class CommandDispatcher implements AutoCloseable {
                     superChats.accept(command, context);
                 } else if (command.type() == BilibiliCommand.Type.GUARD) {
                     guards.accept(command, context);
-                } else if (command.payload() instanceof DisplayOrder effect && effect.key().filter(orders::knownGuard).isPresent()) {
-                    guards.recordEcho();
+                } else if (command.payload() instanceof DisplayOrder effect) {
+                    boolean guardDisplay = effect.key().filter(orders::knownGuard).isPresent();
+                    if (guardDisplay) guards.recordEcho();
+                    interactive.accept(command, effect, context, guardDisplay);
                 }
             }
         }

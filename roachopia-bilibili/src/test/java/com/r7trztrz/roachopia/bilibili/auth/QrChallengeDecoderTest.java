@@ -45,6 +45,18 @@ class QrChallengeDecoderTest {
     }
 
     @Test
+    void acceptsCurrentScanTargetWithoutMixingHostAndPathPairs() throws Exception {
+        String current = URL.replace("passport.bilibili.com/h5-app/passport/login/scan",
+                "account.bilibili.com/h5/account-h5/auth/scan-web");
+        try (var challenge = QrChallengeDecoder.decode(response(current, KEY), id, 0)) {
+            assertEquals(current, QrCodeEncoderTest.decode(challenge.code(0)));
+        }
+        reject(response(current.replace("account.bilibili.com", "passport.bilibili.com"), KEY));
+        reject(response(URL.replace("passport.bilibili.com", "account.bilibili.com"), KEY));
+        reject(response(current.replace("account.bilibili.com", "account.bilibili.com.invalid"), KEY));
+    }
+
+    @Test
     void invalidationIsIdempotent() {
         var challenge = QrChallengeDecoder.decode(response(URL, KEY), id, 0);
         challenge.close();

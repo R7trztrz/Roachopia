@@ -31,8 +31,7 @@ final class QrChallengeDecoder {
         try {
             URI uri = new URI(url);
             if (!"https".equalsIgnoreCase(uri.getScheme())
-                    || !"passport.bilibili.com".equalsIgnoreCase(uri.getRawAuthority())
-                    || !"/h5-app/passport/login/scan".equals(uri.getRawPath())
+                    || !isScanTarget(uri)
                     || uri.getRawFragment() != null || uri.getRawQuery() == null) {
                 throw invalid();
             }
@@ -51,6 +50,14 @@ final class QrChallengeDecoder {
             throw invalid();
         }
         return new QrChallenge(loginId, issuedAt, key, QrCodeEncoder.encode(url));
+    }
+
+    /** Keep each observed host bound to its own scan route, including the earlier web flow. */
+    private static boolean isScanTarget(URI uri) {
+        String authority = uri.getRawAuthority();
+        String path = uri.getRawPath();
+        return ("account.bilibili.com".equalsIgnoreCase(authority) && "/h5/account-h5/auth/scan-web".equals(path))
+                || ("passport.bilibili.com".equalsIgnoreCase(authority) && "/h5-app/passport/login/scan".equals(path));
     }
 
     private static LoginException invalid() {

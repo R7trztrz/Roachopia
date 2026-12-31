@@ -1,0 +1,71 @@
+.root {
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 13px;
+    -fx-background-color: #f8f6ef;
+    -fx-padding: 20 24 16;
+    -fx-text-background-color: #352c24;
+    -fx-accent: #25735e;
+    -fx-focus-color: #25735e;
+    -fx-faint-focus-color: #25735e18;
+}
+.mark { -fx-fill: #25735e; }
+.brand { -fx-font: bold 23px "Segoe UI"; }
+.badge, .time {
+    -fx-background-color: #ddf1e6;
+    -fx-background-radius: 20;
+    -fx-text-fill: #1a654f;
+    -fx-padding: 4 12;
+    -fx-font-weight: bold;
+}
+.time { -fx-font: bold 14px "Consolas"; }
+.card {
+    -fx-background-color: #fffdf8;
+    -fx-background-radius: 20;
+    -fx-border-color: #493b30;
+    -fx-border-radius: 19;
+    -fx-border-width: 2;
+    -fx-padding: 18 18 20;
+    -fx-effect: dropshadow(gaussian, #50382114, 8, 0, 0, 3);
+}
+.title { -fx-font-size: 20px; -fx-font-weight: bold; }
+.muted { -fx-text-fill: #70675e; -fx-font-size: 12px; }
+.frame {
+    -fx-background-color: white;
+    -fx-border-width: 1;
+    -fx-border-insets: -1;
+    -fx-border-color: #e5dfd4;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 0;
+}
+.placeholder { -fx-text-fill: #65574d; -fx-text-alignment: center; }
+.status, .reading { -fx-text-fill: #20644f; -fx-font-weight: bold; }
+.button {
+    -fx-background-color: #9de0bb;
+    -fx-background-radius: 12;
+    -fx-border-radius: 11;
+    -fx-border-color: #493b30;
+    -fx-border-width: 1.5;
+    -fx-text-fill: #243c2e;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-padding: 9 12;
+    -fx-cursor: hand;
+}
+.button:hover { -fx-background-color: #b1ebcb; }
+.button:pressed { -fx-background-color: #85cda6; }
+.button:focused { -fx-border-color: #25735e; }
+.button:disabled { -fx-opacity: 0.65; }
+.titled-pane > .title {
+    -fx-font-size: 13px;
+    -fx-background-radius: 10;
+    -fx-background-color: #edeae0;
+    -fx-padding: 8 12;
+    -fx-cursor: hand;
+}
+.titled-pane > .title > .arrow-button > .arrow { -fx-background-color: #25735e; }
+.titled-pane > .content {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 8 12 0;
+}

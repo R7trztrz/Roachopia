@@ -27,6 +27,12 @@
                 <module>tools/animation-preview</module>
             </modules>
         </profile>
+        <profile>
+            <id>login-preview</id>
+            <modules>
+                <module>tools/login-preview</module>
+            </modules>
+        </profile>
     </profiles>
 
     <properties>

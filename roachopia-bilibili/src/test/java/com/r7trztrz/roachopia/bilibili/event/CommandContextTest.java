@@ -29,7 +29,8 @@ class CommandContextTest {
             var attempt = session.start();
             assertThrows(IllegalStateException.class, () -> dispatcher.bind(attempt));
             attempt.acknowledged("42", LiveRoomStatus.LIVE);
-            var original = new CommandContext(attempt, orders);
+            var revenue = new RevenueTracker(SettlementObserver.NONE);
+            var original = new CommandContext(attempt, orders, revenue);
             var route = dispatcher.bind(attempt);
             var key = new OrderKey("one");
             var meta = new LiveEventMetadata(LivePlatform.BILIBILI, "42", Optional.empty(),
@@ -46,7 +47,7 @@ class CommandContextTest {
             assertTrue(dispatcher.snapshot().recognized().isEmpty());
             assertEquals(1, orders.snapshot().pendingOrders());
             assertTrue(events.isEmpty());
-            var current = new CommandContext(next, orders);
+            var current = new CommandContext(next, orders, revenue);
             current.confirm(key, gift);
             current.confirm(key, gift);
             assertEquals(List.of(gift), events);

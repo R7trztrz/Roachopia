@@ -4,8 +4,8 @@ import com.r7trztrz.roachopia.bilibili.event.reconciliation.ReconciliationPolicy
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SettlementObserver;
 import com.r7trztrz.roachopia.core.interaction.event.*;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Guards;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Revenue;
 
-import java.math.BigInteger;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -20,8 +20,6 @@ final class GuardMapper implements SettlementObserver {
     private final GuardAssociation association;
     private long missingIds, ambiguous, invalid, echoes;
     private long captains, admirals, governors, confirmed, fallbacks, corrections;
-    private BigInteger deliveredGold = BigInteger.ZERO;
-    private BigInteger correction = BigInteger.ZERO;
 
     GuardMapper(boolean development, ReconciliationPolicy policy, LongSupplier clock) {
         association = new GuardAssociation(development, policy, clock);
@@ -78,7 +76,6 @@ final class GuardMapper implements SettlementObserver {
         }
         if (info.settlement() == GuardSettlement.CONFIRMED) confirmed++;
         else fallbacks++;
-        deliveredGold = deliveredGold.add(BigInteger.valueOf(event.interactionValue()));
     }
 
     @Override
@@ -89,14 +86,14 @@ final class GuardMapper implements SettlementObserver {
     @Override
     public void corrected(GiftKind kind, long difference) {
         if (kind != GiftKind.GUARD) return;
-        correction = correction.add(BigInteger.valueOf(difference));
         corrections++;
     }
 
-    Guards snapshot(long purchases, long v1, long v2) {
+    Guards snapshot(long purchases, long v1, long v2, Revenue revenue) {
         return new Guards(purchases, v1, v2, confirmed + fallbacks, captains, admirals, governors,
                 confirmed, fallbacks, missingIds, invalid, ambiguous, corrections,
-                association.potentialMatches(), echoes, deliveredGold, deliveredGold.add(correction));
+                association.potentialMatches(), echoes, revenue.delivered().get(GiftKind.GUARD),
+                revenue.corrected().get(GiftKind.GUARD));
     }
 
     void recordEcho() {

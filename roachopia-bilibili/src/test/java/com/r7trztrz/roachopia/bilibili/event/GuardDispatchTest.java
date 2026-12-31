@@ -130,6 +130,8 @@ class GuardDispatchTest {
         assertEquals(1, stats.lateCorrections());
         assertEquals(198000, stats.deliveredGold().longValueExact());
         assertEquals(138000, stats.correctedGold().longValueExact());
+        assertEquals(198000, dispatcher.revenue().deliveredGold().longValueExact());
+        assertEquals(138000, dispatcher.revenue().correctedGold().longValueExact());
     }
 
     @Test

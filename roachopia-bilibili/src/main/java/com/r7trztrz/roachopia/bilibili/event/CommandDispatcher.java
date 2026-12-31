@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.live.LiveDiagnostics.SuperChats;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Guards;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Revenue;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Reconciliation;
 import com.r7trztrz.roachopia.core.interaction.event.DanmakuEvent;
 import com.r7trztrz.roachopia.core.live.LiveSession;
@@ -32,6 +33,7 @@ public final class CommandDispatcher implements AutoCloseable {
     private final GiftEventMapper gifts;
     private final SuperChatMapper superChats;
     private final GuardMapper guards;
+    private final RevenueTracker revenue;
     private final Map<String, Long> known = new HashMap<>();
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
@@ -50,7 +52,8 @@ public final class CommandDispatcher implements AutoCloseable {
     CommandDispatcher(ScheduledExecutorService dispatcher, ReconciliationPolicy policy, LongSupplier clock,
                       boolean development) {
         guards = new GuardMapper(development, policy, clock);
-        orders = new SessionOrders(policy, clock, dispatcher, guards);
+        revenue = new RevenueTracker(guards);
+        orders = new SessionOrders(policy, clock, dispatcher, revenue);
         gifts = new GiftEventMapper(orders);
         superChats = new SuperChatMapper(orders);
     }
@@ -70,7 +73,11 @@ public final class CommandDispatcher implements AutoCloseable {
 
     public Guards guards() {
         return guards.snapshot(known.getOrDefault("GUARD_BUY", 0L), known.getOrDefault("USER_TOAST_MSG", 0L),
-                known.getOrDefault("USER_TOAST_MSG_V2", 0L));
+                known.getOrDefault("USER_TOAST_MSG_V2", 0L), revenue());
+    }
+
+    public Revenue revenue() {
+        return revenue.snapshot();
     }
 
     public Reconciliation reconciliation() {
@@ -86,7 +93,7 @@ public final class CommandDispatcher implements AutoCloseable {
 
     /** Bind once per successful join, never once per packet. */
     public Consumer<BilibiliCommand> bind(LiveSession.Attempt attempt) {
-        var context = new CommandContext(attempt, orders);
+        var context = new CommandContext(attempt, orders, revenue);
         return command -> accept(command, context);
     }
 

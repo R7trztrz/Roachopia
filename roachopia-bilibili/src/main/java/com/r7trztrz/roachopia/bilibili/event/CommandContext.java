@@ -17,8 +17,10 @@ final class CommandContext {
     private final LiveSession.Attempt attempt;
     private final SessionOrders orders;
     private final String roomId;
+    private final RevenueTracker revenue;
 
-    CommandContext(LiveSession.Attempt attempt, SessionOrders orders) {
+    CommandContext(LiveSession.Attempt attempt, SessionOrders orders, RevenueTracker revenue) {
+        this.revenue = revenue;
         this.attempt = attempt;
         this.orders = orders;
         roomId = attempt.joinedRoomId();
@@ -33,6 +35,9 @@ final class CommandContext {
     }
 
     void publish(LiveEvent event) {
+        if (!attempt.accepts(event)) return;
+        // Reserved orders use the settlement observer and bypass this immediate route.
+        if (event instanceof GiftEvent gift) revenue.delivered(gift);
         attempt.accept(event);
     }
 

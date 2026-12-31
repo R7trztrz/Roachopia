@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import static com.r7trztrz.roachopia.core.live.ConnectionState.*;
+import static com.r7trztrz.roachopia.core.interaction.event.GiftKind.*;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -87,7 +88,14 @@ class BilibiliLiveClientLiveTest {
             assertEquals(guards.delivered(), guards.confirmed() + guards.fallbacks());
             assertEquals(guards.delivered(), guards.captains() + guards.admirals() + guards.governors());
             System.out.printf("LIVE_GUARDS %s%n", guards);
+            var revenue = end.revenue();
+            assertEquals(probe.gold, revenue.delivered().get(NORMAL));
+            assertEquals(probe.boxGold, revenue.delivered().get(BLIND_BOX));
+            assertEquals(probe.superChatGold, revenue.delivered().get(SUPER_CHAT));
+            assertEquals(probe.guardGold, revenue.delivered().get(GUARD));
+            assertEquals(probe.totalGold(), revenue.deliveredGold());
             var corrected = probe.totalGold().subtract(probe.guardGold).add(guards.correctedGold());
+            assertEquals(corrected, revenue.correctedGold());
             System.out.printf("LIVE_REVENUE ordinary=%s blindBoxes=%s superChats=%s guards=%s deliveredGold=%s correctedGold=%s%n",
                     probe.gold, probe.boxGold, probe.superChatGold, guards.correctedGold(), probe.totalGold(), corrected);
             assertFalse(probe.invalidDelivery);

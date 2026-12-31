@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.core.live;
 
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
+import com.r7trztrz.roachopia.core.interaction.event.GiftKind;
 
 import java.math.BigInteger;
 import java.time.Duration;
@@ -30,6 +31,7 @@ public record LiveDiagnostics(
         BlindBoxes blindBoxes,
         SuperChats superChats,
         Guards guards,
+        Revenue revenue,
         Reconciliation reconciliation,
         long totalRetries,
         int consecutiveRetries,
@@ -37,6 +39,26 @@ public record LiveDiagnostics(
         Optional<LiveConnectionException.Reason> lastFailure,
         boolean retriesExhausted
 ) {
+    /**
+     * Session values in gold seeds. Corrections never change delivered game events.
+     *
+     * @author Simon Tian
+     */
+    public record Revenue(Map<GiftKind, BigInteger> delivered, Map<GiftKind, BigInteger> corrected) {
+        public Revenue {
+            delivered = Map.copyOf(delivered);
+            corrected = Map.copyOf(corrected);
+        }
+
+        public BigInteger deliveredGold() {
+            return delivered.values().stream().reduce(BigInteger.ZERO, BigInteger::add);
+        }
+
+        public BigInteger correctedGold() {
+            return corrected.values().stream().reduce(BigInteger.ZERO, BigInteger::add);
+        }
+    }
+
     /**
      * Gift notifications span both kinds. Ordinary item counts include replays, while paid, free
      * and unknown count deliveries. No viewer or transaction data is retained.

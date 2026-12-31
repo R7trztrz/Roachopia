@@ -36,6 +36,7 @@
 
         <junit.version>5.14.5</junit.version>
         <jackson.version>2.21.5</jackson.version>
+        <zxing.version>3.5.3</zxing.version>
         <protobuf.version>4.33.5</protobuf.version>
         <brotli.version>0.1.2</brotli.version>
         <java-websocket.version>1.6.0</java-websocket.version>
@@ -55,6 +56,12 @@
                 <version>${junit.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>core</artifactId>
+                <version>${zxing.version}</version>
             </dependency>
 
             <dependency>

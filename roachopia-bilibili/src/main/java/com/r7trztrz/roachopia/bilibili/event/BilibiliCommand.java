@@ -2,6 +2,8 @@ package com.r7trztrz.roachopia.bilibili.event;
 
 import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
 
+import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
+
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Objects;
@@ -37,12 +39,20 @@ public record BilibiliCommand(Type type, String name, Instant receivedAt, Comman
         }
     }
 
+    /**
+     * An absent room ID delegates routing to the acknowledged transport.
+     *
+     * @author Simon Tian
+     */
+    public record RoomStatus(LiveRoomStatus status, Optional<String> roomId) implements CommandPayload {}
+
     public BilibiliCommand {
         Objects.requireNonNull(payload);
         if (payload instanceof Chat && type != Type.DANMAKU
                 || payload instanceof GiftBatch && type != Type.GIFT
                 || payload instanceof SuperChatPayload && type != Type.SUPER_CHAT
                 || payload instanceof GuardPayload && type != Type.GUARD
+                || payload instanceof RoomStatus && type != Type.ROOM_STATUS
                 || payload instanceof DisplayOrder && type != Type.INTERACTIVE) {
             throw new IllegalArgumentException("Unexpected command payload");
         }

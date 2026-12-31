@@ -38,6 +38,7 @@ public final class CommandDecoder {
                     var type = classify(name);
                     return new BilibiliCommand(type, name, receivedAt,
                             switch (type) {
+                                case ROOM_STATUS -> RoomStatusDecoder.decode(name, root);
                                 case DANMAKU -> DanmakuParser.parse(root);
                                 case SUPER_CHAT -> SuperChatDecoder.decode(name, root.path("data"));
                                 case INTERACTIVE -> InteractiveDecoder.decode(root.path("data"));

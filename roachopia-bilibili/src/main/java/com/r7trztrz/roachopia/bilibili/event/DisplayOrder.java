@@ -1,28 +1,36 @@
 package com.r7trztrz.roachopia.bilibili.event;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.OrderKey;
+import com.r7trztrz.roachopia.core.interaction.event.LiveUser;
+
+import java.util.Optional;
 
 /**
- * Only a matching send ID and interactive payment transaction identify this display effect.
+ * A verified display reference may identify a guard echo without being payable.
+ * Only SINGLE contains a complete candidate for later order reconciliation.
  *
  * @author Simon Tian
  */
-record DisplayOrder(OrderKey key) implements CommandPayload {
-    private static final String PREFIX = "interactive_pay:";
+record DisplayOrder(Optional<OrderKey> key, Status status, Optional<Item> item) implements CommandPayload {
+    /**
+     * Mutually exclusive observation outcomes, retained even when no candidate is emitted.
+     *
+     * @author Simon Tian
+     */
+    enum Status { SINGLE, INVALID, MISSING_ID, IDENTITY_CONFLICT, MULTIPLE, BLIND, BATCH, COMBO, AMOUNT_CONFLICT }
 
-    static CommandPayload decode(JsonNode data) {
-        var effects = data.path("revenue_display_effect");
-        var sender = data.path("send_id");
-        if (!effects.isArray() || effects.size() != 1 || !(sender.isTextual() || sender.isIntegralNumber())) {
-            return CommandPayload.Empty.INSTANCE;
+    /**
+     * Validated single-item value in gold seeds. No raw account or command data.
+     *
+     * @author Simon Tian
+     */
+    record Item(long giftId, String name, long value, LiveUser user) {
+        @Override public String toString() { return "Item[redacted]"; }
+    }
+
+    DisplayOrder {
+        if (item.isPresent() != (status == Status.SINGLE) || (item.isPresent() && key.isEmpty())) {
+            throw new IllegalArgumentException("Inconsistent display classification");
         }
-        String raw = sender.asText();
-        String id = raw.startsWith(PREFIX) ? raw.substring(PREFIX.length()) : raw;
-        if (!id.matches("[0-9]{1,64}") || id.matches("0+")
-                || !(PREFIX + id).equals(effects.path(0).path("tid").textValue())) {
-            return CommandPayload.Empty.INSTANCE;
-        }
-        return new DisplayOrder(new OrderKey(id));
     }
 }

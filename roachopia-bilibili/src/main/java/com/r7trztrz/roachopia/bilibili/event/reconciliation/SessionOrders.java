@@ -71,8 +71,8 @@ public final class SessionOrders implements AutoCloseable {
         return pending.fallback(key);
     }
 
-    public boolean known(OrderKey key) {
-        return pending.known(key);
+    public boolean knownGuard(OrderKey key) {
+        return pending.knownGuard(key);
     }
 
     public Reconciliation snapshot() {

@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.interaction.event.GiftKind;
 import com.r7trztrz.roachopia.core.interaction.event.GuardInfo;
 import com.r7trztrz.roachopia.core.interaction.event.GuardLevel;
+import com.r7trztrz.roachopia.core.interaction.event.GuardSettlement;
 
 import java.util.LinkedHashMap;
 import java.util.Objects;
@@ -28,6 +29,10 @@ public final class PendingOrderBook implements AutoCloseable {
      * @author Simon Tian
      */
     private record Pending(long start, Optional<GiftEvent> fallback, Consumer<GiftEvent> delivery) {
+        boolean interactive() {
+            return fallback.isPresent() && fallback.orElseThrow().kind() == GiftKind.INTERACTIVE;
+        }
+
         boolean accepts(GiftEvent incoming, boolean receipt) {
             if (fallback.isEmpty()) return true;
             var current = fallback.orElseThrow();
@@ -93,6 +98,7 @@ public final class PendingOrderBook implements AutoCloseable {
             if (existing != null) {
                 if (valid.isPresent() && existing.accepts(valid.orElseThrow(), false)) {
                     pending.put(key, new Pending(existing.start(), valid, existing.delivery()));
+                    if (existing.interactive()) observer.takenOver();
                 } else {
                     duplicates++;
                 }
@@ -116,6 +122,13 @@ public final class PendingOrderBook implements AutoCloseable {
             var previous = completed.rememberedValue(key);
             if (previous == null || previous.confirmed()) {
                 duplicates++;
+            } else if (previous.kind() == GiftKind.INTERACTIVE && receipt.kind() == GiftKind.GUARD
+                    && receipt.guard().filter(info -> info.settlement() == GuardSettlement.CONFIRMED).isPresent()) {
+                // This is the only permitted cross-kind correction. Even an equal amount moves buckets.
+                late++;
+                completed.update(key, new CompletedOrder(GiftKind.GUARD, receipt.guard().map(GuardInfo::level),
+                        previous.delivered(), true));
+                observer.reclassified(previous.delivered(), receipt.interactionValue());
             } else if (!previous.compatible(receipt)) {
                 observer.conflict(previous.kind());
             } else {
@@ -130,6 +143,7 @@ public final class PendingOrderBook implements AutoCloseable {
                 observer.conflict(order.fallback().orElseThrow().kind());
             } else {
                 pending.remove(key);
+                if (order != null && order.interactive() && receipt.kind() == GiftKind.GUARD) observer.takenOver();
                 confirmed++;
                 settle(key, Optional.of(receipt), order == null ? delivery : order.delivery(), true);
             }
@@ -142,8 +156,12 @@ public final class PendingOrderBook implements AutoCloseable {
         return item == null ? Optional.empty() : item.fallback();
     }
 
-    boolean known(OrderKey key) {
-        return pending.containsKey(key) || finished(key);
+    boolean knownGuard(OrderKey key) {
+        var order = pending.get(key);
+        if (order != null) return order.fallback().map(event -> event.kind() == GiftKind.GUARD).orElse(false);
+        if (!completed.contains(key)) return false;
+        var record = completed.rememberedValue(key);
+        return record != null && record.kind() == GiftKind.GUARD;
     }
 
     private boolean finished(OrderKey key) {

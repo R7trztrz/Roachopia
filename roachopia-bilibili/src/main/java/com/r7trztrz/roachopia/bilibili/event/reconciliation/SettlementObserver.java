@@ -12,6 +12,12 @@ public interface SettlementObserver {
     SettlementObserver NONE = new SettlementObserver() {};
 
     default void delivered(GiftEvent event) {}
+    /** A pending interactive candidate has been replaced before delivery. */
+    default void takenOver() {}
+
+    /** Move a delivered interactive value to confirmed guard revenue without another callback. */
+    default void reclassified(long originalValue, long guardValue) {}
+
     default void conflict(GiftKind kind) {}
     default void corrected(GiftKind kind, long difference) {}
 }

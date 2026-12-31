@@ -118,7 +118,7 @@ public final class CommandDispatcher implements AutoCloseable {
                     superChats.accept(command, context);
                 } else if (command.type() == BilibiliCommand.Type.GUARD) {
                     guards.accept(command, context);
-                } else if (command.payload() instanceof DisplayOrder effect && effect.key().filter(orders::known).isPresent()) {
+                } else if (command.payload() instanceof DisplayOrder effect && effect.key().filter(orders::knownGuard).isPresent()) {
                     guards.recordEcho();
                 }
             }

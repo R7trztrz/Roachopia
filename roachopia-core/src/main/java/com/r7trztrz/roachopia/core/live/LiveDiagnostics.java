@@ -27,6 +27,7 @@ public record LiveDiagnostics(
         Optional<Duration> sinceHeartbeatReply,
         Traffic traffic,
         Commands commands,
+        RoomStatuses roomStatuses,
         Gifts gifts,
         BlindBoxes blindBoxes,
         SuperChats superChats,
@@ -40,6 +41,14 @@ public record LiveDiagnostics(
         Optional<LiveConnectionException.Reason> lastFailure,
         boolean retriesExhausted
 ) {
+    /**
+     * Join synchronizations are independent of the four mutually exclusive notification outcomes.
+     *
+     * @author Simon Tian
+     */
+    public record RoomStatuses(long liveNotifications, long preparingNotifications, long transitions,
+                               long duplicates, long roomMismatches, long invalidMessages, long synchronizations) {}
+
     /**
      * Display classifications count notifications, including replays. Guard displays overlap
      * those classifications. Delivered counts reflect callbacks, not corrected categories.

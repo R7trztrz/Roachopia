@@ -88,7 +88,8 @@ public final class ConnectionCoordinator implements AutoCloseable {
                 socket == null ? Duration.ZERO : socket.connectedFor(),
                 socket == null ? Optional.empty() : socket.sinceHeartbeatReply(),
                 socket == null ? completedTraffic : completedTraffic.plus(socket.traffic()),
-                commands.snapshot(), commands.gifts(), commands.blindBoxes(), commands.superChats(),
+                commands.snapshot(), commands.roomStatuses(active.map(LiveSession::roomSynchronizations).orElse(0L)),
+                commands.gifts(), commands.blindBoxes(), commands.superChats(),
                 commands.guards(), commands.interactiveGifts(), commands.revenue(), commands.reconciliation(),
                 totalRetries, policy == null ? 0 : policy.consecutiveRetries(),
                 Optional.ofNullable(pendingRetry), Optional.ofNullable(lastFailure), exhausted);

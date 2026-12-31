@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.bilibili.event;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
 import com.r7trztrz.roachopia.bilibili.event.reconciliation.ReconciliationPolicy;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Commands;
+import com.r7trztrz.roachopia.core.live.LiveDiagnostics.RoomStatuses;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.SuperChats;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.BlindBoxes;
 import com.r7trztrz.roachopia.core.live.LiveDiagnostics.Gifts;
@@ -40,6 +41,10 @@ public final class CommandDispatcher implements AutoCloseable {
     private final Map<String, Long> unknown = new HashMap<>();
     private long unknownCount;
     private long malformed;
+    private long transitions;
+    private long duplicateStatuses;
+    private long roomMismatches;
+    private long invalidStatuses;
     private boolean closed;
 
     private long danmakuEvents;
@@ -58,6 +63,11 @@ public final class CommandDispatcher implements AutoCloseable {
         orders = new SessionOrders(policy, clock, dispatcher, revenue);
         gifts = new GiftEventMapper(orders);
         superChats = new SuperChatMapper(orders);
+    }
+
+    public RoomStatuses roomStatuses(long synchronizations) {
+        return new RoomStatuses(known.getOrDefault("LIVE", 0L), known.getOrDefault("PREPARING", 0L),
+                transitions, duplicateStatuses, roomMismatches, invalidStatuses, synchronizations);
     }
 
     public Gifts gifts() {
@@ -116,7 +126,9 @@ public final class CommandDispatcher implements AutoCloseable {
             }
             default -> {
                 known.merge(command.name(), 1L, Long::sum);
-                if (command.type() == BilibiliCommand.Type.DANMAKU) {
+                if (command.type() == BilibiliCommand.Type.ROOM_STATUS) {
+                    updateRoom(command.payload(), context);
+                } else if (command.type() == BilibiliCommand.Type.DANMAKU) {
                     publishChat(command, context);
                 } else if (command.type() == BilibiliCommand.Type.GIFT) {
                     gifts.accept(command, context);
@@ -130,6 +142,18 @@ public final class CommandDispatcher implements AutoCloseable {
                     interactive.accept(command, effect, context, guardDisplay);
                 }
             }
+        }
+    }
+
+    private void updateRoom(CommandPayload payload, CommandContext context) {
+        if (!(payload instanceof BilibiliCommand.RoomStatus room)) {
+            invalidStatuses++;
+        } else if (!room.roomId().orElse(context.roomId()).equals(context.roomId())) {
+            roomMismatches++;
+        } else if (context.updateRoomStatus(room.status())) {
+            transitions++;
+        } else {
+            duplicateStatuses++;
         }
     }
 

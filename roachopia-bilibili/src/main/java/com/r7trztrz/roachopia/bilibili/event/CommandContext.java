@@ -5,6 +5,7 @@ import com.r7trztrz.roachopia.bilibili.event.reconciliation.SessionOrders;
 import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 import com.r7trztrz.roachopia.core.live.LiveSession;
+import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
 
 import java.util.Optional;
 
@@ -32,6 +33,10 @@ final class CommandContext {
 
     boolean active() {
         return attempt.isJoined();
+    }
+
+    boolean updateRoomStatus(LiveRoomStatus status) {
+        return attempt.updateRoomStatus(status);
     }
 
     void publish(LiveEvent event) {

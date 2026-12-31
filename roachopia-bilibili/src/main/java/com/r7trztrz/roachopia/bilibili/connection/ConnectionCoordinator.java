@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.connection;
 
+import com.r7trztrz.roachopia.bilibili.event.CommandDispatcher;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.bilibili.room.AnonymousChannelRequests;
 import com.r7trztrz.roachopia.bilibili.room.ChannelDiscovery;
@@ -39,6 +40,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private LiveConnectionRequest request;
     private InitializationTask initialization;
     private RoomConnection socket;
+    private CommandDispatcher commands = new CommandDispatcher(executors.dispatcher);
     private ReconnectPolicy policy;
     private ChannelEndpoint previous;
     private long canonicalRoom;
@@ -86,6 +88,9 @@ public final class ConnectionCoordinator implements AutoCloseable {
                 socket == null ? Duration.ZERO : socket.connectedFor(),
                 socket == null ? Optional.empty() : socket.sinceHeartbeatReply(),
                 socket == null ? completedTraffic : completedTraffic.plus(socket.traffic()),
+                commands.snapshot(), commands.roomStatuses(active.map(LiveSession::roomSynchronizations).orElse(0L)),
+                commands.gifts(), commands.blindBoxes(), commands.superChats(),
+                commands.guards(), commands.interactiveGifts(), commands.revenue(), commands.reconciliation(),
                 totalRetries, policy == null ? 0 : policy.consecutiveRetries(),
                 Optional.ofNullable(pendingRetry), Optional.ofNullable(lastFailure), exhausted);
     }
@@ -107,6 +112,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
             completedTraffic = LiveDiagnostics.Traffic.EMPTY;
             lastFailure = null;
             exhausted = false;
+            commands = new CommandDispatcher(executors.dispatcher);
             policy = new ReconnectPolicy(System::nanoTime);
             previous = null;
             canonicalRoom = 0;
@@ -135,7 +141,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
                 }
                 canonicalRoom = plan.room().roomId();
                 previous = plan.endpoint();
-                socket = new RoomConnection(attempt, http, executors.network, executors.dispatcher,
+                socket = new RoomConnection(attempt, http, executors.network, executors.dispatcher, commands,
                         () -> joined(attempt), reason -> failed(attempt, reason));
                 opener.accept(socket, plan);
             } catch (LiveConnectionException failure) {
@@ -158,6 +164,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
         if (reservation.isEmpty()) {
             current = null;
             releaseAttempt();
+            commands.close();
             exhausted = policy.exhausted(reason);
             attempt.fail(reason, exhausted);
             return;
@@ -205,6 +212,8 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private void stop() {
         if (session == null) return;
         current = null;
+        // All prior inputs have run on this dispatcher. Drain before invalidating membership.
+        commands.close();
         session.beginDisconnect();
         waiting = null;
         pendingRetry = null;

@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.session;
 
+import com.r7trztrz.roachopia.bilibili.event.BilibiliCommand;
 import com.r7trztrz.roachopia.bilibili.protocol.Packet;
 import com.r7trztrz.roachopia.bilibili.protocol.PacketEncoder;
 import com.r7trztrz.roachopia.bilibili.protocol.PacketOperation;
@@ -35,7 +36,10 @@ class PacketDispatcherTest implements PacketListener {
     private static byte[] batch(PacketOperation... operations) {
         var bytes = new ByteArrayOutputStream();
         for (int i = 0; i < operations.length; i++) {
-            bytes.writeBytes(PacketEncoder.encode(operations[i], NORMAL, new byte[]{(byte) i}));
+            byte[] body = operations[i] == MESSAGE
+                    ? ("{\"cmd\":\"TEST_" + i + "\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    : new byte[]{(byte) i};
+            bytes.writeBytes(PacketEncoder.encode(operations[i], NORMAL, body));
         }
         return bytes.toByteArray();
     }
@@ -177,8 +181,8 @@ class PacketDispatcherTest implements PacketListener {
     }
 
     @Override
-    public void onBusinessMessage(Packet packet) {
-        events.add((int) packet.body().get());
+    public void onBusinessMessage(BilibiliCommand command) {
+        events.add(Integer.parseInt(command.name().substring(5)));
     }
 
     @Override

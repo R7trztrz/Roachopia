@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.core.live;
 
+import com.r7trztrz.roachopia.core.interaction.event.GiftEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LiveEvent;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 
@@ -26,6 +27,7 @@ public final class LiveSession {
     private ConnectionPhase phase;
     private String roomId;
     private LiveRoomStatus status;
+    private long roomSynchronizations;
 
     public LiveSession(LivePlatform platform, LiveClientListener listener) {
         this.platform = Objects.requireNonNull(platform, "platform");
@@ -51,6 +53,11 @@ public final class LiveSession {
 
     public Optional<LiveRoomStatus> roomStatus() {
         return Optional.ofNullable(status);
+    }
+
+    /** Counts accepted joins only, independent of how often command routes are bound. */
+    public long roomSynchronizations() {
+        return roomSynchronizations;
     }
 
     public CompletionStage<Void> firstJoin() {
@@ -91,6 +98,27 @@ public final class LiveSession {
     }
 
     /**
+     * One-shot delivery reserved while joined. It belongs to this session, so
+     * changing attempts cannot lose a confirmed order or redirect it to another room.
+     *
+     * @author Simon Tian
+     */
+    public final class Settlement implements java.util.function.Consumer<GiftEvent> {
+        private boolean used;
+
+        private Settlement() {}
+
+        @Override
+        public void accept(GiftEvent gift) {
+            if (used || (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING)) return;
+            var metadata = gift.metadata();
+            if (platform != metadata.platform() || !roomId.equals(metadata.roomId())) return;
+            used = true;
+            listener.onEvent(id, gift);
+        }
+    }
+
+    /**
      * Handle for exactly one transport attempt within a logical session.
      *
      * @author Simon Tian
@@ -107,6 +135,12 @@ public final class LiveSession {
         /** A replacement attempt must never inherit its predecessor's acknowledgement. */
         public boolean isJoined() {
             return current == this && state == ConnectionState.CONNECTED;
+        }
+
+        /** Only the current acknowledged attempt can bind a command route. */
+        public String joinedRoomId() {
+            if (!isJoined()) throw new IllegalStateException("No active joined room");
+            return roomId;
         }
 
         public void phase(ConnectionPhase phase) {
@@ -129,25 +163,36 @@ public final class LiveSession {
             roomId = resolved;
             status = Objects.requireNonNull(initialStatus, "initialStatus");
             transition(ConnectionState.CONNECTED);
-            listener.onRoomStatus(id, roomId, status);
+            roomSynchronizations++;
+            listener.onRoomStatus(id, roomId, status, RoomStatusSource.INITIAL_SYNC);
             joined.complete(null);
         }
 
-        public void updateRoomStatus(LiveRoomStatus next) {
+        /** Return true only for a transition delivered on this joined transport. */
+        public boolean updateRoomStatus(LiveRoomStatus next) {
             if (current == this && state == ConnectionState.CONNECTED && status != next) {
                 status = Objects.requireNonNull(next, "next");
-                listener.onRoomStatus(id, roomId, status);
+                listener.onRoomStatus(id, roomId, status, RoomStatusSource.NOTIFICATION);
+                return true;
             }
+            return false;
+        }
+
+        /** Check ownership before an order can affect session-local history. */
+        public boolean accepts(LiveEvent event) {
+            if (!isJoined()) return false;
+            var metadata = event.metadata();
+            return platform == metadata.platform() && roomId.equals(metadata.roomId());
+        }
+
+        /** Reserve only for a verified order observed on this active attempt. */
+        public Settlement reserveSettlement() {
+            if (!isJoined()) throw new IllegalStateException("No active joined attempt");
+            return new Settlement();
         }
 
         public void accept(LiveEvent event) {
-            if (current != this || state != ConnectionState.CONNECTED) {
-                return;
-            }
-            var metadata = event.metadata();
-            if (platform == metadata.platform() && roomId.equals(metadata.roomId())) {
-                listener.onEvent(id, event);
-            }
+            if (accepts(event)) listener.onEvent(id, event);
         }
 
         /** Invalidate this attempt immediately, before scheduling any retry delay. */

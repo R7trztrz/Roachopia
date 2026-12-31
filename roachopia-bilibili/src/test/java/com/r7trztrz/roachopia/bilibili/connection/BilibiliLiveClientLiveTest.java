@@ -24,7 +24,7 @@ class BilibiliLiveClientLiveTest {
                 LiveConnectionRequest.Mode.ANONYMOUS);
         int seconds = Integer.getInteger("roachopia.test.observeSeconds", 10);
         assertTrue(seconds >= 0 && seconds <= 3600);
-        var probe = new JoinProbe();
+        var probe = new JoinProbe(true);
         try (LiveClient client = new BilibiliLiveClient()) {
             client.connect(request, probe).toCompletableFuture().get(60, SECONDS);
             var initial = client.diagnostics().toCompletableFuture().get(5, SECONDS);
@@ -33,8 +33,8 @@ class BilibiliLiveClientLiveTest {
                 SECONDS.sleep(30);
                 var point = client.diagnostics().toCompletableFuture().get(5, SECONDS);
                 assertEquals(initial.sessionId(), point.sessionId());
-                System.out.printf("LIVE_PROGRESS elapsed=%ds state=%s retries=%d %s%n",
-                        elapsed, point.state(), point.totalRetries(), point.traffic());
+                System.out.printf("LIVE_PROGRESS elapsed=%ds state=%s status=%s retries=%d %s%n",
+                        elapsed, point.state(), point.roomStatus().orElse(LiveRoomStatus.UNKNOWN), point.totalRetries(), point.traffic());
             }
             if (seconds > 0) SECONDS.sleep((seconds - 1) % 30 + 1);
             var sample = client.diagnostics().toCompletableFuture().get(5, SECONDS);
@@ -68,6 +68,14 @@ class BilibiliLiveClientLiveTest {
             assertEquals(sample.sessionId(), end.sessionId());
             assertTrue(end.traffic().receivedBytes() >= traffic.receivedBytes());
             // Compare after disconnect so that callbacks cannot race the final counts.
+            var rooms = end.roomStatuses();
+            assertTrue(rooms.synchronizations() > 0);
+            assertEquals(probe.syncs, rooms.synchronizations());
+            assertEquals(probe.transitions, rooms.transitions());
+            assertEquals(probe.lastStatus, end.roomStatus().orElseThrow());
+            assertEquals(rooms.liveNotifications() + rooms.preparingNotifications(),
+                    rooms.transitions() + rooms.duplicates() + rooms.roomMismatches() + rooms.invalidMessages());
+            System.out.printf("LIVE_ROOM_SUMMARY status=%s %s%n", probe.lastStatus, rooms);
             var chats = end.commands();
             assertEquals(chats.recognized().getOrDefault("DANMU_MSG", 0L).longValue(),
                     chats.danmakuEvents() + chats.invalidDanmaku());

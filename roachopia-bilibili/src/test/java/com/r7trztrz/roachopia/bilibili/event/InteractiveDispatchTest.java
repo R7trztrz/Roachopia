@@ -70,6 +70,22 @@ class InteractiveDispatchTest {
     }
 
     @Test
+    void goingOfflineKeepsTheOriginalDeadlineAndAcceptsNewGifts() throws Exception {
+        display(1, 100, 1);
+        now.set(SECONDS.toNanos(2));
+        send("PREPARING", "{}");
+        assertEquals(LiveRoomStatus.OFFLINE, session.roomStatus().orElseThrow());
+        assertTrue(events.isEmpty());
+        send("SEND_GIFT", "{\"tid\":77,\"price\":200,\"num\":1,\"giftId\":42,\"coin_type\":\"gold\"}");
+        assertEquals(1, events.size());
+        assertEquals(1, dispatcher.reconciliation().pendingOrders());
+        now.set(SECONDS.toNanos(3));
+        display(1, 100, 1);
+        assertEquals(List.of(GiftKind.NORMAL, GiftKind.INTERACTIVE), events.stream().map(GiftEvent::kind).toList());
+        assertEquals(300, dispatcher.revenue().deliveredGold().longValueExact());
+    }
+
+    @Test
     void replayDoesNotExtendTheFirstDeadlineOrCreateGuardEchoes() throws Exception {
         display(1, 100, 1);
         now.set(SECONDS.toNanos(2));

@@ -27,6 +27,7 @@ public final class LiveSession {
     private ConnectionPhase phase;
     private String roomId;
     private LiveRoomStatus status;
+    private long roomSynchronizations;
 
     public LiveSession(LivePlatform platform, LiveClientListener listener) {
         this.platform = Objects.requireNonNull(platform, "platform");
@@ -52,6 +53,11 @@ public final class LiveSession {
 
     public Optional<LiveRoomStatus> roomStatus() {
         return Optional.ofNullable(status);
+    }
+
+    /** Counts accepted joins only, independent of how often command routes are bound. */
+    public long roomSynchronizations() {
+        return roomSynchronizations;
     }
 
     public CompletionStage<Void> firstJoin() {
@@ -157,15 +163,19 @@ public final class LiveSession {
             roomId = resolved;
             status = Objects.requireNonNull(initialStatus, "initialStatus");
             transition(ConnectionState.CONNECTED);
-            listener.onRoomStatus(id, roomId, status);
+            roomSynchronizations++;
+            listener.onRoomStatus(id, roomId, status, RoomStatusSource.INITIAL_SYNC);
             joined.complete(null);
         }
 
-        public void updateRoomStatus(LiveRoomStatus next) {
+        /** Return true only for a transition delivered on this joined transport. */
+        public boolean updateRoomStatus(LiveRoomStatus next) {
             if (current == this && state == ConnectionState.CONNECTED && status != next) {
                 status = Objects.requireNonNull(next, "next");
-                listener.onRoomStatus(id, roomId, status);
+                listener.onRoomStatus(id, roomId, status, RoomStatusSource.NOTIFICATION);
+                return true;
             }
+            return false;
         }
 
         /** Check ownership before an order can affect session-local history. */

@@ -29,6 +29,11 @@ public interface LiveClientListener {
     /** Includes the resolved room ID, which may differ from a requested alias. */
     void onRoomStatus(UUID sessionId, String roomId, LiveRoomStatus status);
 
+    /** Source-aware observers can distinguish a fresh snapshot from a live transition. */
+    default void onRoomStatus(UUID sessionId, String roomId, LiveRoomStatus status, RoomStatusSource source) {
+        onRoomStatus(sessionId, roomId, status);
+    }
+
     void onEvent(UUID sessionId, LiveEvent event);
 
     /** Report a terminal failure even if the initial connection already succeeded. */

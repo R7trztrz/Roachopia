@@ -36,12 +36,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class BilibiliHttpClientTest {
     @Test
     void acceptsLoggedOutStatusOnlyForGuestNavigation() throws Exception {
-        var guest = BilibiliHttpClient.GUEST_NAVIGATION;
         byte[] loggedOut = "{\"code\":-101}".getBytes(UTF_8);
-        assertEquals(-101, BilibiliHttpClient.parse(loggedOut, guest).path("code").intValue());
-        assertThrows(BilibiliApiException.class, () -> BilibiliHttpClient.parse(loggedOut, guest.resolve("/room")));
+        assertEquals(-101, BilibiliApiResponse.parse(loggedOut, true).path("code").intValue());
+        assertThrows(BilibiliApiException.class, () -> BilibiliApiResponse.parse(loggedOut));
         assertThrows(BilibiliApiException.class,
-                () -> BilibiliHttpClient.parse("{\"code\":-403}".getBytes(UTF_8), guest));
+                () -> BilibiliApiResponse.parse("{\"code\":-403}".getBytes(UTF_8), true));
     }
 
     private static final BilibiliHttpClient CLIENT = new BilibiliHttpClient();

@@ -68,6 +68,8 @@ class BilibiliLiveClientLiveTest {
             assertEquals(sample.sessionId(), end.sessionId());
             assertTrue(end.traffic().receivedBytes() >= traffic.receivedBytes());
             // Compare after disconnect so that callbacks cannot race the final counts.
+            assertEquals(0, end.reconciliation().pendingOrders());
+            System.out.printf("LIVE_RECONCILIATION %s%n", end.reconciliation());
             var rooms = end.roomStatuses();
             assertTrue(rooms.synchronizations() > 0);
             assertEquals(probe.syncs, rooms.synchronizations());

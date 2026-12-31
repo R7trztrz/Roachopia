@@ -217,6 +217,72 @@ class ConnectionCoordinatorTest {
         }
     }
 
+    @Test
+    void reconcilesMixedBroadcastTrafficThroughOneSocket() throws Exception {
+        var server = new LoopbackSocketServer();
+        server.start();
+        try {
+            server.ready.get(3, SECONDS);
+            status = 200;
+            open = (socket, plan) -> socket.open(plan, server::connect);
+            var join = owner.connect(REQUEST, probe).toCompletableFuture();
+            acknowledge(server);
+            join.get(3, SECONDS);
+
+            // One frame mixes independent purchases, echoes and a pending display across a broadcast boundary.
+            String ordinary = """
+                    {"cmd":"SEND_GIFT","data":{"tid":"ordinary","num":5,"price":100,"coin_type":"gold"}}
+                    """;
+            var messages = List.of(
+                    "{\"cmd\":\"DANMU_MSG\",\"info\":[[],\"chat\"]}",
+                    ordinary, "{\"cmd\":\"COMBO_SEND\"}", ordinary,
+                    """
+                    {"cmd":"SEND_GIFT","data":{"tid":"box","giftId":42,"num":1,"price":5200,
+                    "total_coin":5000,"coin_type":"gold","blind_gift":{}}}
+                    """,
+                    "{\"cmd\":\"SUPER_CHAT_MESSAGE\",\"data\":{\"id\":77,\"price\":30}}",
+                    "{\"cmd\":\"SUPER_CHAT_MESSAGE_JPN\",\"data\":{\"id\":\"77\",\"price\":30}}",
+                    """
+                    {"cmd":"REVENUE_DISPLAY_EFFECT","data":{"send_id":"9001","revenue_display_effect":[{
+                    "tid":"interactive_pay:9001","danmaku":{"gift_num":1,"combo_num":1,"total_num":1},
+                    "combo_bar":{"combo_id":"9001","gift_id":42,"gift_name":"fixture","price":100,
+                    "total_coin":100,"real_single_price":100,"is_blind_gift":0,"batch":0,"count":1,"gift_num":1}}]}}
+                    """,
+                    "{\"cmd\":\"PREPARING\",\"roomid\":\"42\"}",
+                    """
+                    {"cmd":"USER_TOAST_MSG_V2","data":{"guard_info":{"guard_level":3},
+                    "pay_info":{"payflow_id":"777","price":138000}}}
+                    """,
+                    "{\"cmd\":\"LIVE\",\"roomid\":42}");
+            var batch = new java.io.ByteArrayOutputStream();
+            for (String message : messages) batch.writeBytes(command(message));
+            var peer = server.peer.get();
+            peer.send(batch.toByteArray());
+            // A terminal close drains the outstanding interactive order before reporting failure.
+            peer.close(1008, "done");
+            assertEquals(ACCESS_DENIED, probe.failure.get(5, SECONDS));
+            var end = owner.diagnostics().toCompletableFuture().get(3, SECONDS);
+            assertEquals(messages.size(), end.traffic().businessPackets());
+            assertEquals(2, end.roomStatuses().transitions());
+            assertEquals(LiveRoomStatus.LIVE, end.roomStatus().orElseThrow());
+            assertEquals(1, probe.chats);
+            assertEquals(1, probe.gifts);
+            assertEquals(1, probe.boxes);
+            assertEquals(1, probe.superChats);
+            assertEquals(1, probe.guards);
+            assertEquals(1, probe.interactive);
+            assertEquals(2, end.reconciliation().duplicateGifts());
+            assertEquals(0, end.reconciliation().pendingOrders());
+            assertFalse(probe.invalidDelivery);
+            assertEquals(500 + 5200 + 30000 + 138000 + 100, probe.totalGold().longValueExact());
+            assertEquals(probe.totalGold(), end.revenue().deliveredGold());
+            assertEquals(probe.totalGold(), end.revenue().correctedGold());
+        } finally {
+            owner.disconnect().toCompletableFuture().get(3, SECONDS);
+            server.stop(1000);
+        }
+    }
+
     private static byte[] command(String body) {
         return PacketEncoder.encode(PacketOperation.MESSAGE, PacketVersion.NORMAL, body.getBytes(UTF_8));
     }

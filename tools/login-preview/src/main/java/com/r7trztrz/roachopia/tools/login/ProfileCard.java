@@ -72,6 +72,9 @@ final class ProfileCard extends VBox {
         render();
     }
 
+    javafx.beans.value.ObservableBooleanValue privacy() { return privacy.selectedProperty(); }
+    String suggestion() { return identity == null ? "" : identity.roomId().orElse(""); }
+
     long pictureVersion() { return pictureVersion; }
     boolean hasPicture() { return picture != null; }
 

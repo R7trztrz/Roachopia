@@ -1,17 +1,22 @@
 package com.r7trztrz.roachopia.tools.login;
 
+import com.r7trztrz.roachopia.bilibili.auth.room.*;
+import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
 import com.r7trztrz.roachopia.core.live.auth.*;
+
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
 import javafx.stage.Stage;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.FutureTask;
 
 import static com.r7trztrz.roachopia.core.live.auth.LoginState.*;
@@ -25,6 +30,18 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
 class LoginPaneTest implements LoginPane.Actions {
+    private Stage rooms;
+    private int cancelled;
+    private CompletableFuture<RoomOwnershipResult> query;
+    @Override public CompletableFuture<RoomOwnershipResult> verifyRoom(String input) {
+        assertEquals("3574161", input);
+        query = new CompletableFuture<>();
+        return query;
+    }
+    @Override public CompletableFuture<RoomVerificationDiagnostics> roomDiagnostics() {
+        return CompletableFuture.completedFuture(new RoomVerificationDiagnostics(0, 0, 0, 0, 0, 0, 0, Duration.ZERO));
+    }
+    @Override public void cancelRoom() { cancelled++; }
     private boolean refreshed;
     private Stage simulation;
     private UUID id;
@@ -141,11 +158,31 @@ class LoginPaneTest implements LoginPane.Actions {
                 pane.updateAccount(id, new LoginIdentity("42", Optional.of("fixture"),
                         Optional.empty(), Optional.of("3574161")));
                 assertTrue(label("#room").contains("3574161"));
-                privacy.fire();
+                ((Button) pane.lookup("#roomCheck")).fire();
+                rooms = (Stage) javafx.stage.Window.getWindows().stream()
+                        .filter(w -> w.getScene().lookup("#verifyRoom") != null).findFirst().orElseThrow();
+                var form = rooms.getScene();
+                assertEquals("3574161", ((TextField) form.lookup("#roomInput")).getText());
+                ((Button) form.lookup("#verifyRoom")).fire();
+                query.complete(new RoomOwnershipResult(id, 3574161, LiveRoomStatus.LIVE, RoomOwnership.UNKNOWN));
+            });
+            fx(() -> {
+                var form = rooms.getScene();
+                assertEquals(LoginPane.text("room.deny"), ((Label) form.lookup("#production")).getText());
+                assertEquals(LoginPane.text("room.allow"), ((Label) form.lookup("#development")).getText());
+                assertEquals("3574161", ((Label) form.lookup("#canonicalRoom")).getText());
+                ((CheckBox) pane.lookup("#private")).fire();
+                assertFalse(((Label) form.lookup("#canonicalRoom")).getText().contains("3574161"));
+                assertEquals("", ((TextField) form.lookup("#roomInput")).getText());
+                assertTrue(form.lookup("#roomMasked").isVisible());
+                ((Button) form.lookup("#verifyRoom")).fire();
                 assertFalse(label("#room").contains("3574161"));
                 assertFalse(label("#nickname").contains("fixture"));
                 button.fire();
                 assertEquals("", label("#uid"));
+                assertFalse(rooms.isShowing());
+                assertEquals(1, cancelled);
+                query.complete(new RoomOwnershipResult(id, 3574161, LiveRoomStatus.LIVE, RoomOwnership.OWNED));
                 simulation = new Stage();
                 new SessionLab().show(simulation, stage);
                 pane.close();

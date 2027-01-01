@@ -1,7 +1,10 @@
 package com.r7trztrz.roachopia.tools.login;
 
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnershipResult;
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomVerificationDiagnostics;
 import com.r7trztrz.roachopia.bilibili.auth.session.LoginDiagnostics;
 import com.r7trztrz.roachopia.core.live.auth.*;
+
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -15,6 +18,7 @@ import javafx.stage.Stage;
 import java.time.Duration;
 import java.util.ResourceBundle;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 import java.util.function.LongSupplier;
 
 import static com.r7trztrz.roachopia.core.live.auth.LoginState.*;
@@ -41,6 +45,9 @@ final class LoginPane extends VBox implements AutoCloseable {
         void diagnostics(UUID id);
         void validate(boolean refreshProfile);
         void interval(int seconds);
+        CompletionStage<RoomOwnershipResult> verifyRoom(String input);
+        CompletionStage<RoomVerificationDiagnostics> roomDiagnostics();
+        void cancelRoom();
     }
 
     private final Actions actions;
@@ -69,6 +76,7 @@ final class LoginPane extends VBox implements AutoCloseable {
     private final Label sessionReport = label("", "metrics");
     private final ComboBox<Integer> interval = new ComboBox<>();
     private Stage lab;
+    private RoomWindow rooms;
     private UUID id;
     private long finished;
     private boolean closed;
@@ -94,7 +102,21 @@ final class LoginPane extends VBox implements AutoCloseable {
             lab = new Stage();
             new SessionLab().show(lab, getScene().getWindow());
         });
-        var header = row(mark, label(text("brand"), "brand"), spacer(), simulator);
+        var verify = new Button(text("roomCheck"));
+        verify.setId("roomCheck");
+        verify.getStyleClass().add("lab-link");
+        verify.visibleProperty().bind(validate.visibleProperty());
+        verify.managedProperty().bind(verify.visibleProperty());
+        verify.setOnAction(event -> {
+            if (rooms != null && rooms.isShowing()) {
+                rooms.toFront();
+                return;
+            }
+            rooms = new RoomWindow(actions, id, profile);
+            rooms.initOwner(getScene().getWindow());
+            rooms.show();
+        });
+        var header = row(mark, label(text("brand"), "brand"), spacer(), verify, simulator);
         check.setVisible(false);
         check.setTranslateY(-45);
         var frame = new StackPane(image, placeholder, check, profile);
@@ -211,7 +233,13 @@ final class LoginPane extends VBox implements AutoCloseable {
         actions.request(replace);
     }
 
+    private void closeRooms() {
+        if (rooms != null) rooms.close();
+        rooms = null;
+    }
+
     private void stop(boolean logout) {
+        closeRooms();
         disabled = true;
         image.setImage(null);
         profile.clear();
@@ -234,6 +262,7 @@ final class LoginPane extends VBox implements AutoCloseable {
         } else if (!task.equals(id) || disabled && next != LOGGED_OUT && next != LOGGED_IN
                 && next != FAILED && next != QR_EXPIRED) return;
         if (state == GENERATING_QR) finished = nanoTime.getAsLong();
+        if (next != LOGGED_IN) closeRooms();
         state = next;
         disabled = false;
         image.setImage(null);
@@ -260,7 +289,10 @@ final class LoginPane extends VBox implements AutoCloseable {
     }
 
     void updateAccount(UUID task, LoginIdentity account) {
-        if (!closed && !disabled && task.equals(id) && state == LOGGED_IN) profile.show(account);
+        if (!closed && !disabled && task.equals(id) && state == LOGGED_IN) {
+            profile.show(account);
+            if (rooms != null && rooms.isShowing()) rooms.suggest(profile.suggestion());
+        }
     }
 
     void showCode(UUID task, LoginQrCode code) {
@@ -275,6 +307,7 @@ final class LoginPane extends VBox implements AutoCloseable {
         if (closed || disabled || id == null) return;
         if (++ticks % 3 == 0 && (waiting() || state == VERIFYING || state == LOGGED_IN || state == GENERATING_QR)) {
             actions.diagnostics(id);
+            if (rooms != null && rooms.isShowing()) rooms.diagnostics();
         }
         long wait = COOLDOWN - (nanoTime.getAsLong() - finished);
         boolean cooldown = (waiting() || state == FAILED) && wait > 0;
@@ -337,6 +370,7 @@ final class LoginPane extends VBox implements AutoCloseable {
     public void close() {
         closed = true;
         timer.stop();
+        closeRooms();
         if (lab != null) lab.close();
         id = null;
         image.setImage(null);

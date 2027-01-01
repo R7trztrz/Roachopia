@@ -1,7 +1,10 @@
 package com.r7trztrz.roachopia.tools.login;
 
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnershipResult;
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomVerificationDiagnostics;
 import com.r7trztrz.roachopia.bilibili.auth.session.LoginCoordinator;
 import com.r7trztrz.roachopia.core.live.auth.*;
+
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -9,6 +12,7 @@ import javafx.stage.Stage;
 
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 
 /**
  * The FX thread only consumes typed, attempt-scoped data from the login coordinator.
@@ -55,6 +59,16 @@ public final class LoginPreview extends Application implements LoginPane.Actions
     @Override public void interval(int seconds) {
         login.validationInterval(Duration.ofSeconds(seconds));
     }
+
+    @Override public CompletionStage<RoomOwnershipResult> verifyRoom(String input) {
+        return login.verifyRoom(input);
+    }
+
+    @Override public CompletionStage<RoomVerificationDiagnostics> roomDiagnostics() {
+        return login.roomDiagnostics();
+    }
+
+    @Override public void cancelRoom() { login.cancelRoomVerification(); }
 
     @Override public void diagnostics(UUID id) {
         login.diagnostics().thenAccept(data -> Platform.runLater(() -> {

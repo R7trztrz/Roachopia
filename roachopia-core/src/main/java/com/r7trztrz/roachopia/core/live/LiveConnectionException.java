@@ -20,6 +20,9 @@ public final class LiveConnectionException extends RuntimeException {
         RATE_LIMITED,
         LOGIN_REQUIRED,
         LOGIN_EXPIRED,
+        LOGIN_UNVERIFIED,
+        ROOM_NOT_OWNED,
+        ROOM_OWNERSHIP_UNKNOWN,
         NETWORK,
         TIMEOUT,
         PROTOCOL

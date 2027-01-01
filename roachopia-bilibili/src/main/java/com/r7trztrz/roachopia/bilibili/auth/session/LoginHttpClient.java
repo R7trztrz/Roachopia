@@ -57,18 +57,25 @@ final class LoginHttpClient {
 
     JsonNode get(LoginEndpoint endpoint, LoginCredentials credentials)
             throws BilibiliApiException, InterruptedException {
-        return exchange(endpoint, credentials, null);
+        return get(endpoint, credentials, BilibiliHttpClient.REQUEST_TIMEOUT);
+    }
+
+    JsonNode get(LoginEndpoint endpoint, LoginCredentials credentials, Duration remaining)
+            throws BilibiliApiException, InterruptedException {
+        var timeout = remaining.compareTo(BilibiliHttpClient.REQUEST_TIMEOUT) < 0
+                ? remaining : BilibiliHttpClient.REQUEST_TIMEOUT;
+        return exchange(endpoint, credentials, null, timeout);
     }
 
     JsonNode poll(String key, LoginCredentials credentials)
             throws BilibiliApiException, InterruptedException {
-        return exchange(LoginEndpoint.POLL, credentials, key);
+        return exchange(LoginEndpoint.POLL, credentials, key, BilibiliHttpClient.REQUEST_TIMEOUT);
     }
 
-    private JsonNode exchange(LoginEndpoint endpoint, LoginCredentials credentials, String key)
+    private JsonNode exchange(LoginEndpoint endpoint, LoginCredentials credentials, String key, Duration timeout)
             throws BilibiliApiException, InterruptedException {
         try {
-            var result = execute(endpoint, credentials, key);
+            var result = execute(endpoint, credentials, key, timeout);
             synchronized (this) { successful++; }
             return result;
         } catch (InterruptedException | CancellationException stopped) {
@@ -78,17 +85,20 @@ final class LoginHttpClient {
             failed(failure);
             throw failure;
         } catch (LoginException invalid) {
-            synchronized (this) { protocol++; }
+            synchronized (this) {
+                if (invalid.reason() == LoginException.Reason.IDENTITY_MISMATCH) denied++;
+                else protocol++;
+            }
             throw invalid;
         }
     }
 
-    private JsonNode execute(LoginEndpoint endpoint, LoginCredentials credentials, String key)
+    private JsonNode execute(LoginEndpoint endpoint, LoginCredentials credentials, String key, Duration timeout)
             throws BilibiliApiException, InterruptedException {
         credentials.begin();
         try {
             var request = credentials.request(endpoint, key);
-            return transport.get(request, BilibiliHttpClient.REQUEST_TIMEOUT,
+            return transport.get(request, timeout,
                     (headers, successful) -> credentials.receive(endpoint, headers, successful));
         } finally {
             // Close wins even if the HTTP implementation returned a late result without headers.

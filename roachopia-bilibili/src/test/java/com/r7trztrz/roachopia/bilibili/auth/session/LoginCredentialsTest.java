@@ -107,6 +107,14 @@ class LoginCredentialsTest {
     }
 
     @Test
+    void conflictingIdentityHintsCannotOverwriteEachOtherInOneBatch() {
+        var failure = assertThrows(LoginException.class, () -> credentials.receive(POLL,
+                List.of("DedeUserID=42" + DOMAIN, "DedeUserID=43" + DOMAIN), true));
+        assertEquals(LoginException.Reason.IDENTITY_MISMATCH, failure.reason());
+        assertTrue(header(ACCOUNT).isEmpty());
+    }
+
+    @Test
     void closeIsFinalAndIdempotent() {
         credentials.receive(POLL, List.of("SESSDATA=fake" + DOMAIN), true);
         credentials.close();

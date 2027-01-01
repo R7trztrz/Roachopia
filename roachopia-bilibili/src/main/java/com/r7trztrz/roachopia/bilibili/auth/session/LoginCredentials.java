@@ -3,6 +3,7 @@ package com.r7trztrz.roachopia.bilibili.auth.session;
 import com.r7trztrz.roachopia.bilibili.auth.session.LoginCookieParser.Cookie;
 import com.r7trztrz.roachopia.bilibili.auth.session.LoginCookieParser.Key;
 
+import com.r7trztrz.roachopia.core.live.auth.LoginException;
 import java.net.http.HttpRequest;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,6 +27,7 @@ final class LoginCredentials implements AutoCloseable {
     private final Clock clock;
     private final Map<Key, Cookie> stored = new LinkedHashMap<>();
     private boolean closed;
+    private String expectedUid;
     private Thread worker;
 
     LoginCredentials() {
@@ -62,11 +64,28 @@ final class LoginCredentials implements AutoCloseable {
                 && c.matches(LoginEndpoint.ACCOUNT));
     }
 
+    /** Check all in-scope account hints without exposing any cookie values to other packages. */
+    synchronized void checkIdentity(String uid) {
+        ensureOpen();
+        prune(clock.instant());
+        if (expectedUid != null && !expectedUid.equals(uid)) {
+            throw new LoginException(LoginException.Reason.IDENTITY_MISMATCH);
+        }
+        for (var cookie : stored.values()) {
+            if (cookie.key().name().equals("DedeUserID") && cookie.matches(LoginEndpoint.ACCOUNT)
+                    && !cookie.value().equals(uid)) {
+                throw new LoginException(
+                        LoginException.Reason.IDENTITY_MISMATCH);
+            }
+        }
+    }
+
     synchronized void receive(LoginEndpoint origin, List<String> headers, boolean successful) {
         ensureOpen();
         Instant now = clock.instant();
         prune(now);
         var next = new LinkedHashMap<>(stored);
+        String hint = expectedUid;
         for (String header : headers) {
             var parsed = LoginCookieParser.parse(origin, header, now);
             if (parsed.isEmpty()) continue;
@@ -74,12 +93,19 @@ final class LoginCredentials implements AutoCloseable {
             if (!cookie.expiry().isAfter(now)) {
                 next.remove(cookie.key());
             } else if (successful) {
+                if (cookie.key().name().equals("DedeUserID") && cookie.matches(LoginEndpoint.ACCOUNT)) {
+                    if (hint != null && !hint.equals(cookie.value())) {
+                        throw new LoginException(LoginException.Reason.IDENTITY_MISMATCH);
+                    }
+                    hint = cookie.value();
+                }
                 next.put(cookie.key(), cookie);
                 if (next.size() > MAX_COUNT || next.values().stream().mapToInt(Cookie::bytes).sum() > MAX_BYTES) {
                     throw LoginCookieParser.invalid();
                 }
             }
         }
+        expectedUid = hint;
         stored.clear();
         stored.putAll(next);
     }
@@ -100,6 +126,7 @@ final class LoginCredentials implements AutoCloseable {
     public synchronized void close() {
         if (closed) return;
         closed = true;
+        expectedUid = null;
         stored.clear();
         if (worker != null) worker.interrupt();
     }

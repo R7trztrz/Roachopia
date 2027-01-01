@@ -18,11 +18,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.URI;
+import java.net.http.HttpRequest;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
+import static com.r7trztrz.roachopia.core.live.LiveConnectionRequest.Mode.*;
 import static com.r7trztrz.roachopia.core.live.auth.LoginState.*;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.*;
@@ -122,10 +124,14 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
 
     @Override public void onIdentityUpdated(UUID loginId, LoginIdentity account) { updated.countDown(); }
 
+    private final RecordingClient client = new RecordingClient();
+    private final BilibiliConnectionManager manager = new BilibiliConnectionManager(client, service, RoomAccessPolicy.PRODUCTION);
+    private boolean missingRoom;
+
     @Override public Optional<String> room(long owner) throws InterruptedException {
         roomQueries.incrementAndGet();
         roomGate.await(5, SECONDS);
-        return Optional.of("3574161");
+        return missingRoom ? Optional.empty() : Optional.of("3574161");
     }
 
     @Override public Optional<byte[]> avatar(URI uri) {
@@ -293,6 +299,122 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
             Thread.sleep(5);
         }
         fail("Profile work did not finish");
+    }
+
+    @Test void blankLoginWaitsForSuggestionAndDisconnectRequiresFreshQr() throws Exception {
+        roomGate.countDown();
+        replies.add(0);
+        var first = manager.connect("", AUTHENTICATED, this, client).toCompletableFuture().get();
+        assertEquals("3574161", first.roomId());
+        manager.disconnect().toCompletableFuture().get();
+        assertEquals(LOGGED_OUT, service.snapshot().state());
+        replies.add(0);
+        manager.connect("", AUTHENTICATED, this, client).toCompletableFuture().get();
+        assertEquals(2, displays.get());
+        manager.connect("3574161", ANONYMOUS, this, client).toCompletableFuture().get();
+        assertEquals(LOGGED_OUT, service.snapshot().state());
+        assertEquals(List.of("AUTHENTICATED/3574161", "stop", "AUTHENTICATED/3574161", "stop",
+                "ANONYMOUS/3574161"), client.calls);
+    }
+
+    @Test void missingSuggestionAllowsManualEntryWithoutRescanning() throws Exception {
+        missingRoom = true;
+        roomGate.countDown();
+        replies.add(0);
+        var first = manager.connect("", AUTHENTICATED, this, client).toCompletableFuture();
+        assertInstanceOf(IllegalArgumentException.class, assertThrows(ExecutionException.class, first::get).getCause());
+        assertTrue(client.calls.isEmpty());
+        manager.connect("7", AUTHENTICATED, this, client).toCompletableFuture().get();
+        assertEquals(1, displays.get());
+    }
+
+    @Test void failedPreflightKeepsGuestAndLoginUntilUserSelectsOwnRoom() throws Exception {
+        roomGate.countDown();
+        manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get();
+        replies.add(0);
+        lookup = (number, left) -> new RoomInfo(7, 234, LiveRoomStatus.LIVE, OptionalLong.of(43));
+        var denied = manager.connect("7", AUTHENTICATED, this, client).toCompletableFuture();
+        var cause = assertThrows(ExecutionException.class, denied::get).getCause();
+        assertEquals(LiveConnectionException.Reason.ROOM_NOT_OWNED,
+                assertInstanceOf(LiveConnectionException.class, cause).reason());
+        assertEquals(LOGGED_IN, service.snapshot().state());
+        assertEquals(List.of("ANONYMOUS/7"), client.calls);
+        lookup = (number, left) -> new RoomInfo(3574161, 3574161, LiveRoomStatus.LIVE, OptionalLong.of(42));
+        manager.connect("", AUTHENTICATED, this, client).toCompletableFuture().get();
+        assertEquals(List.of("ANONYMOUS/7", "stop", "AUTHENTICATED/3574161"), client.calls);
+    }
+
+    @Test void cancellationDuringQrDoesNotInterruptGuest() throws Exception {
+        manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get();
+        stallPoll = true;
+        replies.add(0);
+        var pending = manager.connect("7", AUTHENTICATED, this, client).toCompletableFuture();
+        assertTrue(started.await(3, SECONDS));
+        service.cancel().toCompletableFuture().get();
+        assertThrows(ExecutionException.class, pending::get);
+        assertEquals(List.of("ANONYMOUS/7"), client.calls);
+    }
+
+    @Test void aLatePreflightCannotConnectAfterExplicitDisconnect() throws Exception {
+        roomGate.countDown();
+        manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get();
+        replies.add(0);
+        lookup = (input, budget) -> {
+            started.countDown();
+            try {
+                gate.await(3, SECONDS);
+            } catch (InterruptedException cancelled) {
+                // Model a late successful response from a cancelled request.
+            }
+            return new RoomInfo(7, 234, LiveRoomStatus.LIVE, OptionalLong.of(42));
+        };
+        var upgrade = manager.connect("7", AUTHENTICATED, this, client).toCompletableFuture();
+        assertTrue(started.await(3, SECONDS));
+        assertEquals(List.of("ANONYMOUS/7"), client.calls);
+        manager.disconnect().toCompletableFuture().get();
+        gate.countDown();
+        assertTrue(upgrade.isCompletedExceptionally());
+        assertEquals(List.of("ANONYMOUS/7", "stop"), client.calls);
+    }
+
+    @Test void developmentCanSwitchToAnotherPublicRoom() throws Exception {
+        var dev = new BilibiliConnectionManager(client, service, RoomAccessPolicy.DEVELOPMENT);
+        roomGate.countDown();
+        dev.connect("7", ANONYMOUS, this, client).toCompletableFuture().get();
+        replies.add(0);
+        lookup = (input, budget) -> new RoomInfo(7, 234, LiveRoomStatus.OFFLINE, OptionalLong.of(43));
+        dev.connect("7", AUTHENTICATED, this, client).toCompletableFuture().get();
+        assertEquals(List.of("ANONYMOUS/7", "stop", "AUTHENTICATED/234"), client.calls);
+    }
+
+    @Test void failureAfterDisconnectDoesNotReopenTheGuestSocket() throws Exception {
+        roomGate.countDown();
+        manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get();
+        replies.add(0);
+        client.refuse = true;
+        var failed = manager.connect("7", AUTHENTICATED, this, client).toCompletableFuture();
+        assertThrows(ExecutionException.class, failed::get);
+        assertEquals(List.of("ANONYMOUS/7", "stop", "AUTHENTICATED/234"), client.calls);
+    }
+
+    @Test void confirmedChannelLogoutInvalidatesTheVerifiedSession() throws Exception {
+        roomGate.countDown();
+        begin(0).get();
+        var channels = new AuthenticatedChannelDiscovery((number, time) ->
+                HttpRequest.newBuilder(URI.create(LoginEndpoint.CHANNEL.uri + "?id=" + number)).build(),
+                (request, timeout, sink) -> {
+                    sink.accept(List.of("SESSDATA=; Max-Age=0; Path=/; Domain=bilibili.com"), true);
+                    return JsonNodeFactory.instance.objectNode();
+                });
+        var access = service.roomAccess(RoomAccessPolicy.PRODUCTION, channels);
+        var identity = access.requireIdentity().toCompletableFuture().get();
+        var room = new RoomInfo(7, 42, LiveRoomStatus.LIVE, OptionalLong.of(42));
+        assertEquals(LiveConnectionException.Reason.LOGIN_EXPIRED,
+                assertThrows(LiveConnectionException.class, () ->
+                        access.resolveChannel(identity, room, () -> Duration.ofSeconds(3))).reason());
+        assertEquals(SessionHealth.EXPIRED, sessionStats().health());
+        assertEquals(SESSION_EXPIRED, service.snapshot().state());
+        assertTrue(service.snapshot().identity().isEmpty());
     }
 
     @Test void connectionAccessIsBoundToOneLoginAndItsPolicy() throws Exception {

@@ -1,6 +1,8 @@
 package com.r7trztrz.roachopia.tools.login;
 
 import com.r7trztrz.roachopia.bilibili.BilibiliRuntime;
+import com.r7trztrz.roachopia.core.live.ConnectionState;
+import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.bilibili.auth.room.*;
 import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
 import com.r7trztrz.roachopia.core.live.auth.*;
@@ -221,7 +223,19 @@ class LoginPaneTest implements LoginPane.Actions {
                 room.setText("3574161");
                 join.getItems().get(1).fire();
                 assertEquals(LoginPane.text("switch.login"), join.getText());
-                assertEquals(com.r7trztrz.roachopia.core.live.ConnectionState.DISCONNECTED, runtime.client().state());
+                assertEquals(ConnectionState.DISCONNECTED, runtime.client().state());
+                var controls = (ConnectionBar) join.getParent();
+                controls.update(ConnectionState.CONNECTED, false, null);
+                assertTrue(scene.lookup("#liveSwitch").isVisible());
+                assertTrue(scene.lookup("#liveDisconnect").isVisible());
+                controls.update(ConnectionState.RECONNECTING, true, null);
+                assertTrue(scene.lookup("#liveRetry").isVisible());
+                assertFalse(scene.lookup("#liveSwitch").isVisible());
+                controls.update(ConnectionState.FAILED, false, LiveConnectionException.Reason.LOGIN_EXPIRED);
+                assertTrue(scene.lookup("#liveRelogin").isVisible());
+                assertTrue(scene.lookup("#liveGuest").isVisible());
+                assertFalse(scene.lookup("#liveRetry").isVisible());
+                assertFalse(join.isVisible());
                 assertTrue(scene.lookup("#liveEvents").getBoundsInLocal().getHeight() > 100);
             });
         } finally {

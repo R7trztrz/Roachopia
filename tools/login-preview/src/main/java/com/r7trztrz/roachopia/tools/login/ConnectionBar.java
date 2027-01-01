@@ -44,6 +44,7 @@ final class ConnectionBar extends HBox {
     private final Label error;
     private Mode mode = ANONYMOUS;
     private boolean pending, closed, offerOwn, expired;
+    private Mode preparing;
     private LiveConnectionException.Reason reported;
     private long operation;
 
@@ -62,6 +63,10 @@ final class ConnectionBar extends HBox {
         room.setPromptText(text("room.prompt"));
         HBox.setHgrow(room, Priority.ALWAYS);
         connect.setId("liveConnect");
+        relogin.setId("liveRelogin");
+        guest.setId("liveGuest");
+        retry.setId("liveRetry");
+        disconnect.setId("liveDisconnect");
         var choices = new ToggleGroup();
         for (var option : Mode.values()) {
             var item = new RadioMenuItem(text(option == ANONYMOUS ? "live.guest" : "live.login"));
@@ -106,12 +111,14 @@ final class ConnectionBar extends HBox {
         }
         long ticket = ++operation;
         pending = true;
+        preparing = target;
         offerOwn = expired = false;
         error.setText("");
         update(runtime.client().state(), false, null);
         if (target == AUTHENTICATED && runtime.authenticator().snapshot().identity().isEmpty()) showLogin.run();
         var feed = new LiveFeed(next -> Platform.runLater(() -> {
             if (closed || ticket != operation) return;
+            preparing = null;
             reported = null;
             replaceFeed.accept(next);
             select(target);
@@ -122,6 +129,7 @@ final class ConnectionBar extends HBox {
                 Platform.runLater(() -> {
                     if (closed || ticket != operation) return;
                     pending = false;
+                    preparing = null;
                     getScene().getWindow().requestFocus();
                     if (failure == null) {
                         room.setText(request.roomId());
@@ -181,10 +189,19 @@ final class ConnectionBar extends HBox {
         disconnect.setDisable(state == ConnectionState.DISCONNECTING);
     }
 
+    /** Keep the current room visible while the requested replacement is being prepared. */
+    String preparationStatus() {
+        if (preparing == null) return "";
+        if (preparing == ANONYMOUS) return text("switch.signingOut");
+        return text(runtime.authenticator().snapshot().identity().isPresent()
+                ? "switch.verifyingRoom" : "switch.awaitingScan");
+    }
+
     private void stop() {
         long ticket = ++operation;
         pending = true;
         offerOwn = expired = false;
+        preparing = null;
         disconnect.setDisable(true);
         runtime.connections().disconnect().whenComplete((ignored, failure) -> Platform.runLater(() -> {
             if (closed || ticket != operation) return;

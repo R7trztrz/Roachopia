@@ -29,6 +29,7 @@ final class LiveWindow extends Stage {
     private final Label totals = new Label();
     private final Label diagnostics = new Label();
     private final Label error = new Label();
+    private final Label progress = new Label();
     private final ListView<String> events = new ListView<>();
     private final ToggleButton pause = new ToggleButton(text("live.pause"));
     private final CheckBox scroll = new CheckBox(text("live.scroll"));
@@ -51,7 +52,10 @@ final class LiveWindow extends Stage {
         error.getStyleClass().add("live-error");
         error.visibleProperty().bind(error.textProperty().isNotEmpty());
         error.managedProperty().bind(error.visibleProperty());
-        var card = new VBox(9, bar, error, summary, totals, diagnostics);
+        progress.getStyleClass().add("reading");
+        progress.visibleProperty().bind(progress.textProperty().isNotEmpty());
+        progress.managedProperty().bind(progress.visibleProperty());
+        var card = new VBox(9, bar, progress, error, summary, totals, diagnostics);
         card.getStyleClass().add("card");
         summary.setWrapText(true);
         totals.setWrapText(true);
@@ -111,6 +115,7 @@ final class LiveWindow extends Stage {
     }
 
     private void tick() {
+        progress.setText(bar.preparationStatus());
         var active = feed;
         if (!pause.isSelected()) {
             var items = events.getItems();

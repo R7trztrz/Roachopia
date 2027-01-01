@@ -2,6 +2,9 @@ package com.r7trztrz.roachopia.bilibili.auth.session;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.r7trztrz.roachopia.bilibili.auth.qr.QrPollingPolicy;
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnership;
+import com.r7trztrz.roachopia.bilibili.room.RoomInfo;
+import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
 import com.r7trztrz.roachopia.core.live.auth.*;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
@@ -94,8 +97,14 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
         root.putObject("data").put("code", reply);
         return root;
     });
+    private final AtomicInteger lookups = new AtomicInteger();
+    private volatile RoomVerification.Lookup lookup = (input, remaining) ->
+            new RoomInfo(Long.parseLong(input), 234, LiveRoomStatus.OFFLINE, OptionalLong.of(42));
     private final LoginCoordinator service = new LoginCoordinator(http,
-            new QrPollingPolicy(Duration.ofMillis(12), Duration.ofSeconds(4)), now::get, this, null);
+            new QrPollingPolicy(Duration.ofMillis(12), Duration.ofSeconds(4)), now::get, this, null, (input, remaining) -> {
+                lookups.incrementAndGet();
+                return lookup.resolve(input, remaining);
+            });
 
     @Override public void onStateChanged(UUID loginId, LoginSnapshot snapshot) {
         id.set(loginId);
@@ -279,6 +288,125 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
             Thread.sleep(5);
         }
         fail("Profile work did not finish");
+    }
+
+    private LiveConnectionException.Reason roomFailure() {
+        var check = service.verifyRoom("1").toCompletableFuture();
+        var error = assertThrows(ExecutionException.class, () -> check.get(3, SECONDS));
+        return assertInstanceOf(LiveConnectionException.class, error.getCause()).reason();
+    }
+
+    @Test void freshIdentityIsReusedButEveryRoomIsQueried() throws Exception {
+        assertEquals(LiveConnectionException.Reason.LOGIN_REQUIRED, roomFailure());
+        roomGate.countDown();
+        begin(0).get(3, SECONDS);
+        var owned = service.verifyRoom("https://live.bilibili.com/1?x=2").toCompletableFuture().get(3, SECONDS);
+        assertEquals(id.get(), owned.sessionId());
+        assertEquals(RoomOwnership.OWNED, owned.ownership());
+        lookup = (input, left) -> new RoomInfo(1, 234, LiveRoomStatus.LIVE, OptionalLong.of(43));
+        assertEquals(RoomOwnership.OTHER_OWNER, service.verifyRoom("1").toCompletableFuture().get().ownership());
+        lookup = (input, left) -> new RoomInfo(1, 234, LiveRoomStatus.LIVE, OptionalLong.empty());
+        assertEquals(RoomOwnership.UNKNOWN, service.verifyRoom("1").toCompletableFuture().get().ownership());
+        lookup = (input, left) -> {
+            if (left.compareTo(Duration.ofSeconds(12)) > 0) throw new IllegalStateException();
+            throw BilibiliApiException.invalidResponse().withReason(LiveConnectionException.Reason.ACCESS_DENIED);
+        };
+        assertEquals(LiveConnectionException.Reason.ACCESS_DENIED, roomFailure());
+        var stats = service.roomDiagnostics().toCompletableFuture().get();
+        assertEquals(4, stats.attempts());
+        assertEquals(1, stats.owned());
+        assertEquals(1, stats.others());
+        assertEquals(1, stats.unknown());
+        assertEquals(1, stats.failures());
+        assertEquals(1, verification.get());
+    }
+
+    @Test void identityExpiryDuringLookupDiscardsTheRoom() throws Exception {
+        roomGate.countDown();
+        begin(0).get();
+        lookup = (input, left) -> {
+            started.countDown();
+            gate.await(3, SECONDS);
+            return new RoomInfo(1, 234, LiveRoomStatus.LIVE, OptionalLong.of(42));
+        };
+        var result = service.verifyRoom("1").toCompletableFuture();
+        assertTrue(started.await(2, SECONDS));
+        signedOut = true;
+        var validation = service.validateNow().toCompletableFuture();
+        assertEquals(SessionHealth.CHECKING, sessionStats().health());
+        gate.countDown();
+        var error = assertThrows(ExecutionException.class, () -> result.get(3, SECONDS));
+        assertEquals(LiveConnectionException.Reason.LOGIN_EXPIRED,
+                assertInstanceOf(LiveConnectionException.class, error.getCause()).reason());
+        assertEquals(SessionValidationResult.SIGNED_OUT, validation.get(3, SECONDS));
+        assertEquals(0, service.roomDiagnostics().toCompletableFuture().get().owned());
+    }
+
+    @Test void roomVerificationJoinsAnActiveCheck() throws Exception {
+        roomGate.countDown();
+        begin(0).get();
+        stallVerification = true;
+        service.validateNow();
+        assertTrue(started.await(2, SECONDS));
+        var result = service.verifyRoom("1").toCompletableFuture();
+        assertEquals(1, sessionStats().mergedRequests());
+        assertEquals(0, lookups.get());
+        gate.countDown();
+        assertEquals(RoomOwnership.OWNED, result.get(3, SECONDS).ownership());
+        assertEquals(2, verification.get());
+    }
+
+    @Test void degradedIdentityMustRecoverBeforeAnyRoomLookup() throws Exception {
+        roomGate.countDown();
+        begin(0).get();
+        deny = true;
+        service.validateNow().toCompletableFuture().get();
+        assertEquals(LiveConnectionException.Reason.LOGIN_UNVERIFIED, roomFailure());
+        assertEquals(0, lookups.get());
+        deny = false;
+        assertEquals(RoomOwnership.OWNED, service.verifyRoom("1").toCompletableFuture().get().ownership());
+        deny = true;
+        service.validateNow().toCompletableFuture().get();
+        deny = false;
+        signedOut = true;
+        assertEquals(LiveConnectionException.Reason.LOGIN_EXPIRED, roomFailure());
+        assertEquals(1, lookups.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cancel", "replace", "logout"})
+    void staleLookupCannotPublishAfterCancellation(String action) throws Exception {
+        roomGate.countDown();
+        begin(0).get();
+        var original = id.get();
+        lookup = (input, left) -> {
+            if (input.equals("1")) {
+                started.countDown();
+                try {
+                    gate.await(3, SECONDS);
+                } catch (InterruptedException ignored) {
+                    // Model a transport delivering a response despite cancellation.
+                }
+            }
+            return new RoomInfo(Long.parseLong(input), 234, LiveRoomStatus.LIVE, OptionalLong.of(42));
+        };
+        var first = service.verifyRoom("1").toCompletableFuture();
+        assertTrue(started.await(2, SECONDS));
+        switch (action) {
+            case "cancel" -> service.cancelRoomVerification().toCompletableFuture().get();
+            case "logout" -> {
+                service.logout().toCompletableFuture().get();
+                begin(0).get();
+                assertNotEquals(original, id.get());
+            }
+        }
+        var next = service.verifyRoom("2").toCompletableFuture().get(3, SECONDS);
+        assertEquals(id.get(), next.sessionId());
+        assertTrue(first.isCompletedExceptionally());
+        var stats = service.roomDiagnostics().toCompletableFuture().get();
+        assertEquals(1, stats.cancellations());
+        assertEquals(1, stats.lateResults());
+        assertEquals(1, stats.owned());
     }
 
     @Test void successfulLoginIsTheFirstCheckAndManualChecksMerge() throws Exception {

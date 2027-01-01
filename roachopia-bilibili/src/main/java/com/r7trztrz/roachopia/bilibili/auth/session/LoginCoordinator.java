@@ -4,7 +4,12 @@ import com.r7trztrz.roachopia.bilibili.auth.account.AccountRoomDiscovery;
 import com.r7trztrz.roachopia.bilibili.auth.account.AvatarLoader;
 import com.r7trztrz.roachopia.bilibili.auth.qr.QrPollStatus;
 import com.r7trztrz.roachopia.bilibili.auth.qr.QrPollingPolicy;
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnershipResult;
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomVerificationDiagnostics;
+import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
+import com.r7trztrz.roachopia.bilibili.room.RoomDiscovery;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
+import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.core.live.auth.*;
 
 import java.time.Duration;
@@ -55,6 +60,7 @@ public final class LoginCoordinator implements LiveAuthenticator {
     private final QrLoginApi api;
     private final AccountVerifier verifier;
     private final Profiles profiles;
+    private final RoomVerification rooms;
     private final LoginMetrics metrics = new LoginMetrics();
     private volatile LoginSnapshot state = LoginSnapshot.of(LOGGED_OUT);
     private volatile LoginAttempt current;
@@ -69,11 +75,17 @@ public final class LoginCoordinator implements LiveAuthenticator {
 
     LoginCoordinator(LoginHttpClient http, QrPollingPolicy policy, LongSupplier clock, Profiles profiles,
                      ScheduledExecutorService shared) {
+        this(http, policy, clock, profiles, shared, new RoomDiscovery(new BilibiliHttpClient())::resolve);
+    }
+
+    LoginCoordinator(LoginHttpClient http, QrPollingPolicy policy, LongSupplier clock, Profiles profiles,
+                     ScheduledExecutorService shared, RoomVerification.Lookup lookup) {
         this.policy = policy;
         this.clock = clock;
         this.profiles = profiles;
         challenges = new QrChallengeService(http, clock, shared);
         serial = challenges.executors().serial;
+        rooms = new RoomVerification(serial, challenges.executors().worker, lookup, () -> closed);
         api = new QrLoginApi(http);
         verifier = new AccountVerifier(http);
         metrics.reset(clock.getAsLong());
@@ -81,6 +93,30 @@ public final class LoginCoordinator implements LiveAuthenticator {
 
     @Override public LivePlatform platform() { return LivePlatform.BILIBILI; }
     @Override public LoginSnapshot snapshot() { return state; }
+
+    /** Evaluate a public room without opening a socket or replacing an anonymous connection. */
+    public synchronized CompletionStage<RoomOwnershipResult> verifyRoom(String input) {
+        var owner = session;
+        if (closed) return CompletableFuture.failedStage(new IllegalStateException("Closed"));
+        if (owner == null) return CompletableFuture.failedStage(new LiveConnectionException(
+                state.state() == SESSION_EXPIRED ? LiveConnectionException.Reason.LOGIN_EXPIRED
+                        : LiveConnectionException.Reason.LOGIN_REQUIRED));
+        return CompletableFuture.completedFuture(owner).thenComposeAsync(expected -> {
+            if (closed || session != expected) return CompletableFuture.<RoomOwnershipResult>failedStage(
+                    new CancellationException());
+            return rooms.start(expected, input);
+        }, serial).minimalCompletionStage();
+    }
+
+    public synchronized CompletionStage<Void> cancelRoomVerification() {
+        if (closed) return CompletableFuture.completedStage(null);
+        return CompletableFuture.runAsync(rooms::cancel, serial).minimalCompletionStage();
+    }
+
+    public synchronized CompletionStage<RoomVerificationDiagnostics> roomDiagnostics() {
+        if (closed) return CompletableFuture.failedStage(new IllegalStateException("Closed"));
+        return CompletableFuture.supplyAsync(rooms::snapshot, serial).minimalCompletionStage();
+    }
 
     public long avatarVersion(UUID id) {
         var owner = session;
@@ -467,6 +503,8 @@ public final class LoginCoordinator implements LiveAuthenticator {
 
     private void endSession(LoginSession owner, LoginState next) {
         session = null;
+        if (next == SESSION_EXPIRED) rooms.expire();
+        else rooms.cancel();
         owner.close();
         challenges.executors().worker.purge();
         metrics.room = metrics.avatar = false;

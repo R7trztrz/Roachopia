@@ -13,8 +13,9 @@ import java.util.concurrent.TimeUnit;
  * @author Simon Tian
  */
 final class LoginExecutors implements AutoCloseable {
+    // The standalone preview can queue one room lookup alongside one profile or login operation.
     final ThreadPoolExecutor worker = new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(1), r -> new Thread(r, "bilibili-login"));
+            new ArrayBlockingQueue<>(2), r -> new Thread(r, "bilibili-login"));
     final ScheduledExecutorService serial;
     private final boolean ownsSerial;
 

@@ -4,6 +4,7 @@ import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason;
 import com.r7trztrz.roachopia.core.live.auth.LoginException;
+import com.r7trztrz.roachopia.core.live.auth.SessionValidationResult;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Timeout;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpRequest;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -78,6 +80,25 @@ class LoginHttpClientTest {
         credentials.close();
         release.countDown();
         server.stop(0);
+    }
+
+    @Test
+    void onlyExplicitLogoutEvidenceExpiresTheSession() throws Exception {
+        headers = List.of("SESSDATA=fixture; Domain=bilibili.com; Path=/; Secure");
+        login.poll("fixture", credentials);
+        headers = List.of();
+        var verifier = new AccountVerifier(login);
+        var timeout = Duration.ofSeconds(3);
+        status = 403;
+        assertEquals(SessionValidationResult.ACCESS_DENIED, verifier.revalidate(credentials, "42", timeout).result());
+        status = 429;
+        assertEquals(SessionValidationResult.RATE_LIMITED, verifier.revalidate(credentials, "42", timeout).result());
+        status = 200;
+        assertEquals(SessionValidationResult.PROTOCOL, verifier.revalidate(credentials, "42", timeout).result());
+        body = "{\"code\":-101}";
+        assertEquals(SessionValidationResult.SIGNED_OUT, verifier.revalidate(credentials, "42", timeout).result());
+        body = "{\"code\":0,\"data\":{\"isLogin\":false}}";
+        assertEquals(SessionValidationResult.SIGNED_OUT, verifier.revalidate(credentials, "42", timeout).result());
     }
 
     @Test

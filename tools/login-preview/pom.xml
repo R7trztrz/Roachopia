@@ -13,10 +13,16 @@
     <artifactId>roachopia-login-preview</artifactId>
 
     <properties>
+        <roachopia.dev>false</roachopia.dev>
         <roachopia.preview.simulation>false</roachopia.preview.simulation>
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>roachopia-core</artifactId>
@@ -52,6 +58,8 @@
                         <artifactId>javafx-maven-plugin</artifactId>
                         <configuration>
                             <options>
+                                <option>-Droachopia.preview.directory=${project.basedir}</option>
+                                <option>-Droachopia.dev=${roachopia.dev}</option>
                                 <option>-Droachopia.preview.simulation=${roachopia.preview.simulation}</option>
                             </options>
                             <mainClass>com.r7trztrz.roachopia.tools.login.Main</mainClass>

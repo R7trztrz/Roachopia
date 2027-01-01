@@ -16,7 +16,7 @@ import java.util.concurrent.Future;
 public final class InitializationTask {
     private final ConnectionInitializer owner;
     final LiveSession.Attempt attempt;
-    final Deadline deadline;
+    Deadline deadline;
     final CompletableFuture<ConnectionPlan> result = new CompletableFuture<>();
     Future<?> worker;
     Future<?> timer;

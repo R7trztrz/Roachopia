@@ -17,18 +17,25 @@ import static com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient.MAX_RESPON
  *
  * @author Simon Tian
  */
-final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
+public final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
     private final HttpResponse.BodySubscriber<byte[]> collector = HttpResponse.BodySubscribers.ofByteArray();
     private final BilibiliApiException rejection;
     private Flow.Subscription subscription;
-    private int remaining = MAX_RESPONSE_BYTES;
+    private int remaining;
     private boolean done;
 
     LimitedBodySubscriber(HttpResponse.ResponseInfo info) {
+        this(info, MAX_RESPONSE_BYTES);
+    }
+
+    /** Enforce a per-resource cap before buffering either fixed or chunked bodies. */
+    public LimitedBodySubscriber(HttpResponse.ResponseInfo info, int limit) {
+        if (limit <= 0) throw new IllegalArgumentException("Expected positive limit");
+        remaining = limit;
         int status = info.statusCode();
         if (status != 200) {
             rejection = BilibiliApiException.response(status, BilibiliApiException.classifyStatus(status));
-        } else if (info.headers().firstValueAsLong("Content-Length").orElse(0) > MAX_RESPONSE_BYTES) {
+        } else if (info.headers().firstValueAsLong("Content-Length").orElse(0) > limit) {
             rejection = BilibiliApiException.response(status, Reason.PROTOCOL);
         } else {
             rejection = null;

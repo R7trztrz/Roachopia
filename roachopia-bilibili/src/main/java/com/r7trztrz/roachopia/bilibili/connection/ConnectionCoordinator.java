@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
@@ -31,8 +32,9 @@ import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.PR
  * @author Simon Tian
  */
 public final class ConnectionCoordinator implements AutoCloseable {
-    private final ConnectionExecutors executors = new ConnectionExecutors();
+    private final ConnectionExecutors executors;
     private final ConnectionInitializer initializer;
+    private final AuthenticatedRoomAccess access;
     private final HttpClient http = HttpClient.newHttpClient();
     private final BiConsumer<RoomConnection, ConnectionPlan> opener;
     private volatile LiveSession session;
@@ -40,7 +42,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private LiveConnectionRequest request;
     private InitializationTask initialization;
     private RoomConnection socket;
-    private CommandDispatcher commands = new CommandDispatcher(executors.dispatcher);
+    private CommandDispatcher commands;
     private ReconnectPolicy policy;
     private ChannelEndpoint previous;
     private long canonicalRoom;
@@ -54,16 +56,41 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private volatile LiveSession.Attempt waiting;
     private CompletionStage<Void> shutdown;
     private boolean closed;
+    private LoginJoinTracker loginJoins = new LoginJoinTracker(false);
+
+    public synchronized CompletionStage<LoginConnectionDiagnostics> loginDiagnostics() {
+        if (closed) return shutdown.thenApply(ignored -> loginJoins.snapshot());
+        return CompletableFuture.supplyAsync(() -> loginJoins.snapshot(), executors.dispatcher).minimalCompletionStage();
+    }
 
     public static ConnectionCoordinator anonymous() {
+        return create(new ConnectionExecutors(), null);
+    }
+
+    /** Borrow the runtime dispatcher while retaining a separate connection worker. */
+    public static ConnectionCoordinator shared(ScheduledThreadPoolExecutor dispatcher, AuthenticatedRoomAccess access) {
+        return create(new ConnectionExecutors(Objects.requireNonNull(dispatcher)), Objects.requireNonNull(access));
+    }
+
+    private static ConnectionCoordinator create(ConnectionExecutors threads, AuthenticatedRoomAccess access) {
         var http = new BilibiliHttpClient();
         return new ConnectionCoordinator(new RoomDiscovery(http),
-                new ChannelDiscovery(http, new AnonymousChannelRequests(http)), RoomConnection::open);
+                new ChannelDiscovery(http, new AnonymousChannelRequests(http)),
+                (socket, plan) -> socket.open(plan, access), threads, access);
     }
 
     ConnectionCoordinator(RoomDiscovery rooms, ChannelDiscovery channels,
                           BiConsumer<RoomConnection, ConnectionPlan> opener) {
-        initializer = new ConnectionInitializer(rooms, channels, executors);
+        this(rooms, channels, opener, new ConnectionExecutors(), null);
+    }
+
+    ConnectionCoordinator(RoomDiscovery rooms, ChannelDiscovery channels,
+                          BiConsumer<RoomConnection, ConnectionPlan> opener, ConnectionExecutors threads,
+                          AuthenticatedRoomAccess access) {
+        this.access = access;
+        executors = threads;
+        commands = new CommandDispatcher(threads.dispatcher);
+        initializer = new ConnectionInitializer(rooms, channels, Deadline.DEFAULT, System::nanoTime, threads, false, access);
         this.opener = Objects.requireNonNull(opener);
     }
 
@@ -108,6 +135,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
             }
             Objects.requireNonNull(listener);
             request = Objects.requireNonNull(next);
+            loginJoins = new LoginJoinTracker(authenticated());
             disconnectedSnapshot = null;
             completedTraffic = LiveDiagnostics.Traffic.EMPTY;
             lastFailure = null;
@@ -125,6 +153,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
     }
 
     private void begin(LiveSession.Attempt attempt, int index) {
+        loginJoins.begin();
         initialization = initializer.start(request, attempt, index, previous);
         initialization.result().whenCompleteAsync((plan, error) -> {
             if (attempt != current) return;
@@ -139,6 +168,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
                     failed(attempt, PROTOCOL);
                     return;
                 }
+                loginJoins.prepared(plan);
                 canonicalRoom = plan.room().roomId();
                 previous = plan.endpoint();
                 socket = new RoomConnection(attempt, http, executors.network, executors.dispatcher, commands,
@@ -154,12 +184,19 @@ public final class ConnectionCoordinator implements AutoCloseable {
 
     private void joined(LiveSession.Attempt attempt) {
         if (attempt != current) return;
+        loginJoins.joined();
         policy.joined();
     }
 
     private void failed(LiveSession.Attempt attempt, LiveConnectionException.Reason reason) {
         if (attempt != current) return;
         lastFailure = reason;
+        loginJoins.denied(reason);
+        // A negative AUTH_REPLY is distinct from HTTP 403 or a policy close.
+        if (authenticated() && socket != null && socket.rejectedJoin() && loginJoins.rejected()) {
+            recoverRejectedJoin(attempt);
+            return;
+        }
         var reservation = policy.reserve(reason);
         if (reservation.isEmpty()) {
             current = null;
@@ -181,6 +218,24 @@ public final class ConnectionCoordinator implements AutoCloseable {
         next.waitingToRetry(info);
     }
 
+    private void recoverRejectedJoin(LiveSession.Attempt attempt) {
+        var next = attempt.retry().orElseThrow();
+        current = next;
+        releaseAttempt();
+        access.revalidate().whenCompleteAsync((ignored, error) -> {
+            if (current != next) return;
+            if (error != null) {
+                var cause = error instanceof CompletionException ? error.getCause() : error;
+                failed(next, cause instanceof LiveConnectionException failure ? failure.reason()
+                        : LiveConnectionException.Reason.LOGIN_UNVERIFIED);
+                return;
+            }
+            // Separate from the network retry budget. Never re-use the rejected token.
+            totalRetries++;
+            begin(next, policy.consecutiveRetries());
+        }, executors.dispatcher);
+    }
+
     /** Timer and manual retry compete for exactly one reserved attempt. */
     private boolean resume(LiveSession.Attempt expected) {
         if (expected == null || expected != waiting || expected != current) return false;
@@ -200,6 +255,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
     }
 
     private void releaseAttempt() {
+        loginJoins.released();
         if (initialization != null) initialization.cancel();
         if (socket != null) {
             socket.close();
@@ -209,16 +265,36 @@ public final class ConnectionCoordinator implements AutoCloseable {
         socket = null;
     }
 
+    private boolean authenticated() {
+        return request != null && request.mode() == LiveConnectionRequest.Mode.AUTHENTICATED;
+    }
+
+    /** Called by the login owner on the same dispatcher, including during a retry wait. */
+    public void loginEnded(boolean expired) {
+        if (!authenticated() || current == null) return;
+        loginJoins.stopped();
+        if (!expired) {
+            stop();
+            return;
+        }
+        clearRetry();
+        failed(current, LiveConnectionException.Reason.LOGIN_EXPIRED);
+    }
+
+    private void clearRetry() {
+        waiting = null;
+        pendingRetry = null;
+        if (retryTimer != null) retryTimer.cancel(false);
+        retryTimer = null;
+    }
+
     private void stop() {
         if (session == null) return;
         current = null;
         // All prior inputs have run on this dispatcher. Drain before invalidating membership.
         commands.close();
         session.beginDisconnect();
-        waiting = null;
-        pendingRetry = null;
-        if (retryTimer != null) retryTimer.cancel(false);
-        retryTimer = null;
+        clearRetry();
         releaseAttempt();
         session.disconnected();
         disconnectedSnapshot = snapshot();

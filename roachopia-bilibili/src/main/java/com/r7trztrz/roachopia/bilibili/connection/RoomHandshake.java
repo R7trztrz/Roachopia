@@ -14,12 +14,12 @@ import java.io.IOException;
 import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.*;
 
 /**
- * Encodes the guest join and validates the server acknowledgement. Keep both
+ * Encodes the selected identity and validates the server acknowledgement. Keep both
  * the request body and raw replies inside the adapter, including on errors.
  *
  * @author Simon Tian
  */
-final class RoomHandshake {
+public final class RoomHandshake {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -28,13 +28,26 @@ final class RoomHandshake {
     private RoomHandshake() {}
 
     static byte[] anonymous(ConnectionPlan plan) {
+        if (!(plan.identity() instanceof JoinIdentity.Anonymous)) throw new LiveConnectionException(LOGIN_REQUIRED);
+        return encode(plan, 0, "");
+    }
+
+    public static byte[] authenticated(ConnectionPlan plan, String device) {
+        if (!(plan.identity() instanceof JoinIdentity.Authenticated account)) {
+            throw new LiveConnectionException(LOGIN_REQUIRED);
+        }
+        return encode(plan, Long.parseLong(account.snapshot().userId()), device);
+    }
+
+    private static byte[] encode(ConnectionPlan plan, long uid, String device) {
         var body = JSON.createObjectNode()
                 .put("roomid", plan.room().roomId())
-                .put("uid", 0)
+                .put("uid", uid)
                 .put("protover", PacketVersion.BROTLI.code())
                 .put("platform", "web")
                 .put("type", 2)
                 .put("key", plan.channel().token());
+        if (!device.isBlank()) body.put("buvid", device);
         try {
             return PacketEncoder.encode(PacketOperation.AUTH, PacketVersion.CONTROL, JSON.writeValueAsBytes(body));
         } catch (IOException invalid) {

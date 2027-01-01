@@ -1,6 +1,6 @@
 package com.r7trztrz.roachopia.bilibili.connection;
 
-import com.r7trztrz.roachopia.bilibili.BilibiliLiveClient;
+import com.r7trztrz.roachopia.bilibili.BilibiliRuntime;
 import com.r7trztrz.roachopia.core.live.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -25,8 +25,12 @@ class BilibiliLiveClientLiveTest {
         int seconds = Integer.getInteger("roachopia.test.observeSeconds", 10);
         assertTrue(seconds >= 0 && seconds <= 3600);
         var probe = new JoinProbe(true);
-        try (LiveClient client = new BilibiliLiveClient()) {
+        try (var runtime = new BilibiliRuntime()) {
+            LiveClient client = runtime.client();
             client.connect(request, probe).toCompletableFuture().get(60, SECONDS);
+            runtime.authenticator().logout().toCompletableFuture().get(3, SECONDS);
+            assertEquals(CONNECTED, client.state());
+            assertFalse(runtime.client().loginDiagnostics().toCompletableFuture().get(3, SECONDS).authenticated());
             var initial = client.diagnostics().toCompletableFuture().get(5, SECONDS);
             long receivedAtJoin = initial.traffic().receivedMessages();
             for (int elapsed = 30; elapsed < seconds; elapsed += 30) {

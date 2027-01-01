@@ -50,7 +50,7 @@ public final class ChannelDiscovery {
         return parse(roomId, http.get(request, remaining.get()).path("data"));
     }
 
-    static ChannelInfo parse(long roomId, JsonNode data) throws BilibiliApiException {
+    public static ChannelInfo parse(long roomId, JsonNode data) throws BilibiliApiException {
         String token = data.path("token").textValue();
         var hosts = data.path("host_list");
         if (token == null || token.isBlank() || !hosts.isArray()) {

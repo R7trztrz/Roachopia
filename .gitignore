@@ -57,6 +57,15 @@
 !/tools/animation-preview/src/**/*.java
 !/tools/animation-preview/src/main/resources/**/*.css
 
+# Optional JavaFX login preview. QR images and login data never belong in Git.
+!/tools/login-preview/
+!/tools/login-preview/pom.xml
+!/tools/login-preview/src/
+!/tools/login-preview/src/**/
+!/tools/login-preview/src/**/*.java
+!/tools/login-preview/src/main/resources/**/*.css
+!/tools/login-preview/src/main/resources/**/*.properties
+
 # Editable artwork and rig documentation.
 !/assets-source/
 !/assets-source/README.md

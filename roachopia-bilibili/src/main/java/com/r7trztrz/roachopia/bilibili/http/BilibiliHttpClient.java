@@ -1,22 +1,19 @@
 package com.r7trztrz.roachopia.bilibili.http;
 
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Reusable blocking JSON transport for the adapter's background task. The caller
@@ -29,11 +26,6 @@ public final class BilibiliHttpClient {
     static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .build();
-
     private final HttpClient client;
 
     public BilibiliHttpClient() {
@@ -53,6 +45,32 @@ public final class BilibiliHttpClient {
 
     /** Bound a single exchange by both its own timeout and the caller's remaining time. */
     public JsonNode get(HttpRequest request, Duration remaining) throws BilibiliApiException, InterruptedException {
+        if (request.headers().firstValue("Cookie").isPresent()
+                || request.headers().firstValue("Cookie2").isPresent()) {
+            throw new IllegalArgumentException("Anonymous requests cannot carry cookies");
+        }
+        return exchange(request, remaining, false, (headers, successful) -> {});
+    }
+
+    /**
+     * A short-lived sink for response headers. On failure honor deletions only.
+     * Never publish, log or retain the header list outside the request.
+     *
+     * @author Simon Tian
+     */
+    @FunctionalInterface
+    public interface CookieSink {
+        void accept(List<String> headers, boolean successful);
+    }
+
+    /** Strict mode, including on the same navigation endpoint used by guests. */
+    public JsonNode loginGet(HttpRequest request, Duration remaining, CookieSink sink)
+            throws BilibiliApiException, InterruptedException {
+        return exchange(request, remaining, false, Objects.requireNonNull(sink));
+    }
+
+    private JsonNode exchange(HttpRequest request, Duration remaining, boolean guest, CookieSink sink)
+            throws BilibiliApiException, InterruptedException {
         Objects.requireNonNull(request, "request");
         if (remaining.isZero() || remaining.isNegative()) {
             throw BilibiliApiException.transport(Reason.TIMEOUT);
@@ -68,11 +86,18 @@ public final class BilibiliHttpClient {
         if (remaining.compareTo(timeout) < 0) {
             timeout = remaining;
         }
-        var pending = client.sendAsync(request, LimitedBodySubscriber::new);
+        var cookies = new AtomicReference<List<String>>(List.of());
+        var pending = client.sendAsync(request, info -> {
+            cookies.set(info.headers().allValues("Set-Cookie"));
+            return new LimitedBodySubscriber(info);
+        });
+        boolean successful = false;
         try {
             // Bound the complete response, including stalls after the headers have arrived.
             var response = pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
-            return parse(response.body(), request.uri());
+            var result = BilibiliApiResponse.parse(response.body(), guest);
+            successful = true;
+            return result;
         } catch (InterruptedException cancelled) {
             pending.cancel(true);
             throw cancelled;
@@ -89,35 +114,13 @@ public final class BilibiliHttpClient {
                 }
             }
             throw BilibiliApiException.transport(Reason.NETWORK);
+        } finally {
+            if (!cookies.get().isEmpty()) sink.accept(cookies.get(), successful);
         }
     }
 
     /** Fetch public navigation metadata without account credentials. */
     public JsonNode guestNavigation(Duration remaining) throws BilibiliApiException, InterruptedException {
-        return get(HttpRequest.newBuilder(GUEST_NAVIGATION).GET().build(), remaining);
-    }
-
-    /** Validate the envelope only. Different endpoints have different data shapes. */
-    static JsonNode parse(byte[] body) throws BilibiliApiException {
-        return parse(body, null);
-    }
-
-    static JsonNode parse(byte[] body, URI endpoint) throws BilibiliApiException {
-        JsonNode root;
-        try {
-            root = JSON.readTree(body);
-        } catch (IOException invalid) {
-            throw BilibiliApiException.response(200, Reason.PROTOCOL);
-        }
-        JsonNode code = root.path("code");
-        if (!code.isIntegralNumber() || !code.canConvertToInt()) {
-            throw BilibiliApiException.response(200, Reason.PROTOCOL);
-        }
-        // Anonymous navigation may return public metadata alongside the logged-out status.
-        boolean loggedOutGuest = GUEST_NAVIGATION.equals(endpoint) && code.intValue() == -101;
-        if (code.intValue() != 0 && !loggedOutGuest) {
-            throw BilibiliApiException.platform(code.intValue());
-        }
-        return root;
+        return exchange(HttpRequest.newBuilder(GUEST_NAVIGATION).GET().build(), remaining, true, (headers, ok) -> {});
     }
 }

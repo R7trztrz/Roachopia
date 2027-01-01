@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.bilibili;
 
 import com.r7trztrz.roachopia.bilibili.connection.ConnectionCoordinator;
+import com.r7trztrz.roachopia.bilibili.connection.LoginConnectionDiagnostics;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 import com.r7trztrz.roachopia.core.live.*;
 
@@ -14,7 +15,15 @@ import java.util.concurrent.CompletionStage;
  * @author Simon Tian
  */
 public final class BilibiliLiveClient implements LiveClient {
-    private final ConnectionCoordinator coordinator = ConnectionCoordinator.anonymous();
+    private final ConnectionCoordinator coordinator;
+
+    public BilibiliLiveClient() {
+        this(ConnectionCoordinator.anonymous());
+    }
+
+    BilibiliLiveClient(ConnectionCoordinator coordinator) {
+        this.coordinator = coordinator;
+    }
 
     @Override
     public LivePlatform platform() {
@@ -24,6 +33,10 @@ public final class BilibiliLiveClient implements LiveClient {
     @Override
     public ConnectionState state() {
         return coordinator.state();
+    }
+
+    public CompletionStage<LoginConnectionDiagnostics> loginDiagnostics() {
+        return coordinator.loginDiagnostics();
     }
 
     @Override

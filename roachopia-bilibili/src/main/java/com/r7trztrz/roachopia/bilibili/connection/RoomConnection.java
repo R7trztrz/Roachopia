@@ -21,6 +21,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.*;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
@@ -44,12 +45,15 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     private final LongSupplier clock;
     private final Duration timeout;
     private RoomInfo room;
-    private byte[] request;
+    private Supplier<byte[]> request;
     private ScheduledFuture<?> timer;
     private Deadline deadline;
     private CompletionStage<Void> joinWrite;
     private HeartbeatMonitor heartbeat;
     private boolean closed;
+    private boolean rejected;
+
+    boolean rejectedJoin() { return rejected; }
     private long businessPackets;
 
     RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
@@ -82,17 +86,30 @@ final class RoomConnection implements PacketListener, AutoCloseable {
         transport = new WebSocketTransport(http, dispatcher, packets);
     }
 
+    void open(ConnectionPlan plan, AuthenticatedRoomAccess access) {
+        open(plan, socket -> socket.open(plan.endpoint()), access);
+    }
+
     void open(ConnectionPlan plan) {
         open(plan, socket -> socket.open(plan.endpoint()));
     }
 
     // The loopback fixture replaces only the socket destination.
     void open(ConnectionPlan plan, Consumer<WebSocketTransport> connect) {
+        open(plan, connect, null);
+    }
+
+    void open(ConnectionPlan plan, Consumer<WebSocketTransport> connect, AuthenticatedRoomAccess access) {
         if (closed || room != null || !attempt.isConnecting()) {
             throw new IllegalStateException("Inactive or already started attempt");
         }
         room = plan.room();
-        request = RoomHandshake.anonymous(plan);
+        if (plan.identity() instanceof JoinIdentity.Authenticated) {
+            if (access == null) throw new LiveConnectionException(LOGIN_REQUIRED);
+            request = () -> access.joinPacket(plan);
+        } else {
+            request = () -> RoomHandshake.anonymous(plan);
+        }
         attempt.phase(ConnectionPhase.OPENING_SOCKET);
         connect.accept(transport);
     }
@@ -107,14 +124,24 @@ final class RoomConnection implements PacketListener, AutoCloseable {
         deadline = new Deadline(timeout, clock);
         timer = dispatcher.schedule(() -> onFailure(TIMEOUT), timeout.toNanos(), NANOSECONDS);
         // The transport reports asynchronous send failures through onFailure.
-        joinWrite = transport.send(request);
-        request = null;
+        try {
+            joinWrite = transport.send(request.get());
+        } catch (LiveConnectionException rejected) {
+            onFailure(rejected.reason());
+        } finally {
+            request = null;
+        }
     }
 
     @Override
     public void onAuthReply(Packet packet) {
         if (closed || !attempt.isConnecting()) return;
-        RoomHandshake.verify(packet);
+        try {
+            RoomHandshake.verify(packet);
+        } catch (LiveConnectionException failure) {
+            rejected = failure.reason() == ACCESS_DENIED;
+            throw failure;
+        }
         // An overdue acknowledgement must lose even if the timer is still queued.
         deadline.remaining();
         timer.cancel(false);

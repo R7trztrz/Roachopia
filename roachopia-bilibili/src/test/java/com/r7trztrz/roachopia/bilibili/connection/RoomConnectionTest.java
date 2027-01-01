@@ -81,6 +81,41 @@ class RoomConnectionTest {
         }
     }
 
+    private void openAccount(FixtureRoomAccess access, boolean expireBeforeOpen) throws Exception {
+        server.start();
+        server.ready.get(5, SECONDS);
+        serial.submit(() -> {
+            connection = new RoomConnection(session.start(), HttpClient.newHttpClient(), worker, serial,
+                    Duration.ofSeconds(10), clock::get);
+            connection.open(access.plan(), socket -> {
+                access.expired = expireBeforeOpen;
+                server.connect(socket);
+            }, access);
+        }).get(5, SECONDS);
+    }
+
+    @Test void authenticatedJoinUsesBoundUidAndWaitsForAcknowledgement() throws Exception {
+        openAccount(new FixtureRoomAccess(), false);
+        var auth = PacketDecoder.decode(server.received.get(5, SECONDS)).get(0);
+        assertEquals(AUTH, auth.operation());
+        var body = new JsonMapper().readTree(UTF_8.decode(auth.body()).toString());
+        assertEquals(99, body.path("uid").asLong());
+        assertEquals(42, body.path("roomid").asLong());
+        assertEquals("synthetic-device", body.path("buvid").asText());
+        assertEquals("fixture", body.path("key").asText());
+        assertFalse(body.toString().contains("SESSDATA"));
+        assertFalse(session.firstJoin().toCompletableFuture().isDone());
+        reply("{\"code\":0}");
+        session.firstJoin().toCompletableFuture().get(5, SECONDS);
+        assertEquals(ConnectionState.CONNECTED, session.state());
+    }
+
+    @Test void expirationBetweenSocketCreationAndOpenBlocksJoin() throws Exception {
+        openAccount(new FixtureRoomAccess(), true);
+        expectFailure(LOGIN_EXPIRED);
+        assertFalse(server.received.isDone());
+    }
+
     @Test
     void sendsCanonicalGuestRequestAndWaitsForExplicitAck() throws Exception {
         var packets = PacketDecoder.decode(start(Duration.ofSeconds(10)));

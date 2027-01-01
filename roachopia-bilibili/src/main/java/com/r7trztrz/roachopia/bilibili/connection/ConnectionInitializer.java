@@ -6,6 +6,7 @@ import com.r7trztrz.roachopia.bilibili.room.AnonymousChannelRequests;
 import com.r7trztrz.roachopia.bilibili.room.ChannelDiscovery;
 import com.r7trztrz.roachopia.bilibili.room.ChannelEndpoint;
 import com.r7trztrz.roachopia.bilibili.room.RoomDiscovery;
+import com.r7trztrz.roachopia.bilibili.room.RoomReference;
 import com.r7trztrz.roachopia.core.live.ConnectionPhase;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.core.live.LiveConnectionRequest;
@@ -15,6 +16,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +32,7 @@ import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.*;
  * @author Simon Tian
  */
 public final class ConnectionInitializer implements AutoCloseable {
+    private final AuthenticatedRoomAccess access;
     private final RoomDiscovery rooms;
     private final ChannelDiscovery channels;
     private final Duration timeout;
@@ -65,6 +68,13 @@ public final class ConnectionInitializer implements AutoCloseable {
 
     private ConnectionInitializer(RoomDiscovery rooms, ChannelDiscovery channels, Duration timeout,
                                   LongSupplier clock, ConnectionExecutors threads, boolean standalone) {
+        this(rooms, channels, timeout, clock, threads, standalone, null);
+    }
+
+    ConnectionInitializer(RoomDiscovery rooms, ChannelDiscovery channels, Duration timeout,
+                          LongSupplier clock, ConnectionExecutors threads, boolean standalone,
+                          AuthenticatedRoomAccess access) {
+        this.access = access;
         owned = standalone ? threads : null;
         dispatcher = threads.dispatcher;
         network = threads.network;
@@ -113,16 +123,54 @@ public final class ConnectionInitializer implements AutoCloseable {
             return;
         }
         if (request.mode() == LiveConnectionRequest.Mode.AUTHENTICATED) {
-            finish(task, null, new LiveConnectionException(LOGIN_REQUIRED));
+            if (access == null) {
+                finish(task, null, new LiveConnectionException(LOGIN_REQUIRED));
+                return;
+            }
+            access.requireIdentity().whenComplete((identity, failure) -> post(task, () -> {
+                if (failure != null) {
+                    var cause = failure instanceof CompletionException
+                            ? failure.getCause() : failure;
+                    finish(task, null, cause instanceof LiveConnectionException reason ? reason
+                            : new LiveConnectionException(LOGIN_UNVERIFIED));
+                    return;
+                }
+                // The independent verification budget must not consume the HTTP initialization budget.
+                synchronized (this) {
+                    if (active != task) return;
+                    task.timer.cancel(false);
+                    task.deadline = new Deadline(timeout, clock);
+                    task.timer = dispatcher.schedule(() -> finish(task, null, new LiveConnectionException(TIMEOUT)),
+                            timeout.toNanos(), TimeUnit.NANOSECONDS);
+                }
+                resolve(task, request, index, previous, new JoinIdentity.Authenticated(identity));
+            }));
             return;
         }
+        resolve(task, request, index, previous, new JoinIdentity.Anonymous());
+    }
+
+    private void resolve(InitializationTask task, LiveConnectionRequest request, int index,
+                         ChannelEndpoint previous, JoinIdentity identity) {
         submit(task, ConnectionPhase.RESOLVING_ROOM, () -> {
-            var room = rooms.resolve(request.roomId(), remaining(task));
-            return () -> submit(task, ConnectionPhase.PREPARING_CHANNEL, () -> {
-                var channel = channels.resolve(room, () -> remaining(task));
-                var plan = new ConnectionPlan(room, channel, channel.endpointForAttempt(index, previous));
-                return () -> finish(task, plan, null);
-            });
+            var room = rooms.resolve(RoomReference.normalize(request.roomId()), remaining(task));
+            return () -> {
+                try {
+                    if (identity instanceof JoinIdentity.Authenticated account) {
+                        access.authorize(account.snapshot(), room);
+                    }
+                } catch (LiveConnectionException rejected) {
+                    finish(task, null, rejected);
+                    return;
+                }
+                submit(task, ConnectionPhase.PREPARING_CHANNEL, () -> {
+                    var channel = identity instanceof JoinIdentity.Authenticated account
+                            ? access.resolveChannel(account.snapshot(), room, () -> remaining(task))
+                            : channels.resolve(room, () -> remaining(task));
+                    var plan = new ConnectionPlan(room, channel, channel.endpointForAttempt(index, previous), identity);
+                    return () -> finish(task, plan, null);
+                });
+            };
         });
     }
 

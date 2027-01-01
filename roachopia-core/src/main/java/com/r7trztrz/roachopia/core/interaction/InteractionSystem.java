@@ -47,6 +47,12 @@ public final class InteractionSystem {
         rules = next;
     }
 
+    /** Clear unfinished thresholds only at a logical session boundary, never on a transport retry. */
+    public void resetRemainders() {
+        danmaku = 0;
+        goldSeeds = 0;
+    }
+
     public Optional<SpawnRequest> accept(LiveEvent event) {
         Objects.requireNonNull(event, "event");
         long count;

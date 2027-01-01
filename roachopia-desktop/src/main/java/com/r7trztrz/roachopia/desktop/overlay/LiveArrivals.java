@@ -59,6 +59,11 @@ public final class LiveArrivals {
         }
     }
 
+    /** Start a fresh interaction session without disturbing queued origins or delivery credit. */
+    public void resetRemainders() {
+        rules.resetRemainders();
+    }
+
     public void clear() {
         scheduler.clear();
         publish(0);

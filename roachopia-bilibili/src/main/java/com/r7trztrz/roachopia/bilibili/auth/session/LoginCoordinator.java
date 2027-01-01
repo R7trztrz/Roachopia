@@ -169,9 +169,14 @@ public final class LoginCoordinator implements LiveAuthenticator {
     public synchronized CompletionStage<LoginIdentity> signInForRoom(LoginListener listener) {
         if (closed) return CompletableFuture.failedStage(new IllegalStateException("Closed"));
         return CompletableFuture.completedFuture(listener).thenComposeAsync(next -> {
+            if (closed) return CompletableFuture.<LoginIdentity>failedStage(new CancellationException());
             if (session != null) return CompletableFuture.completedStage(session.identity);
-            if (current != null) return current.verified.minimalCompletionStage();
-            return login(next);
+            if (current != null) return current.roomSignIn().minimalCompletionStage();
+            // Do not enqueue another start behind an already queued disconnect.
+            var task = new LoginAttempt(Objects.requireNonNull(next));
+            var result = task.roomSignIn().minimalCompletionStage();
+            beginLogin(task, false);
+            return result;
         }, serial).minimalCompletionStage();
     }
 
@@ -195,25 +200,28 @@ public final class LoginCoordinator implements LiveAuthenticator {
     private synchronized CompletionStage<LoginIdentity> start(LoginListener listener, boolean replace) {
         if (closed) return CompletableFuture.failedStage(new IllegalStateException("Closed"));
         var task = new LoginAttempt(Objects.requireNonNull(listener));
-        serial.execute(() -> {
-            if (closed || state.state() == LOGGED_IN || current != null && !replace) {
-                task.verified.completeExceptionally(new IllegalStateException("Login unavailable"));
-                return;
-            }
-            if (current != null) {
-                var old = current;
-                release(old);
-                old.verified.cancel(false);
-            }
-            expiredSession = null;
-            current = task;
-            metrics.reset(clock.getAsLong());
-            task.pollState = new QrPollingSession(metrics, clock);
-            transition(task, LoginSnapshot.of(GENERATING_QR));
-            challenges.issue(task, () -> deadline(task)).code().whenComplete((code, error) ->
-                    post(() -> issued(task, code, error)));
-        });
+        serial.execute(() -> beginLogin(task, replace));
         return task.verified.minimalCompletionStage();
+    }
+
+    private void beginLogin(LoginAttempt task, boolean replace) {
+        if (closed || state.state() == LOGGED_IN || current != null && !replace) {
+            task.verified.completeExceptionally(new IllegalStateException("Login unavailable"));
+            return;
+        }
+        if (current != null) {
+            var old = current;
+            task.inheritRoomSignIn(old);
+            release(old);
+            old.verified.cancel(false);
+        }
+        expiredSession = null;
+        current = task;
+        metrics.reset(clock.getAsLong());
+        task.pollState = new QrPollingSession(metrics, clock);
+        transition(task, LoginSnapshot.of(GENERATING_QR));
+        challenges.issue(task, () -> deadline(task)).code().whenComplete((code, error) ->
+                post(() -> issued(task, code, error)));
     }
 
     private void issued(LoginAttempt task, LoginQrCode code, Throwable error) {

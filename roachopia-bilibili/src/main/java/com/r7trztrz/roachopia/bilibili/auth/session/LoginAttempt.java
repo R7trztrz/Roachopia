@@ -16,6 +16,8 @@ final class LoginAttempt {
     final UUID id = UUID.randomUUID();
     LoginCredentials credentials = new LoginCredentials();
     final CompletableFuture<LoginIdentity> verified = new CompletableFuture<>();
+    // Refresh replaces the QR-specific result but preserves an explicit room connection request.
+    private CompletableFuture<LoginIdentity> roomSignIn;
     final LoginListener listener;
     CompletableFuture<LoginQrCode> result = new CompletableFuture<>();
     volatile QrChallenge challenge;
@@ -30,6 +32,21 @@ final class LoginAttempt {
 
     LoginAttempt(LoginListener listener) {
         this.listener = listener;
+        verified.whenComplete((identity, failure) -> {
+            if (roomSignIn == null) return;
+            if (failure == null) roomSignIn.complete(identity);
+            else roomSignIn.completeExceptionally(failure);
+        });
+    }
+
+    CompletableFuture<LoginIdentity> roomSignIn() {
+        if (roomSignIn == null) roomSignIn = new CompletableFuture<>();
+        return roomSignIn;
+    }
+
+    void inheritRoomSignIn(LoginAttempt previous) {
+        roomSignIn = previous.roomSignIn;
+        previous.roomSignIn = null;
     }
 
     void clearQr() {

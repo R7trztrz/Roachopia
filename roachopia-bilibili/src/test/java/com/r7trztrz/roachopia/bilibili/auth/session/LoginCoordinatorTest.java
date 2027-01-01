@@ -344,6 +344,72 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
         assertEquals(List.of("ANONYMOUS/7", "stop", "AUTHENTICATED/3574161"), client.calls);
     }
 
+    @Test void disconnectQueuedBeforeQrStartsCannotLeaveANewChallengeRunning() throws Exception {
+        var serial = new ScheduledThreadPoolExecutor(1);
+        serial.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        var blocker = new CountDownLatch(1);
+        serial.execute(() -> {
+            try {
+                blocker.await(3, SECONDS);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try (var auth = new LoginCoordinator(http, QrPollingPolicy.DEFAULT, now::get, this, serial)) {
+            var actions = new BilibiliConnectionManager(client, auth, RoomAccessPolicy.PRODUCTION);
+            var pending = actions.connect("7", AUTHENTICATED, this, client).toCompletableFuture();
+            var stopped = actions.disconnect().toCompletableFuture();
+            blocker.countDown();
+            stopped.get(3, SECONDS);
+            // A second dispatch barrier observes any task enqueued during the first one.
+            serial.submit(() -> {}).get(3, SECONDS);
+            serial.submit(() -> {}).get(3, SECONDS);
+            assertTrue(pending.isCompletedExceptionally());
+            assertEquals(LOGGED_OUT, auth.snapshot().state());
+            assertTrue(client.calls.isEmpty());
+        } finally {
+            blocker.countDown();
+            serial.submit(() -> {}).get(3, SECONDS);
+            serial.shutdown();
+            assertTrue(serial.awaitTermination(3, SECONDS));
+        }
+    }
+
+    @Test void twentyGuestLoginCyclesKeepOnlyTheLatestIdentity() throws Exception {
+        roomGate.countDown();
+        manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get(3, SECONDS);
+        var logins = new HashSet<UUID>();
+        for (int cycle = 0; cycle < 20; cycle++) {
+            replies.add(0);
+            var signed = manager.connect("7", AUTHENTICATED, this, client).toCompletableFuture().get(3, SECONDS);
+            assertEquals(AUTHENTICATED, signed.mode());
+            assertTrue(logins.add(id.get()));
+            assertEquals(LOGGED_IN, service.snapshot().state());
+            var guest = manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get(3, SECONDS);
+            assertEquals(ANONYMOUS, guest.mode());
+            assertEquals(LOGGED_OUT, service.snapshot().state());
+            assertTrue(service.sessionDiagnostics().toCompletableFuture().get(3, SECONDS).isEmpty());
+        }
+        assertEquals(20, lookups.get());
+        assertEquals(40, Collections.frequency(client.calls, "stop"));
+        assertEquals(20, Collections.frequency(client.calls, "AUTHENTICATED/234"));
+        assertEquals(21, Collections.frequency(client.calls, "ANONYMOUS/7"));
+    }
+
+    @Test void refreshingTheQrKeepsTheRequestedGuestUpgrade() throws Exception {
+        roomGate.countDown();
+        manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get();
+        stallPoll = true;
+        replies.add(0);
+        var upgrade = manager.connect("7", AUTHENTICATED, this, client).toCompletableFuture();
+        assertTrue(started.await(3, SECONDS));
+        stallPoll = false;
+        replies.add(0);
+        service.refresh(this).toCompletableFuture().get(3, SECONDS);
+        assertEquals("234", upgrade.get(3, SECONDS).roomId());
+        assertEquals(List.of("ANONYMOUS/7", "stop", "AUTHENTICATED/234"), client.calls);
+    }
+
     @Test void cancellationDuringQrDoesNotInterruptGuest() throws Exception {
         manager.connect("7", ANONYMOUS, this, client).toCompletableFuture().get();
         stallPoll = true;

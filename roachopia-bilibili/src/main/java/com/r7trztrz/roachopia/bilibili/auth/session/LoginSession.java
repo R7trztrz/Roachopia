@@ -21,7 +21,7 @@ final class LoginSession implements AutoCloseable {
     final UUID id;
     final LoginCredentials credentials;
     final LoginListener listener;
-    LoginIdentity identity;
+    volatile LoginIdentity identity;
     volatile byte[] avatar;
     volatile long avatarVersion;
     URI loadedAvatar;

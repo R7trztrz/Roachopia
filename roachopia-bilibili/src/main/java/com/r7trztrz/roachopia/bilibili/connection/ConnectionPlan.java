@@ -12,8 +12,14 @@ import java.util.Objects;
  *
  * @author Simon Tian
  */
-public record ConnectionPlan(RoomInfo room, ChannelInfo channel, ChannelEndpoint endpoint) {
+public record ConnectionPlan(RoomInfo room, ChannelInfo channel, ChannelEndpoint endpoint,
+                             JoinIdentity identity) {
+    public ConnectionPlan(RoomInfo room, ChannelInfo channel, ChannelEndpoint endpoint) {
+        this(room, channel, endpoint, new JoinIdentity.Anonymous());
+    }
+
     public ConnectionPlan {
+        Objects.requireNonNull(identity, "identity");
         Objects.requireNonNull(room, "room");
         Objects.requireNonNull(channel, "channel");
         Objects.requireNonNull(endpoint, "endpoint");
@@ -24,6 +30,6 @@ public record ConnectionPlan(RoomInfo room, ChannelInfo channel, ChannelEndpoint
 
     @Override
     public String toString() {
-        return "ConnectionPlan[roomId=" + room.roomId() + "]";
+        return "ConnectionPlan[" + identity + "]";
     }
 }

@@ -1,6 +1,6 @@
 package com.r7trztrz.roachopia.tools.login;
 
-import com.r7trztrz.roachopia.bilibili.auth.QrChallengeService.Request;
+import com.r7trztrz.roachopia.bilibili.auth.session.QrChallengeService.Request;
 import com.r7trztrz.roachopia.core.live.auth.LoginException;
 import com.r7trztrz.roachopia.core.live.auth.LoginQrCode;
 import javafx.animation.KeyFrame;

@@ -1,4 +1,4 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
 import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
@@ -20,7 +20,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 
-import static com.r7trztrz.roachopia.bilibili.auth.LoginEndpoint.*;
+import static com.r7trztrz.roachopia.bilibili.auth.session.LoginEndpoint.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.*;

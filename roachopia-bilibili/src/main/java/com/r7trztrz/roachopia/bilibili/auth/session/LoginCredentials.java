@@ -1,7 +1,7 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
-import com.r7trztrz.roachopia.bilibili.auth.LoginCookieParser.Cookie;
-import com.r7trztrz.roachopia.bilibili.auth.LoginCookieParser.Key;
+import com.r7trztrz.roachopia.bilibili.auth.session.LoginCookieParser.Cookie;
+import com.r7trztrz.roachopia.bilibili.auth.session.LoginCookieParser.Key;
 
 import java.net.http.HttpRequest;
 import java.time.Clock;

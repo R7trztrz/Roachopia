@@ -1,4 +1,4 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,6 @@
 package com.r7trztrz.roachopia.tools.login;
 
-import com.r7trztrz.roachopia.bilibili.auth.QrChallengeService;
+import com.r7trztrz.roachopia.bilibili.auth.session.QrChallengeService;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.stage.Stage;

@@ -1,4 +1,4 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
 /**
  * Completed login exchanges only. Each request has exactly one outcome.

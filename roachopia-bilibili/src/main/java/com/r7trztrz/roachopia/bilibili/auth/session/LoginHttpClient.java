@@ -1,4 +1,4 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;

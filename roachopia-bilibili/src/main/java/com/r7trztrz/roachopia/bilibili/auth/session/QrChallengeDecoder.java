@@ -1,5 +1,6 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
+import com.r7trztrz.roachopia.bilibili.auth.qr.QrCodeEncoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.r7trztrz.roachopia.core.live.auth.LoginException;
 

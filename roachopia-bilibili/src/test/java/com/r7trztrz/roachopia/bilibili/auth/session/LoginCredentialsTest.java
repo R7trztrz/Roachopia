@@ -1,4 +1,4 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
 import com.r7trztrz.roachopia.core.live.auth.LoginException;
 import org.junit.jupiter.api.Test;
@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.stream.IntStream;
 
-import static com.r7trztrz.roachopia.bilibili.auth.LoginEndpoint.*;
+import static com.r7trztrz.roachopia.bilibili.auth.session.LoginEndpoint.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**

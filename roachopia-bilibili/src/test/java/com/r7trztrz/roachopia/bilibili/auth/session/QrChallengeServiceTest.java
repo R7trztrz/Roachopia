@@ -1,4 +1,4 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.session;
 
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.core.live.auth.LoginException;
@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static com.r7trztrz.roachopia.bilibili.auth.QrChallengeDecoderTest.*;
+import static com.r7trztrz.roachopia.bilibili.auth.session.QrChallengeDecoderTest.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.*;

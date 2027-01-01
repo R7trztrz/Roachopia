@@ -1,4 +1,4 @@
-package com.r7trztrz.roachopia.bilibili.auth;
+package com.r7trztrz.roachopia.bilibili.auth.qr;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
@@ -16,7 +16,7 @@ import java.util.Map;
  *
  * @author Simon Tian
  */
-final class QrCodeEncoder {
+public final class QrCodeEncoder {
     private static final Map<EncodeHintType, Object> HINTS = Map.of(
             EncodeHintType.CHARACTER_SET, StandardCharsets.UTF_8.name(),
             EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M,
@@ -24,7 +24,7 @@ final class QrCodeEncoder {
 
     private QrCodeEncoder() {}
 
-    static LoginQrCode encode(String content) {
+    public static LoginQrCode encode(String content) {
         try {
             var matrix = new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 1, 1, HINTS);
             int size = matrix.getWidth();

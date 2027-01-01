@@ -42,6 +42,12 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
     private volatile boolean stallPoll;
     private volatile boolean lateAccount;
     private volatile boolean verificationRetry;
+    private final List<SessionHealth> health = new CopyOnWriteArrayList<>();
+    private final AtomicInteger roomQueries = new AtomicInteger();
+    private final AtomicInteger avatarQueries = new AtomicInteger();
+    private volatile boolean deny, deleted, signedOut, noAvatar;
+    private volatile String nickname;
+    private volatile String avatarName = "synthetic";
     private volatile long uid = 42;
     private volatile Duration budget;
     private final CountDownLatch started = new CountDownLatch(1);
@@ -62,10 +68,12 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
                 started.countDown();
                 gate.await(5, SECONDS);
             }
+            if (deleted) cookies.accept(List.of("SESSDATA=; Domain=bilibili.com; Path=/"), false);
+            if (deny) throw BilibiliApiException.invalidResponse().withReason(LiveConnectionException.Reason.ACCESS_DENIED);
             if (rotated) cookies.accept(List.of("DedeUserID=44; Domain=bilibili.com; Path=/"), true);
             var root = JsonNodeFactory.instance.objectNode();
-            root.putObject("data").put("isLogin", true).put("mid", uid)
-                    .put("face", "https://i0.hdslb.com/bfs/face/synthetic.png");
+            var data = root.putObject("data").put("isLogin", !signedOut).put("mid", uid).put("uname", nickname);
+            if (!noAvatar) data.put("face", "https://i0.hdslb.com/bfs/face/" + avatarName + ".png");
             return root;
         }
         if (!request.uri().getRawQuery().contains(QrChallengeDecoderTest.KEY)) throw new IllegalArgumentException();
@@ -94,16 +102,23 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
         states.add(snapshot.state());
     }
 
+    @Override public void onSessionHealthChanged(UUID id, SessionHealth next) { health.add(next); }
+
     @Override public void onQrCode(UUID loginId, LoginQrCode code) { displays.incrementAndGet(); }
 
     @Override public void onIdentityUpdated(UUID loginId, LoginIdentity account) { updated.countDown(); }
 
     @Override public Optional<String> room(long owner) throws InterruptedException {
+        roomQueries.incrementAndGet();
         roomGate.await(5, SECONDS);
         return Optional.of("3574161");
     }
 
-    @Override public Optional<byte[]> avatar(URI uri) { return Optional.of(new byte[]{42}); }
+    @Override public Optional<byte[]> avatar(URI uri) {
+        avatarQueries.incrementAndGet();
+        if (uri.getPath().contains("failed")) return Optional.empty();
+        return Optional.of(new byte[]{(byte) (uri.getPath().contains("changed") ? 44 : 42)});
+    }
 
     @AfterEach void close() {
         gate.countDown();
@@ -250,5 +265,123 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
         assertEquals(1, verification.get());
         assertEquals(1, stats().confirmed());
         assertTrue(stats().discardedResults() > 0);
+    }
+
+    private SessionDiagnostics sessionStats() throws Exception {
+        return service.sessionDiagnostics().toCompletableFuture().get(2, SECONDS).orElseThrow();
+    }
+
+    private void awaitProfile() throws Exception {
+        long until = System.nanoTime() + SECONDS.toNanos(3);
+        while (System.nanoTime() < until) {
+            var data = stats();
+            if (!data.lookingUpRoom() && !data.loadingAvatar()) return;
+            Thread.sleep(5);
+        }
+        fail("Profile work did not finish");
+    }
+
+    @Test void successfulLoginIsTheFirstCheckAndManualChecksMerge() throws Exception {
+        roomGate.countDown();
+        begin(0).get(3, SECONDS);
+        awaitProfile();
+        var login = id.get();
+        var initial = sessionStats();
+        assertEquals(login, initial.loginId());
+        assertEquals(1, initial.successes());
+        assertEquals(initial.lastSuccess().plusSeconds(600), initial.nextCheck().orElseThrow());
+        assertEquals(1, verification.get());
+        stallVerification = true;
+        var first = service.validateNow().toCompletableFuture();
+        assertTrue(started.await(2, SECONDS));
+        var second = service.refreshProfile().toCompletableFuture();
+        assertEquals(1, sessionStats().mergedRequests());
+        assertEquals(LOGGED_IN, service.snapshot().state());
+        gate.countDown();
+        assertEquals(SessionValidationResult.VALID, first.get(2, SECONDS));
+        assertEquals(first.join(), second.get(2, SECONDS));
+        awaitProfile();
+        assertEquals(2, verification.get());
+        assertEquals(2, roomQueries.get());
+        assertEquals(1, avatarQueries.get());
+        assertEquals(List.of(SessionHealth.HEALTHY, SessionHealth.CHECKING, SessionHealth.HEALTHY), health);
+        assertEquals(1, Collections.frequency(states, LOGGED_IN));
+    }
+
+    @Test void unconfirmedRefusalRetainsIdentityAndAllowsRecovery() throws Exception {
+        begin(0).get(3, SECONDS);
+        deny = true;
+        assertEquals(SessionValidationResult.ACCESS_DENIED, service.validateNow().toCompletableFuture().get(3, SECONDS));
+        assertEquals(SessionHealth.DEGRADED, sessionStats().health());
+        assertEquals(LOGGED_IN, service.snapshot().state());
+        deny = false;
+        assertEquals(SessionValidationResult.VALID, service.validateNow().toCompletableFuture().get(3, SECONDS));
+        assertEquals(SessionHealth.HEALTHY, sessionStats().health());
+        assertEquals(0, sessionStats().consecutiveFailures());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SIGNED_OUT", "CREDENTIALS_MISSING", "IDENTITY_MISMATCH"})
+    void invalidationClearsIdentityAndNeverStartsAnotherLogin(String reason) throws Exception {
+        roomGate.countDown();
+        begin(0).get(3, SECONDS);
+        awaitProfile();
+        signedOut = reason.equals("SIGNED_OUT");
+        deleted = deny = reason.equals("CREDENTIALS_MISSING");
+        if (reason.equals("IDENTITY_MISMATCH")) uid = 55;
+        var result = service.validateNow().toCompletableFuture().get(3, SECONDS);
+        assertEquals(reason, result.name());
+        assertEquals(SESSION_EXPIRED, service.snapshot().state());
+        assertTrue(service.snapshot().identity().isEmpty());
+        assertTrue(service.avatar(id.get()).isEmpty());
+        assertEquals(SessionHealth.EXPIRED, sessionStats().health());
+        assertEquals(result, sessionStats().lastFailure().orElseThrow());
+        assertEquals(1, displays.get());
+        assertEquals(1, sessionStats().expirations());
+        assertTrue(sessionStats().nextCheck().isEmpty());
+        assertThrows(ExecutionException.class, () -> service.validateNow().toCompletableFuture().get(2, SECONDS));
+    }
+
+    @Test void updateKeepsMissingFieldsAndReplacesAvatarOnlyAfterSuccessfulDownload() throws Exception {
+        roomGate.countDown();
+        nickname = "first";
+        begin(0).get(3, SECONDS);
+        awaitProfile();
+        var login = id.get();
+        nickname = null;
+        noAvatar = true;
+        service.validateNow().toCompletableFuture().get(2, SECONDS);
+        assertEquals("first", service.snapshot().identity().orElseThrow().nickname().orElseThrow());
+        noAvatar = false;
+        nickname = "next";
+        avatarName = "failed";
+        service.validateNow().toCompletableFuture().get(2, SECONDS);
+        awaitProfile();
+        assertEquals(42, service.avatar(login).orElseThrow()[0]);
+        assertEquals(1, service.avatarVersion(login));
+        avatarName = "changed";
+        service.validateNow().toCompletableFuture().get(2, SECONDS);
+        awaitProfile();
+        assertEquals(44, service.avatar(login).orElseThrow()[0]);
+        assertEquals(2, service.avatarVersion(login));
+        assertEquals(1, roomQueries.get());
+        assertEquals("next", service.snapshot().identity().orElseThrow().nickname().orElseThrow());
+        assertEquals(login, id.get());
+    }
+
+    @Test void logoutCancelsValidationAndIgnoresOldWorker() throws Exception {
+        begin(0).get(3, SECONDS);
+        stallVerification = true;
+        var validation = service.validateNow().toCompletableFuture();
+        assertTrue(started.await(2, SECONDS));
+        service.logout().toCompletableFuture().get(2, SECONDS);
+        assertTrue(validation.isCompletedExceptionally());
+        assertTrue(service.sessionDiagnostics().toCompletableFuture().get(2, SECONDS).isEmpty());
+        assertEquals(LOGGED_OUT, service.snapshot().state());
+        stallVerification = false;
+        var previous = id.get();
+        begin(0).get(3, SECONDS);
+        assertNotEquals(previous, id.get());
+        assertEquals(1, sessionStats().successes());
     }
 }

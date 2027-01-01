@@ -58,7 +58,9 @@ public final class LoginCoordinator implements LiveAuthenticator {
     private final LoginMetrics metrics = new LoginMetrics();
     private volatile LoginSnapshot state = LoginSnapshot.of(LOGGED_OUT);
     private volatile LoginAttempt current;
-    private volatile byte[] avatar;
+    private volatile LoginSession session;
+    private SessionDiagnostics expiredSession;
+    private SessionValidationPolicy validation = SessionValidationPolicy.real(SessionValidationPolicy.DEFAULT_INTERVAL);
     private volatile boolean closed;
 
     public LoginCoordinator() {
@@ -80,14 +82,20 @@ public final class LoginCoordinator implements LiveAuthenticator {
     @Override public LivePlatform platform() { return LivePlatform.BILIBILI; }
     @Override public LoginSnapshot snapshot() { return state; }
 
+    public long avatarVersion(UUID id) {
+        var owner = session;
+        return owner != null && owner.id.equals(id) ? owner.avatarVersion : 0;
+    }
+
     public Duration remaining(UUID id) {
         return challenges.remaining(id);
     }
 
     public Optional<byte[]> avatar(UUID id) {
-        var task = current;
-        byte[] image = avatar;
-        if (closed || task == null || !task.id.equals(id) || current != task || image == null) return Optional.empty();
+        var owner = session;
+        if (closed || owner == null || !owner.id.equals(id)) return Optional.empty();
+        byte[] image = owner.avatar;
+        if (session != owner || image == null) return Optional.empty();
         return Optional.of(image.clone());
     }
 
@@ -117,6 +125,7 @@ public final class LoginCoordinator implements LiveAuthenticator {
                 release(old);
                 old.verified.cancel(false);
             }
+            expiredSession = null;
             current = task;
             metrics.reset(clock.getAsLong());
             task.pollState = new QrPollingSession(metrics, clock);
@@ -256,27 +265,144 @@ public final class LoginCoordinator implements LiveAuthenticator {
             } else {
                 task.expiry.cancel(false);
                 metrics.verifyMillis = millis(metrics.confirmation);
-                metrics.room = true;
+                var owner = challenges.transfer(task, identity);
+                session = owner;
+                current = null;
+                monitor(owner);
                 transition(task, LoginSnapshot.loggedIn(identity));
+                owner.listener.onSessionHealthChanged(owner.id, SessionHealth.HEALTHY);
+                enrich(owner, true);
                 task.verified.complete(identity);
-                enrich(task, identity);
             }
         });
     }
 
-    private void enrich(LoginAttempt task, LoginIdentity account) {
-        work(task, () -> profiles.room(Long.parseLong(account.userId())), (room, error) -> {
-            metrics.room = false;
-            if (error == null && room.isPresent()) {
-                var updated = new LoginIdentity(account.userId(), account.nickname(), account.avatar(), room);
-                state = LoginSnapshot.loggedIn(updated);
-                task.listener.onIdentityUpdated(task.id, updated);
+    private void monitor(LoginSession owner) {
+        var threads = challenges.executors();
+        String uid = owner.identity.userId();
+        owner.monitor = new SessionMonitor(owner.id, serial, threads.worker, validation,
+                Duration.ofMillis(metrics.verifyMillis), timeout -> verifier.revalidate(owner.credentials, uid, timeout),
+                new SessionMonitor.Observer() {
+                    @Override public void checking() {
+                        owner.stopProfile();
+                        threads.worker.purge();
+                        metrics.room = metrics.avatar = false;
+                        owner.listener.onSessionHealthChanged(owner.id, SessionHealth.CHECKING);
+                    }
+
+                    @Override public void completed(SessionMonitor.Reply reply, boolean refreshProfile) {
+                        if (session != owner || closed) return;
+                        if (reply.result().expiresSession()) {
+                            expiredSession = owner.monitor.snapshot();
+                            endSession(owner, SESSION_EXPIRED);
+                            owner.listener.onSessionHealthChanged(owner.id, SessionHealth.EXPIRED);
+                            return;
+                        }
+                        if (reply.result() == SessionValidationResult.VALID) {
+                            var account = reply.profile().orElseThrow();
+                            var previous = owner.identity;
+                            var updated = new LoginIdentity(uid, account.nickname().or(previous::nickname),
+                                    account.avatar().or(previous::avatar), previous.roomId());
+                            if (!updated.equals(previous)) publishIdentity(owner, updated);
+                            enrich(owner, refreshProfile || updated.roomId().isEmpty());
+                        }
+                        owner.listener.onSessionHealthChanged(owner.id, owner.monitor.snapshot().health());
+                    }
+                });
+    }
+
+    @Override public CompletionStage<SessionValidationResult> validateNow() {
+        return validate(false);
+    }
+
+    @Override public CompletionStage<SessionValidationResult> refreshProfile() {
+        return validate(true);
+    }
+
+    private synchronized CompletionStage<SessionValidationResult> validate(boolean refreshProfile) {
+        var owner = session;
+        if (closed || owner == null) return CompletableFuture.failedStage(new IllegalStateException("No login"));
+        return CompletableFuture.completedFuture(owner).thenComposeAsync(active -> {
+            if (closed || session != active) return CompletableFuture.<SessionValidationResult>failedStage(
+                    new CancellationException());
+            return active.monitor.validate(refreshProfile);
+        }, serial).minimalCompletionStage();
+    }
+
+    /** Production scheduling is always bounded independently of the preview's isolated simulation. */
+    public synchronized CompletionStage<Void> validationInterval(Duration interval) {
+        var replacement = SessionValidationPolicy.real(interval);
+        if (closed) return CompletableFuture.failedStage(new IllegalStateException("Closed"));
+        return CompletableFuture.runAsync(() -> {
+            validation = replacement;
+            if (session != null) session.monitor.interval(replacement);
+        }, serial).minimalCompletionStage();
+    }
+
+    @Override public synchronized CompletionStage<Optional<SessionDiagnostics>> sessionDiagnostics() {
+        if (closed) return CompletableFuture.completedStage(Optional.empty());
+        return CompletableFuture.supplyAsync(() -> Optional.ofNullable(session == null
+                ? expiredSession : session.monitor.snapshot()), serial).minimalCompletionStage();
+    }
+
+    private void enrich(LoginSession owner, boolean queryRoom) {
+        if (!queryRoom) {
+            loadAvatar(owner);
+            return;
+        }
+        metrics.room = true;
+        long revision = owner.revision;
+        long uid = Long.parseLong(owner.identity.userId());
+        owner.profileWork = challenges.executors().worker.submit(() -> {
+            Optional<String> suggestion;
+            try {
+                suggestion = profiles.room(uid);
+            } catch (Exception unavailable) {
+                suggestion = Optional.empty();
             }
-            account.avatar().ifPresent(uri -> {
-                metrics.avatar = true;
-                work(task, () -> profiles.avatar(uri), (bytes, failure) -> {
-                    metrics.avatar = false;
-                    if (failure == null) avatar = bytes.orElse(null);
+            var room = suggestion;
+            post(() -> {
+                if (!matches(owner, revision)) return;
+                metrics.room = false;
+                var previous = owner.identity;
+                if (room.isPresent() && !room.equals(previous.roomId())) {
+                    publishIdentity(owner, new LoginIdentity(previous.userId(), previous.nickname(), previous.avatar(), room));
+                }
+                loadAvatar(owner);
+            });
+        });
+    }
+
+    private boolean matches(LoginSession owner, long revision) {
+        return !closed && session == owner && owner.revision == revision;
+    }
+
+    private void publishIdentity(LoginSession owner, LoginIdentity updated) {
+        owner.identity = updated;
+        state = LoginSnapshot.loggedIn(updated);
+        owner.listener.onIdentityUpdated(owner.id, updated);
+    }
+
+    private void loadAvatar(LoginSession owner) {
+        var url = owner.identity.avatar().orElse(null);
+        if (url == null || url.equals(owner.loadedAvatar)) return;
+        metrics.avatar = true;
+        long revision = owner.revision;
+        owner.profileWork = challenges.executors().worker.submit(() -> {
+            Optional<byte[]> result;
+            try {
+                result = profiles.avatar(url);
+            } catch (Exception unavailable) {
+                result = Optional.empty();
+            }
+            var picture = result;
+            post(() -> {
+                if (!matches(owner, revision)) return;
+                metrics.avatar = false;
+                picture.ifPresent(bytes -> {
+                    owner.avatar = bytes;
+                    owner.loadedAvatar = url;
+                    owner.avatarVersion++;
                 });
             });
         });
@@ -334,13 +460,28 @@ public final class LoginCoordinator implements LiveAuthenticator {
 
     private void release(LoginAttempt task) {
         current = null;
-        avatar = null;
         metrics.retry = 0;
         metrics.finishing = metrics.room = metrics.avatar = false;
         challenges.cancel(task.id);
     }
 
+    private void endSession(LoginSession owner, LoginState next) {
+        session = null;
+        owner.close();
+        challenges.executors().worker.purge();
+        metrics.room = metrics.avatar = false;
+        state = LoginSnapshot.of(next);
+        metrics.transitions++;
+        owner.listener.onStateChanged(owner.id, state);
+    }
+
     private void stop() {
+        expiredSession = null;
+        var owner = session;
+        if (owner != null) {
+            endSession(owner, LOGGED_OUT);
+            return;
+        }
         var task = current;
         if (task == null) {
             state = LoginSnapshot.of(LOGGED_OUT);

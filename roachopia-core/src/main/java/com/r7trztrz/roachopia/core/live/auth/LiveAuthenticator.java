@@ -33,6 +33,15 @@ public interface LiveAuthenticator extends AutoCloseable {
     /** Cancel unfinished work only. A cancelled login completes with CancellationException. */
     CompletionStage<Void> cancel();
 
+    /** Join any active validation. Only VALID permits a new account-bound connection. */
+    CompletionStage<SessionValidationResult> validateNow();
+
+    /** Also request a new room suggestion after a successful check. */
+    CompletionStage<SessionValidationResult> refreshProfile();
+
+    /** Present while logged in and after confirmed expiration until logout or another login. */
+    CompletionStage<java.util.Optional<SessionDiagnostics>> sessionDiagnostics();
+
     /** Idempotently cancel login, release credentials and stop only account-bound connections. */
     CompletionStage<Void> logout();
 

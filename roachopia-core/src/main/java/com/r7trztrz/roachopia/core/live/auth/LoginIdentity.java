@@ -10,13 +10,11 @@ import java.util.Optional;
  *
  * @author Simon Tian
  */
-public record LoginIdentity(String userId, String nickname, Optional<URI> avatar, Optional<String> roomId) {
+public record LoginIdentity(String userId, Optional<String> nickname, Optional<URI> avatar, Optional<String> roomId) {
     public LoginIdentity {
         userId = identifier(userId);
-        nickname = Objects.requireNonNull(nickname, "nickname").strip();
-        if (nickname.isEmpty() || nickname.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("Invalid nickname");
-        }
+        nickname = Objects.requireNonNull(nickname, "nickname").map(String::strip)
+                .filter(name -> !name.isEmpty() && name.codePoints().noneMatch(Character::isISOControl));
         roomId = Objects.requireNonNull(roomId, "roomId").map(LoginIdentity::identifier);
         Objects.requireNonNull(avatar, "avatar").ifPresent(uri -> {
             if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null

@@ -16,16 +16,17 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Simon Tian
  */
 class LoginContractTest {
-    private static final LoginIdentity ACCOUNT = new LoginIdentity(" 42 ", " Player ",
+    private static final LoginIdentity ACCOUNT = new LoginIdentity(" 42 ", Optional.of(" Player "),
             Optional.of(URI.create("https://images.example.org/photo.png")), Optional.of(" 77 "));
 
     @Test
     void publicProfileMayOmitRoomAndAvatarAndDoesNotPrintAccountDetails() {
         assertEquals("42", ACCOUNT.userId());
-        assertEquals("Player", ACCOUNT.nickname());
+        assertEquals("Player", ACCOUNT.nickname().orElseThrow());
         assertEquals("77", ACCOUNT.roomId().orElseThrow());
-        var minimal = new LoginIdentity("user-1", "Player", Optional.empty(), Optional.empty());
+        var minimal = new LoginIdentity("user-1", Optional.of("Player"), Optional.empty(), Optional.empty());
         assertTrue(minimal.avatar().isEmpty());
+        assertTrue(new LoginIdentity("42", Optional.of("  "), Optional.empty(), Optional.empty()).nickname().isEmpty());
         assertTrue(minimal.roomId().isEmpty());
         var snapshot = LoginSnapshot.loggedIn(ACCOUNT);
         assertEquals(ACCOUNT, snapshot.identity().orElseThrow());
@@ -38,9 +39,9 @@ class LoginContractTest {
     @ValueSource(strings = {"", " ", "0", "1 2", "a\nb"})
     void rejectsUnusableIdentifiers(String id) {
         assertThrows(IllegalArgumentException.class, () ->
-                new LoginIdentity(id, "Player", Optional.empty(), Optional.empty()));
+                new LoginIdentity(id, Optional.of("Player"), Optional.empty(), Optional.empty()));
         assertThrows(IllegalArgumentException.class, () ->
-                new LoginIdentity("user", "Player", Optional.empty(), Optional.of(id)));
+                new LoginIdentity("user", Optional.of("Player"), Optional.empty(), Optional.of(id)));
     }
 
     @ParameterizedTest
@@ -48,7 +49,7 @@ class LoginContractTest {
             "https://example.org/a?token=test", "https://example.org/a#fragment"})
     void rejectsNonPublicAvatarForms(String address) {
         var failure = assertThrows(IllegalArgumentException.class, () ->
-                new LoginIdentity("42", "Player", Optional.of(URI.create(address)), Optional.empty()));
+                new LoginIdentity("42", Optional.of("Player"), Optional.of(URI.create(address)), Optional.empty()));
         assertFalse(failure.getMessage().contains(address));
     }
 

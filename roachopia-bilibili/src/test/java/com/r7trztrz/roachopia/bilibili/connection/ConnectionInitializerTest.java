@@ -166,6 +166,49 @@ class ConnectionInitializerTest implements LiveClientListener {
                 new ChannelEndpoint("other.bilibili.com", 443)));
     }
 
+    private InitializationTask authenticated(FixtureRoomAccess access) {
+        initializer.close();
+        initializer = new ConnectionInitializer(LoopbackRooms.at(http, server.getAddress().getPort()),
+                new ChannelDiscovery(http, (id, remaining) -> request(id)), Deadline.DEFAULT, clock::get,
+                new ConnectionExecutors(), true, access);
+        return initializer.start(new LiveConnectionRequest("https://live.bilibili.com/7?from=test", AUTHENTICATED),
+                attempt, 0);
+    }
+
+    @Test void verifiedAliasUsesOnePublicRoomLookupAndNoGuestChannel() throws Exception {
+        var access = new FixtureRoomAccess();
+        var task = authenticated(access);
+        assertEquals(0, roomCalls.get());
+        clock.set(SECONDS.toNanos(29));
+        access.validation.complete(access.identity);
+        var plan = result(task);
+        assertEquals(42, plan.room().roomId());
+        assertEquals(new JoinIdentity.Authenticated(access.identity), plan.identity());
+        assertEquals(1, roomCalls.get());
+        assertEquals(1, access.lookups.get());
+        assertEquals(0, channelCalls.get());
+        assertThrows(LiveConnectionException.class, () -> RoomHandshake.anonymous(plan));
+        assertFalse(plan.toString().contains(access.identity.sessionId().toString()));
+    }
+
+    @Test void deniedIdentityNeverRequestsChannelInformation() {
+        roomResponse = ROOM.replace("\"uid\":99", "\"uid\":98");
+        var access = new FixtureRoomAccess();
+        access.validation.complete(access.identity);
+        failed(authenticated(access), ROOM_NOT_OWNED);
+        assertEquals(0, access.lookups.get());
+        assertEquals(0, channelCalls.get());
+    }
+
+    @Test void cancellationWhileWaitingForIdentityNeverOpensARoom() {
+        var access = new FixtureRoomAccess();
+        var task = authenticated(access);
+        assertTrue(task.cancel());
+        access.validation.complete(access.identity);
+        cancelled(task);
+        assertEquals(0, roomCalls.get());
+    }
+
     @Test
     void loginRequiredDoesNotFallBackToAnonymous() {
         failed(initializer.start(new LiveConnectionRequest("7", AUTHENTICATED), attempt, 0), LOGIN_REQUIRED);

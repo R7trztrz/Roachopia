@@ -2,12 +2,17 @@ package com.r7trztrz.roachopia.bilibili.auth.session;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.r7trztrz.roachopia.bilibili.auth.qr.QrPollingPolicy;
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomAccessPolicy;
 import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnership;
+import com.r7trztrz.roachopia.bilibili.connection.ConnectionPlan;
+import com.r7trztrz.roachopia.bilibili.connection.JoinIdentity;
+import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
+import com.r7trztrz.roachopia.bilibili.room.LoopbackRooms;
 import com.r7trztrz.roachopia.bilibili.room.RoomInfo;
+import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
 import com.r7trztrz.roachopia.core.live.auth.*;
-import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
-import com.r7trztrz.roachopia.core.live.LiveConnectionException;
+
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -288,6 +293,41 @@ class LoginCoordinatorTest implements LoginListener, LoginCoordinator.Profiles {
             Thread.sleep(5);
         }
         fail("Profile work did not finish");
+    }
+
+    @Test void connectionAccessIsBoundToOneLoginAndItsPolicy() throws Exception {
+        var access = service.roomAccess(RoomAccessPolicy.PRODUCTION);
+        var dev = service.roomAccess(RoomAccessPolicy.DEVELOPMENT);
+        var loggedOut = assertThrows(ExecutionException.class, () -> access.requireIdentity().toCompletableFuture().get());
+        assertEquals(LiveConnectionException.Reason.LOGIN_REQUIRED,
+                assertInstanceOf(LiveConnectionException.class, loggedOut.getCause()).reason());
+        roomGate.countDown();
+        begin(0).get();
+        var identity = access.requireIdentity().toCompletableFuture().get();
+        var owned = new RoomInfo(1, 2, LiveRoomStatus.OFFLINE, OptionalLong.of(42));
+        var other = new RoomInfo(1, 2, LiveRoomStatus.LIVE, OptionalLong.of(43));
+        var unknown = new RoomInfo(1, 2, LiveRoomStatus.LIVE, OptionalLong.empty());
+        access.authorize(identity, owned);
+        var guest = LoopbackRooms.plan();
+        var plan = new ConnectionPlan(
+                new RoomInfo(1, 42, LiveRoomStatus.OFFLINE, OptionalLong.of(42)), guest.channel(), guest.endpoint(),
+                new JoinIdentity.Authenticated(identity));
+        assertTrue(access.joinPacket(plan).length > 16);
+        assertThrows(LiveConnectionException.class, () -> access.joinPacket(guest));
+        assertEquals(LiveConnectionException.Reason.ROOM_NOT_OWNED,
+                assertThrows(LiveConnectionException.class, () -> access.authorize(identity, other)).reason());
+        assertEquals(LiveConnectionException.Reason.ROOM_OWNERSHIP_UNKNOWN,
+                assertThrows(LiveConnectionException.class, () -> access.authorize(identity, unknown)).reason());
+        dev.authorize(identity, other);
+        dev.authorize(identity, unknown);
+        assertEquals(1, verification.get());
+        assertEquals(0, lookups.get());
+        service.logout().toCompletableFuture().get();
+        begin(0).get();
+        assertEquals(LiveConnectionException.Reason.LOGIN_EXPIRED,
+                assertThrows(LiveConnectionException.class, () -> access.authorize(identity, owned)).reason());
+        assertThrows(LiveConnectionException.class, () -> access.joinPacket(plan));
+        access.authorize(access.requireIdentity().toCompletableFuture().get(), owned);
     }
 
     private LiveConnectionException.Reason roomFailure() {

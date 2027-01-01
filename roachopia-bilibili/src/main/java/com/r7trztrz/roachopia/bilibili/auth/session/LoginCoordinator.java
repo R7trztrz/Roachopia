@@ -4,8 +4,10 @@ import com.r7trztrz.roachopia.bilibili.auth.account.AccountRoomDiscovery;
 import com.r7trztrz.roachopia.bilibili.auth.account.AvatarLoader;
 import com.r7trztrz.roachopia.bilibili.auth.qr.QrPollStatus;
 import com.r7trztrz.roachopia.bilibili.auth.qr.QrPollingPolicy;
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomAccessPolicy;
 import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnershipResult;
 import com.r7trztrz.roachopia.bilibili.auth.room.RoomVerificationDiagnostics;
+import com.r7trztrz.roachopia.bilibili.connection.AuthenticatedRoomAccess;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.bilibili.room.RoomDiscovery;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
@@ -94,6 +96,10 @@ public final class LoginCoordinator implements LiveAuthenticator {
         api = new QrLoginApi(http);
         verifier = new AccountVerifier(http);
         metrics.reset(clock.getAsLong());
+    }
+
+    AuthenticatedRoomAccess roomAccess(RoomAccessPolicy policy) {
+        return new SessionRoomAccess(() -> closed ? null : session, () -> state.state() == SESSION_EXPIRED, policy);
     }
 
     @Override public LivePlatform platform() { return LivePlatform.BILIBILI; }

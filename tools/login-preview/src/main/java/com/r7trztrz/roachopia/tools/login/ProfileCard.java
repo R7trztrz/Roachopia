@@ -28,7 +28,7 @@ final class ProfileCard extends VBox {
     private final ImageView image = new ImageView();
     private LoginIdentity identity;
     private Image picture;
-    private boolean triedPicture;
+    private long pictureVersion;
     private boolean searching;
 
     ProfileCard() {
@@ -62,17 +62,17 @@ final class ProfileCard extends VBox {
         render();
     }
 
-    void update(boolean lookingUp, byte[] bytes) {
+    void update(boolean lookingUp, long version, byte[] bytes) {
         searching = lookingUp;
-        if (bytes != null && !triedPicture) {
-            triedPicture = true;
+        if (bytes != null && version > pictureVersion) {
+            pictureVersion = version;
             var candidate = new Image(new ByteArrayInputStream(bytes), 72, 72, true, true);
             if (!candidate.isError()) picture = candidate;
         }
         render();
     }
 
-    boolean triedPicture() { return triedPicture; }
+    long pictureVersion() { return pictureVersion; }
     boolean hasPicture() { return picture != null; }
 
     private void render() {
@@ -89,7 +89,7 @@ final class ProfileCard extends VBox {
         setVisible(false);
         identity = null;
         picture = null;
-        triedPicture = false;
+        pictureVersion = 0;
         image.setImage(null);
         privacy.setSelected(true);
         nickname.setText("");

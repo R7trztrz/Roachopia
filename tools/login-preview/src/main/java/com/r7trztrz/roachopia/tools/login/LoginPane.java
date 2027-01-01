@@ -10,6 +10,7 @@ import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.shape.SVGPath;
+import javafx.stage.Stage;
 
 import java.time.Duration;
 import java.util.ResourceBundle;
@@ -38,6 +39,8 @@ final class LoginPane extends VBox implements AutoCloseable {
         void stop(boolean logout);
         Duration remaining(UUID id);
         void diagnostics(UUID id);
+        void validate(boolean refreshProfile);
+        void interval(int seconds);
     }
 
     private final Actions actions;
@@ -61,6 +64,11 @@ final class LoginPane extends VBox implements AutoCloseable {
     private final Label scale = label("", "reading");
     private final Label lifetime = label("", "reading");
     private final Button refresh = new Button();
+    private final Button validate = new Button(text("validate"));
+    private final Button reload = new Button(text("reload"));
+    private final Label sessionReport = label("", "metrics");
+    private final ComboBox<Integer> interval = new ComboBox<>();
+    private Stage lab;
     private UUID id;
     private long finished;
     private boolean closed;
@@ -76,7 +84,17 @@ final class LoginPane extends VBox implements AutoCloseable {
         mark.setContent("M3 1 H10 V8 H3 Z M14 1 H21 V8 H14 Z M3 12 H10 V19 H3 Z "
                 + "M14 12 H17 V15 H14 Z M18 16 H21 V19 H18 Z");
         mark.getStyleClass().add("mark");
-        var header = row(mark, label(text("brand"), "brand"), spacer(), label(text("badge"), "badge"));
+        var simulator = new Button(text("lab"));
+        simulator.getStyleClass().add("lab-link");
+        simulator.setOnAction(event -> {
+            if (lab != null && lab.isShowing()) {
+                lab.toFront();
+                return;
+            }
+            lab = new Stage();
+            new SessionLab().show(lab, getScene().getWindow());
+        });
+        var header = row(mark, label(text("brand"), "brand"), spacer(), simulator);
         check.setVisible(false);
         check.setTranslateY(-45);
         var frame = new StackPane(image, placeholder, check, profile);
@@ -105,12 +123,29 @@ final class LoginPane extends VBox implements AutoCloseable {
         cancel.getStyleClass().add("secondary");
         cancel.managedProperty().bind(cancel.visibleProperty());
         cancel.setOnAction(event -> stop(false));
-        var buttons = row(refresh, cancel);
+        validate.setId("validate");
+        validate.setOnAction(event -> actions.validate(false));
+        validate.managedProperty().bind(validate.visibleProperty());
+        validate.setVisible(false);
+        refresh.getStyleClass().add("main-action");
+        var buttons = row(validate, refresh, cancel);
         buttons.setMaxWidth(256);
         var card = new VBox(10, title, hint, frame, info, buttons);
         card.setAlignment(Pos.CENTER);
         card.getStyleClass().add("card");
-        var rows = new VBox(6,
+        interval.getItems().addAll(60, 120, 300, 600);
+        interval.setValue(600);
+        interval.setId("realInterval");
+        interval.setOnAction(e -> actions.interval(interval.getValue()));
+        reload.getStyleClass().add("secondary");
+        reload.setId("reload");
+        reload.setOnAction(e -> actions.validate(true));
+        var settings = row(label(text("interval"), "muted"), interval, spacer(), reload);
+        settings.visibleProperty().bind(validate.visibleProperty());
+        settings.managedProperty().bind(settings.visibleProperty());
+        sessionReport.visibleProperty().bind(sessionReport.textProperty().isNotEmpty());
+        sessionReport.managedProperty().bind(sessionReport.visibleProperty());
+        var rows = new VBox(6, settings, sessionReport,
                 row(label(text("size"), "muted"), spacer(), dimensions, label(text("level"), "muted")),
                 row(label(text("scale"), "muted"), spacer(), scale),
                 row(label(text("latency"), "muted"), spacer(), elapsed),
@@ -182,6 +217,8 @@ final class LoginPane extends VBox implements AutoCloseable {
         profile.clear();
         refresh.setDisable(true);
         cancel.setDisable(true);
+        validate.setDisable(true);
+        reload.setDisable(true);
         actions.stop(logout);
     }
 
@@ -203,6 +240,12 @@ final class LoginPane extends VBox implements AutoCloseable {
         time.setText("");
         lifetime.setText("—");
         check.setVisible(state == WAITING_FOR_CONFIRMATION);
+        sessionReport.setText("");
+        validate.setVisible(state == LOGGED_IN);
+        validate.setDisable(false);
+        reload.setDisable(false);
+        refresh.getStyleClass().remove("secondary");
+        if (state == LOGGED_IN) refresh.getStyleClass().add("secondary");
         title.setText(text(state == LOGGED_IN ? "success" : "title"));
         status.setText(text("state." + state));
         hint.setText(text("hint." + state));
@@ -253,19 +296,35 @@ final class LoginPane extends VBox implements AutoCloseable {
         lifetime.setText(text("seconds").formatted(seconds));
     }
 
-    boolean needsAvatar() {
-        return state == LOGGED_IN && !disabled && !profile.triedPicture();
+    boolean needsAvatar(long version) {
+        return state == LOGGED_IN && !disabled && version > profile.pictureVersion();
+    }
+
+    void session(SessionDiagnostics data) {
+        if (closed || disabled || !data.loginId().equals(id)) return;
+        if (state == SESSION_EXPIRED && data.health() == SessionHealth.EXPIRED) {
+            data.lastFailure().ifPresent(cause -> hint.setText(text("result." + cause)));
+        } else if (state == LOGGED_IN && data.health() != SessionHealth.EXPIRED) {
+            status.setText(text("health." + data.health()));
+            time.setText(SessionReadout.countdown(data));
+            hint.setText(data.health() == SessionHealth.DEGRADED
+                    ? text("result." + data.lastFailure().orElseThrow())
+                    : text("lastCheck").formatted(SessionReadout.local(data.lastSuccess())));
+            validate.setDisable(data.health() == SessionHealth.CHECKING);
+            reload.setDisable(validate.isDisabled());
+        } else return;
+        sessionReport.setText(SessionReadout.report(data));
     }
 
     private static String ms(long value) {
         return value < 0 ? "—" : text("ms").formatted(value);
     }
 
-    void diagnostics(UUID task, LoginDiagnostics data, byte[] bytes) {
+    void diagnostics(UUID task, LoginDiagnostics data, long version, byte[] bytes) {
         if (closed || disabled || !task.equals(id)) return;
-        if (state == LOGGED_IN) profile.update(data.lookingUpRoom(), bytes);
+        if (state == LOGGED_IN) profile.update(data.lookingUpRoom(), version, bytes);
         elapsed.setText(ms(data.issueMillis()));
-        hint.setText(data.retryNumber() > 0 ? text("retry").formatted(data.retrySeconds(), data.retryNumber())
+        if (state != LOGGED_IN && state != SESSION_EXPIRED) hint.setText(data.retryNumber() > 0 ? text("retry").formatted(data.retrySeconds(), data.retryNumber())
                 : text("hint." + state));
         metrics.setText(text("metrics").formatted(ms(data.scanMillis()), ms(data.confirmationMillis()),
                 ms(data.verificationMillis()), data.pollRequests(), data.waitingForScan(),
@@ -278,6 +337,7 @@ final class LoginPane extends VBox implements AutoCloseable {
     public void close() {
         closed = true;
         timer.stop();
+        if (lab != null) lab.close();
         id = null;
         image.setImage(null);
         profile.clear();

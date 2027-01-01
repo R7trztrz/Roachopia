@@ -76,3 +76,12 @@
 .check-box:selected .mark { -fx-background-color: #25735e; }
 .metrics { -fx-line-spacing: 5; -fx-text-fill: #54493e; }
 .scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; }
+
+.lab-link, .lab-link:focused {
+    -fx-background-color: #ddf1e6;
+    -fx-border-color: transparent;
+    -fx-text-fill: #1a654f;
+    -fx-padding: 4 12;
+    -fx-font-size: 12px;
+}
+#reload { -fx-font-size: 12px; -fx-padding: 5 9; }

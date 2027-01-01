@@ -21,6 +21,10 @@ public final class LoginPreview extends Application implements LoginPane.Actions
 
     @Override
     public void start(Stage stage) {
+        if (Boolean.getBoolean("roachopia.preview.simulation")) {
+            new SessionLab().show(stage, null);
+            return;
+        }
         login = new LoginCoordinator();
         pane = new LoginPane(this, System::nanoTime);
         stage.setTitle(LoginPane.text("window"));
@@ -43,11 +47,29 @@ public final class LoginPreview extends Application implements LoginPane.Actions
 
     @Override public Duration remaining(UUID id) { return login.remaining(id); }
 
+    @Override public void validate(boolean refreshProfile) {
+        if (refreshProfile) login.refreshProfile();
+        else login.validateNow();
+    }
+
+    @Override public void interval(int seconds) {
+        login.validationInterval(Duration.ofSeconds(seconds));
+    }
+
     @Override public void diagnostics(UUID id) {
         login.diagnostics().thenAccept(data -> Platform.runLater(() -> {
-            byte[] bytes = pane.needsAvatar() ? login.avatar(id).orElse(null) : null;
-            pane.diagnostics(id, data, bytes);
+            long version = login.avatarVersion(id);
+            byte[] bytes = pane.needsAvatar(version) ? login.avatar(id).orElse(null) : null;
+            pane.diagnostics(id, data, version, bytes);
         }));
+        if (login.snapshot().state() == LoginState.LOGGED_IN || login.snapshot().state() == LoginState.SESSION_EXPIRED) {
+            login.sessionDiagnostics().thenAccept(value -> value.ifPresent(data ->
+                    Platform.runLater(() -> pane.session(data))));
+        }
+    }
+
+    @Override public void onSessionHealthChanged(UUID id, SessionHealth health) {
+        diagnostics(id);
     }
 
     @Override public void onQrCode(UUID id, LoginQrCode code) {

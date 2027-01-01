@@ -12,6 +12,10 @@
 
     <artifactId>roachopia-login-preview</artifactId>
 
+    <properties>
+        <roachopia.preview.simulation>false</roachopia.preview.simulation>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>${project.groupId}</groupId>
@@ -47,6 +51,9 @@
                         <groupId>org.openjfx</groupId>
                         <artifactId>javafx-maven-plugin</artifactId>
                         <configuration>
+                            <options>
+                                <option>-Droachopia.preview.simulation=${roachopia.preview.simulation}</option>
+                            </options>
                             <mainClass>com.r7trztrz.roachopia.tools.login.Main</mainClass>
                         </configuration>
                         <executions>

@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
 class LoginPaneTest implements LoginPane.Actions {
+    private boolean refreshed;
+    private Stage simulation;
     private UUID id;
     private long now;
     private LoginPane pane;
@@ -40,6 +42,8 @@ class LoginPaneTest implements LoginPane.Actions {
 
     @Override public void stop(boolean logout) { pane.changed(id, LoginSnapshot.of(LOGGED_OUT)); }
     @Override public void diagnostics(UUID id) {}
+    @Override public void validate(boolean refresh) { refreshed = refresh; }
+    @Override public void interval(int seconds) { assertTrue(seconds >= 60); }
     @Override public Duration remaining(UUID id) { return Duration.ofSeconds(180).minusNanos(now); }
 
     private static void fx(Runnable check) throws Exception {
@@ -115,6 +119,21 @@ class LoginPaneTest implements LoginPane.Actions {
                 var account = new LoginIdentity("42", Optional.empty(), Optional.empty(), Optional.empty());
                 pane.changed(id, LoginSnapshot.loggedIn(account));
                 assertFalse(label("#uid").contains("42"));
+                var check = (Button) pane.lookup("#validate");
+                assertTrue(check.isVisible());
+                check.fire();
+                assertFalse(refreshed);
+                ((Button) pane.lookup("#reload")).fire();
+                assertTrue(refreshed);
+                var stamp = java.time.Instant.now();
+                pane.session(new SessionDiagnostics(id, SessionHealth.CHECKING, stamp, Duration.ZERO, stamp,
+                        Optional.empty(), Duration.ZERO, 1, 0, 0, 1, 0, 0, 0, Optional.empty(), 0, Duration.ofMinutes(10)));
+                assertTrue(check.isDisabled());
+                pane.session(new SessionDiagnostics(id, SessionHealth.DEGRADED, stamp, Duration.ZERO, stamp,
+                        Optional.of(stamp.plusSeconds(60)), Duration.ZERO, 1, 0, 0, 1, 1, 1, 0,
+                        Optional.of(SessionValidationResult.NETWORK), 0, Duration.ofMinutes(10)));
+                assertFalse(check.isDisabled());
+                assertEquals(LoginPane.text("health.DEGRADED"), label("#status"));
                 var privacy = (CheckBox) pane.lookup("#private");
                 privacy.fire();
                 assertEquals(LoginPane.text("fallback"), label("#nickname"));
@@ -127,12 +146,29 @@ class LoginPaneTest implements LoginPane.Actions {
                 assertFalse(label("#nickname").contains("fixture"));
                 button.fire();
                 assertEquals("", label("#uid"));
+                simulation = new Stage();
+                new SessionLab().show(simulation, stage);
                 pane.close();
                 pane.showCode(id, fixture);
                 assertNull(image.getImage());
             });
+            fx(() -> {
+                var root = simulation.getScene().getRoot();
+                var scenarios = (javafx.scene.control.ComboBox<?>) root.lookup("#scenario");
+                assertTrue(scenarios.getItems().size() >= 5);
+                scenarios.getSelectionModel().select(3);
+                ((Button) root.lookup("#labCheck")).fire();
+            });
+            long timeout = System.nanoTime() + SECONDS.toNanos(4);
+            var done = new java.util.concurrent.atomic.AtomicBoolean();
+            while (!done.get() && System.nanoTime() < timeout) {
+                fx(() -> done.set(simulation.getScene().lookup("#labCheck").isDisabled()));
+                if (!done.get()) Thread.sleep(20);
+            }
+            assertTrue(done.get());
         } finally {
             fx(() -> {
+                if (simulation != null) simulation.hide();
                 if (pane != null) pane.close();
                 if (stage != null) stage.hide();
             });

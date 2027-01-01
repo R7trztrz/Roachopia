@@ -67,7 +67,7 @@ class ConnectionCoordinatorTest {
                     return;
                 }
                 int room = "id=8".equals(exchange.getRequestURI().getQuery()) ? 43 : 42;
-                byte[] body = "{\"code\":0,\"data\":{\"room_id\":%d,\"live_status\":1}}".formatted(room).getBytes(UTF_8);
+                byte[] body = "{\"code\":0,\"data\":{\"room_id\":%d,\"live_status\":1,\"uid\":99}}".formatted(room).getBytes(UTF_8);
                 exchange.sendResponseHeaders(response, body.length);
                 exchange.getResponseBody().write(body);
             }
@@ -101,7 +101,136 @@ class ConnectionCoordinatorTest {
     void shutdown() throws Exception {
         owner.close();
         owner.disconnect().toCompletableFuture().get(3, SECONDS);
+        shared.close();
         http.stop(0);
+    }
+
+    private final FixtureRoomAccess access = new FixtureRoomAccess();
+    private final ConnectionExecutors shared = new ConnectionExecutors();
+
+    private CompletableFuture<Void> loginJoin(LoopbackSocketServer... peers) throws Exception {
+        owner.close();
+        owner.disconnect().toCompletableFuture().get(2, SECONDS);
+        var client = new BilibiliHttpClient();
+        var index = new AtomicInteger();
+        for (var peer : peers) {
+            peer.start();
+            peer.ready.get(3, SECONDS);
+        }
+        owner = new ConnectionCoordinator(LoopbackRooms.at(client, http.getAddress().getPort()),
+                new ChannelDiscovery(client, (id, remaining) -> { throw new AssertionError("Guest fallback"); }),
+                (socket, plan) -> socket.open(plan, peers[index.getAndIncrement()]::connect, access), shared, access);
+        access.validation.complete(access.identity);
+        return owner.connect(new LiveConnectionRequest("7", LiveConnectionRequest.Mode.AUTHENTICATED), probe)
+                .toCompletableFuture();
+    }
+
+    private void reject(LoopbackSocketServer peer) throws Exception {
+        peer.received.get(3, SECONDS);
+        peer.peer.get().send(PacketEncoder.encode(PacketOperation.AUTH_REPLY, PacketVersion.CONTROL,
+                "{\"code\":-101}".getBytes(UTF_8)));
+    }
+
+    @Test void rejectionRefreshesOnceAndThenStops() throws Exception {
+        status = 200;
+        var first = new LoopbackSocketServer();
+        var second = new LoopbackSocketServer();
+        try {
+            var join = loginJoin(first, second);
+            reject(first);
+            access.recovery.complete(null);
+            reject(second);
+            assertThrows(ExecutionException.class, () -> join.get(4, SECONDS));
+            assertEquals(ACCESS_DENIED, probe.failure.get(3, SECONDS));
+            assertEquals(1, access.checks.get());
+            assertEquals(2, access.lookups.get());
+            assertEquals(2, calls.get());
+            var data = owner.loginDiagnostics().toCompletableFuture().get();
+            assertEquals(2, data.rejectedJoins());
+            assertEquals(1, data.tokenRefreshes());
+            assertEquals(1, data.identityChecks());
+        } finally {
+            first.stop(1000);
+            second.stop(1000);
+        }
+    }
+
+    @Test void successfulRevalidationCanRecoverAndLogoutStopsOnlyTheRoom() throws Exception {
+        status = 200;
+        var first = new LoopbackSocketServer();
+        var second = new LoopbackSocketServer();
+        try {
+            var join = loginJoin(first, second);
+            reject(first);
+            access.recovery.complete(null);
+            acknowledge(second);
+            join.get(3, SECONDS);
+            shared.dispatcher.submit(() -> owner.loginEnded(false)).get();
+            second.disconnected.get(3, SECONDS);
+            assertEquals(ConnectionState.DISCONNECTED, owner.state());
+            var data = owner.loginDiagnostics().toCompletableFuture().get();
+            assertEquals(1, data.joined());
+            assertEquals(1, data.sessionStops());
+        } finally {
+            first.stop(1000);
+            second.stop(1000);
+        }
+    }
+
+    @Test void failedIdentityCheckNeverRequestsAnotherToken() throws Exception {
+        status = 200;
+        var peer = new LoopbackSocketServer();
+        try {
+            var join = loginJoin(peer);
+            reject(peer);
+            access.recovery.completeExceptionally(new LiveConnectionException(LOGIN_UNVERIFIED));
+            assertThrows(ExecutionException.class, () -> join.get(3, SECONDS));
+            assertEquals(LOGIN_UNVERIFIED, probe.failure.get(3, SECONDS));
+            assertEquals(1, access.lookups.get());
+            assertEquals(1, access.checks.get());
+        } finally {
+            peer.stop(1000);
+        }
+    }
+
+    @Test void logoutDuringRevalidationPreventsLateRecovery() throws Exception {
+        status = 200;
+        var peer = new LoopbackSocketServer();
+        try {
+            var join = loginJoin(peer);
+            reject(peer);
+            long end = System.nanoTime() + SECONDS.toNanos(3);
+            while (access.checks.get() == 0 && System.nanoTime() < end) Thread.sleep(10);
+            assertEquals(1, access.checks.get());
+            shared.dispatcher.submit(() -> owner.loginEnded(false)).get();
+            access.recovery.complete(null);
+            var diagnostics = owner.loginDiagnostics().toCompletableFuture().get();
+            assertEquals(1, diagnostics.sessionStops());
+            assertTrue(join.isCompletedExceptionally());
+            assertEquals(ConnectionState.DISCONNECTED, owner.state());
+            assertEquals(1, calls.get());
+        } finally {
+            peer.stop(1000);
+        }
+    }
+
+    @Test void httpDenialDoesNotRevalidateOrRetry() throws Exception {
+        status = 403;
+        var join = loginJoin();
+        assertThrows(ExecutionException.class, () -> join.get(3, SECONDS));
+        assertEquals(ACCESS_DENIED, probe.failure.get(3, SECONDS));
+        assertEquals(0, access.checks.get());
+        assertEquals(1, calls.get());
+    }
+
+    @Test void expiryDuringBackoffInvalidatesReservedAttempt() throws Exception {
+        var join = loginJoin();
+        assertNotNull(probe.retries.poll(3, SECONDS));
+        shared.dispatcher.submit(() -> owner.loginEnded(true)).get();
+        assertThrows(ExecutionException.class, () -> join.get(3, SECONDS));
+        assertEquals(LOGIN_EXPIRED, probe.failure.get(3, SECONDS));
+        assertFalse(owner.retryNow().toCompletableFuture().get());
+        assertEquals(1, calls.get());
     }
 
     @Test

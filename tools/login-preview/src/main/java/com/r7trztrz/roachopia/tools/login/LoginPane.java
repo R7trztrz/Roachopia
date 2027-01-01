@@ -1,8 +1,7 @@
 package com.r7trztrz.roachopia.tools.login;
 
-import com.r7trztrz.roachopia.bilibili.auth.session.QrChallengeService.Request;
-import com.r7trztrz.roachopia.core.live.auth.LoginException;
-import com.r7trztrz.roachopia.core.live.auth.LoginQrCode;
+import com.r7trztrz.roachopia.bilibili.auth.session.LoginDiagnostics;
+import com.r7trztrz.roachopia.core.live.auth.*;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -15,14 +14,13 @@ import javafx.scene.shape.SVGPath;
 import java.time.Duration;
 import java.util.ResourceBundle;
 import java.util.UUID;
-import java.util.concurrent.CompletionException;
-import java.util.function.Function;
 import java.util.function.LongSupplier;
-import java.util.function.Supplier;
+
+import static com.r7trztrz.roachopia.core.live.auth.LoginState.*;
 
 /**
- * FX-thread view of a single request. Keep only the rendered image and ID while visible,
- * never the completed stage or the decoded payload.
+ * FX-thread view. Discard the displayed QR when leaving the scan state and reject
+ * delayed results from previous attempts, even if they arrive after a refresh.
  *
  * @author Simon Tian
  */
@@ -30,8 +28,28 @@ final class LoginPane extends VBox implements AutoCloseable {
     private static final ResourceBundle STRINGS = ResourceBundle.getBundle(
             "com.r7trztrz.roachopia.tools.login.messages");
     private static final long COOLDOWN = Duration.ofSeconds(2).toNanos();
-    private final Supplier<Request> issue;
-    private final Function<UUID, Duration> remaining;
+    /**
+     * Presenter operations, also implemented by the offline view fixture.
+     *
+     * @author Simon Tian
+     */
+    interface Actions {
+        void request(boolean replace);
+        void stop(boolean logout);
+        Duration remaining(UUID id);
+        void diagnostics(UUID id);
+    }
+
+    private final Actions actions;
+    private final Button cancel = new Button(text("cancel"));
+    private final Label hint = label("", "muted");
+    private final Label metrics = label("", "metrics");
+    private final Label check = label("✓", "check");
+    private final ProfileCard profile = new ProfileCard();
+    private final Label title = label(text("title"), "title");
+    private LoginState state = LOGGED_OUT;
+    private boolean disabled;
+    private int ticks;
     private final LongSupplier nanoTime;
     private final Timeline timer = new Timeline(new KeyFrame(javafx.util.Duration.millis(200), e -> tick()));
     private final ImageView image = new ImageView();
@@ -44,14 +62,11 @@ final class LoginPane extends VBox implements AutoCloseable {
     private final Label lifetime = label("", "reading");
     private final Button refresh = new Button();
     private UUID id;
-    private long started;
     private long finished;
-    private boolean pending;
     private boolean closed;
 
-    LoginPane(Supplier<Request> issue, Function<UUID, Duration> remaining, LongSupplier nanoTime) {
-        this.issue = issue;
-        this.remaining = remaining;
+    LoginPane(Actions actions, LongSupplier nanoTime) {
+        this.actions = actions;
         this.nanoTime = nanoTime;
         getStylesheets().add(LoginPane.class.getResource("login.css").toExternalForm());
         setPrefWidth(422);
@@ -62,7 +77,9 @@ final class LoginPane extends VBox implements AutoCloseable {
                 + "M14 12 H17 V15 H14 Z M18 16 H21 V19 H18 Z");
         mark.getStyleClass().add("mark");
         var header = row(mark, label(text("brand"), "brand"), spacer(), label(text("badge"), "badge"));
-        var frame = new StackPane(image, placeholder);
+        check.setVisible(false);
+        check.setTranslateY(-45);
+        var frame = new StackPane(image, placeholder, check, profile);
         frame.getStyleClass().add("frame");
         frame.setPrefSize(QrRenderer.SIZE, QrRenderer.SIZE);
         frame.setMaxSize(QrRenderer.SIZE, QrRenderer.SIZE);
@@ -78,17 +95,31 @@ final class LoginPane extends VBox implements AutoCloseable {
         var info = row(status, spacer(), time);
         info.setMaxWidth(256);
         refresh.setId("refresh");
-        refresh.setMaxWidth(256);
-        refresh.setOnAction(event -> request());
-        var card = new VBox(10, label(text("title"), "title"), label(text("notice"), "muted"),
-                frame, info, refresh);
+        refresh.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(refresh, Priority.ALWAYS);
+        refresh.setOnAction(event -> {
+            if (state == LOGGED_IN) stop(true);
+            else request();
+        });
+        cancel.setId("cancel");
+        cancel.getStyleClass().add("secondary");
+        cancel.managedProperty().bind(cancel.visibleProperty());
+        cancel.setOnAction(event -> stop(false));
+        var buttons = row(refresh, cancel);
+        buttons.setMaxWidth(256);
+        var card = new VBox(10, title, hint, frame, info, buttons);
         card.setAlignment(Pos.CENTER);
         card.getStyleClass().add("card");
-        var details = new TitledPane(text("details"), new VBox(6,
+        var rows = new VBox(6,
                 row(label(text("size"), "muted"), spacer(), dimensions, label(text("level"), "muted")),
                 row(label(text("scale"), "muted"), spacer(), scale),
                 row(label(text("latency"), "muted"), spacer(), elapsed),
-                row(label(text("remaining"), "muted"), spacer(), lifetime)));
+                row(label(text("remaining"), "muted"), spacer(), lifetime), metrics);
+        var scroll = new ScrollPane(rows);
+        scroll.setFitToWidth(true);
+        scroll.setPrefViewportHeight(118);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        var details = new TitledPane(text("details"), scroll);
         details.setId("details");
         details.setAnimated(false);
         details.setExpanded(false);
@@ -130,55 +161,91 @@ final class LoginPane extends VBox implements AutoCloseable {
         request();
     }
 
-    private void request() {
-        if (closed || pending) return;
-        pending = true;
-        clear(text("loading"));
-        dimensions.setText("—");
-        scale.setText("—");
-        elapsed.setText("—");
-        status.setText(text("requesting"));
-        refresh.setDisable(true);
-        refresh.setText(text("loading"));
-        started = nanoTime.getAsLong();
-        var task = issue.get();
-        UUID handle = task.loginId();
-        id = handle;
-        task.code().whenComplete((code, error) ->
-                Platform.runLater(() -> complete(handle, code, error)));
+    private boolean waiting() {
+        return state == WAITING_FOR_SCAN || state == WAITING_FOR_CONFIRMATION;
     }
 
-    private void complete(UUID handle, LoginQrCode code, Throwable error) {
-        if (closed || !handle.equals(id)) return;
-        pending = false;
-        finished = nanoTime.getAsLong();
-        elapsed.setText(text("ms").formatted(Duration.ofNanos(finished - started).toMillis()));
-        if (error != null) {
-            if (error instanceof CompletionException) error = error.getCause();
-            String reason = error instanceof LoginException login ? login.reason().name() : "PROTOCOL";
-            clear(text("error." + reason));
-            status.setText(text("failed"));
-        } else if (remaining.apply(id).isZero()) {
-            expire();
-        } else {
-            dimensions.setText("%1$d × %1$d".formatted(code.size()));
-            scale.setText(QrRenderer.scale(code.size()) + "×");
-            placeholder.setText("");
-            image.setImage(QrRenderer.render(code));
-            status.setText(text("ready"));
-        }
+    private void request() {
+        if (closed || disabled) return;
+        boolean replace = waiting();
+        disabled = true;
+        // Keep the ID until the dispatcher acknowledges replacement. A verification
+        // that has already committed may win the race against a refresh click.
+        image.setImage(null);
+        refresh.setDisable(true);
+        actions.request(replace);
+    }
+
+    private void stop(boolean logout) {
+        disabled = true;
+        image.setImage(null);
+        profile.clear();
+        refresh.setDisable(true);
+        cancel.setDisable(true);
+        actions.stop(logout);
+    }
+
+    void changed(UUID task, LoginSnapshot snapshot) {
+        if (closed) return;
+        var next = snapshot.state();
+        if (next == GENERATING_QR) {
+            id = task;
+            dimensions.setText("—");
+            elapsed.setText("—");
+            scale.setText("—");
+            metrics.setText("");
+        } else if (!task.equals(id) || disabled && next != LOGGED_OUT && next != LOGGED_IN
+                && next != FAILED && next != QR_EXPIRED) return;
+        if (state == GENERATING_QR) finished = nanoTime.getAsLong();
+        state = next;
+        disabled = false;
+        image.setImage(null);
+        time.setText("");
+        lifetime.setText("—");
+        check.setVisible(state == WAITING_FOR_CONFIRMATION);
+        title.setText(text(state == LOGGED_IN ? "success" : "title"));
+        status.setText(text("state." + state));
+        hint.setText(text("hint." + state));
+        placeholder.setText(state == FAILED ? text("error." + snapshot.failure().orElseThrow())
+                : text("message." + state));
+        cancel.setVisible(waiting() || state == GENERATING_QR || state == VERIFYING);
+        cancel.setDisable(false);
+        if (state == LOGGED_IN) profile.show(snapshot.identity().orElseThrow());
+        else profile.clear();
         tick();
+        actions.diagnostics(task);
+    }
+
+    void updateAccount(UUID task, LoginIdentity account) {
+        if (!closed && !disabled && task.equals(id) && state == LOGGED_IN) profile.show(account);
+    }
+
+    void showCode(UUID task, LoginQrCode code) {
+        if (closed || disabled || !task.equals(id) || state != WAITING_FOR_SCAN
+                || actions.remaining(id).isZero()) return;
+        dimensions.setText("%1$d × %1$d".formatted(code.size()));
+        scale.setText(QrRenderer.scale(code.size()) + "×");
+        image.setImage(QrRenderer.render(code));
     }
 
     void tick() {
-        if (closed || pending) return;
+        if (closed || disabled || id == null) return;
+        if (++ticks % 3 == 0 && (waiting() || state == VERIFYING || state == LOGGED_IN || state == GENERATING_QR)) {
+            actions.diagnostics(id);
+        }
         long wait = COOLDOWN - (nanoTime.getAsLong() - finished);
-        refresh.setDisable(wait > 0);
-        refresh.setText(wait > 0 ? text("cooldown").formatted(1 + (wait - 1) / 1_000_000_000) : text("refresh"));
-        if (image.getImage() == null) return;
-        var duration = remaining.apply(id);
+        boolean cooldown = (waiting() || state == FAILED) && wait > 0;
+        refresh.setDisable(cooldown || state == GENERATING_QR || state == VERIFYING);
+        refresh.setText(cooldown ? text("cooldown").formatted(1 + (wait - 1) / 1_000_000_000)
+                : text("action." + state));
+        if (!waiting()) return;
+        var duration = actions.remaining(id);
         if (duration.isZero() || duration.isNegative()) {
-            expire();
+            image.setImage(null);
+            check.setVisible(false);
+            time.setText("");
+            lifetime.setText("—");
+            placeholder.setText(text("lastPoll"));
             return;
         }
         long seconds = duration.plusNanos(999_999_999).toSeconds();
@@ -186,16 +253,25 @@ final class LoginPane extends VBox implements AutoCloseable {
         lifetime.setText(text("seconds").formatted(seconds));
     }
 
-    private void expire() {
-        clear(text("expiredHint"));
-        status.setText(text("expired"));
+    boolean needsAvatar() {
+        return state == LOGGED_IN && !disabled && !profile.triedPicture();
     }
 
-    private void clear(String message) {
-        image.setImage(null);
-        placeholder.setText(message);
-        time.setText("");
-        lifetime.setText("—");
+    private static String ms(long value) {
+        return value < 0 ? "—" : text("ms").formatted(value);
+    }
+
+    void diagnostics(UUID task, LoginDiagnostics data, byte[] bytes) {
+        if (closed || disabled || !task.equals(id)) return;
+        if (state == LOGGED_IN) profile.update(data.lookingUpRoom(), bytes);
+        elapsed.setText(ms(data.issueMillis()));
+        hint.setText(data.retryNumber() > 0 ? text("retry").formatted(data.retrySeconds(), data.retryNumber())
+                : text("hint." + state));
+        metrics.setText(text("metrics").formatted(ms(data.scanMillis()), ms(data.confirmationMillis()),
+                ms(data.verificationMillis()), data.pollRequests(), data.waitingForScan(),
+                data.waitingForConfirmation(), data.confirmed(), data.expired(), data.stateTransitions(),
+                data.stateRegressions(), data.retries(), data.unknownStatuses(), data.discardedResults(),
+                text(data.loadingAvatar() ? "querying" : profile.hasPicture() ? "loaded" : "defaultAvatar")));
     }
 
     @Override
@@ -203,7 +279,7 @@ final class LoginPane extends VBox implements AutoCloseable {
         closed = true;
         timer.stop();
         id = null;
-        refresh.setDisable(true);
-        clear("");
+        image.setImage(null);
+        profile.clear();
     }
 }

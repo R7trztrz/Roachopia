@@ -18,23 +18,19 @@ import java.util.function.LongSupplier;
  *
  * @author Simon Tian
  */
-public final class QrChallengeService implements AutoCloseable {
+final class QrChallengeService implements AutoCloseable {
     /**
      * A read-only result scoped to one attempt. No URL or polling key is exposed.
      *
      * @author Simon Tian
      */
-    public record Request(UUID loginId, CompletionStage<LoginQrCode> code) {}
+    record Request(UUID loginId, CompletionStage<LoginQrCode> code) {}
 
     private final QrLoginApi api;
     private final LongSupplier clock;
     private final LoginExecutors threads;
     private LoginAttempt current;
     private boolean closed;
-
-    public QrChallengeService() {
-        this(new LoginHttpClient(), System::nanoTime, null);
-    }
 
     QrChallengeService(LoginHttpClient http, LongSupplier clock, ScheduledExecutorService shared) {
         api = new QrLoginApi(http);
@@ -45,7 +41,7 @@ public final class QrChallengeService implements AutoCloseable {
     LoginExecutors executors() { return threads; }
 
     /** Replace the previous attempt immediately. UI refresh throttling is independent of cancellation. */
-    public Request issue() {
+    Request issue() {
         return issue(new LoginAttempt(null), null);
     }
 

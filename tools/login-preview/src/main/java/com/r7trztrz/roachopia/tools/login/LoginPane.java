@@ -40,6 +40,7 @@ final class LoginPane extends VBox implements AutoCloseable {
      */
     interface Actions {
         void request(boolean replace);
+        void openLive();
         void stop(boolean logout);
         Duration remaining(UUID id);
         void diagnostics(UUID id);
@@ -187,7 +188,11 @@ final class LoginPane extends VBox implements AutoCloseable {
             layout();
             getScene().getWindow().sizeToScene();
         }));
-        getChildren().addAll(header, card, details, label(text("privacy"), "muted"));
+        var live = new Button(text("live.title"));
+        live.setId("openLive");
+        live.setOnAction(event -> actions.openLive());
+        live.getStyleClass().add("lab-link");
+        getChildren().addAll(header, card, details, row(live, spacer(), label(text("privacy"), "muted")));
         timer.setCycleCount(Timeline.INDEFINITE);
     }
 

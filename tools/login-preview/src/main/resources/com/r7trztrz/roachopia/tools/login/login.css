@@ -85,3 +85,9 @@
     -fx-font-size: 12px;
 }
 #reload { -fx-font-size: 12px; -fx-padding: 5 9; }
+
+.live-error { -fx-text-fill: #ac422d; }
+#liveEvents { -fx-background-color: #493b30, #fffdf8; -fx-background-radius: 10; -fx-padding: 3; }
+#liveEvents .list-cell { -fx-padding: 6 10; -fx-background-color: #fffdf8; }
+#liveEvents .list-cell:odd { -fx-background-color: #f7f4eb; }
+#liveEvents .list-cell:selected { -fx-background-color: #ddf1e6; -fx-text-fill: #352c24; }

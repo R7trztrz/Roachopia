@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.tools.login;
 
+import com.r7trztrz.roachopia.bilibili.BilibiliRuntime;
 import com.r7trztrz.roachopia.bilibili.auth.room.*;
 import com.r7trztrz.roachopia.core.live.LiveRoomStatus;
 import com.r7trztrz.roachopia.core.live.auth.*;
@@ -31,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "roachopia.uiTests", matches = "true")
 class LoginPaneTest implements LoginPane.Actions {
     private Stage rooms;
+    private LiveWindow live;
+    private BilibiliRuntime runtime;
     private int cancelled;
     private CompletableFuture<RoomOwnershipResult> query;
     @Override public CompletableFuture<RoomOwnershipResult> verifyRoom(String input) {
@@ -51,6 +54,8 @@ class LoginPaneTest implements LoginPane.Actions {
     private ImageView image;
     private Button button;
     private double original;
+
+    @Override public void openLive() {}
 
     @Override public void request(boolean replace) {
         id = UUID.randomUUID();
@@ -203,8 +208,26 @@ class LoginPaneTest implements LoginPane.Actions {
                 if (!done.get()) Thread.sleep(20);
             }
             assertTrue(done.get());
+            fx(() -> {
+                runtime = new BilibiliRuntime();
+                live = new LiveWindow(runtime, new LoginPreview(), () -> {});
+                live.show();
+                var scene = live.getScene();
+                var room = (TextField) scene.lookup("#liveRoom");
+                var join = (SplitMenuButton) scene.lookup("#liveConnect");
+                room.setText("invalid");
+                join.fire();
+                assertEquals(LoginPane.text("room.invalid"), ((Label) scene.lookup("#liveError")).getText());
+                room.setText("3574161");
+                join.getItems().get(1).fire();
+                assertEquals(LoginPane.text("switch.login"), join.getText());
+                assertEquals(com.r7trztrz.roachopia.core.live.ConnectionState.DISCONNECTED, runtime.client().state());
+                assertTrue(scene.lookup("#liveEvents").getBoundsInLocal().getHeight() > 100);
+            });
         } finally {
             fx(() -> {
+                if (live != null) live.close();
+                if (runtime != null) runtime.close();
                 if (simulation != null) simulation.hide();
                 if (pane != null) pane.close();
                 if (stage != null) stage.hide();

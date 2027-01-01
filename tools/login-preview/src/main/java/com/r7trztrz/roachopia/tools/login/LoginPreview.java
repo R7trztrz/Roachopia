@@ -1,5 +1,6 @@
 package com.r7trztrz.roachopia.tools.login;
 
+import com.r7trztrz.roachopia.bilibili.BilibiliRuntime;
 import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnershipResult;
 import com.r7trztrz.roachopia.bilibili.auth.room.RoomVerificationDiagnostics;
 import com.r7trztrz.roachopia.bilibili.auth.session.LoginCoordinator;
@@ -20,8 +21,10 @@ import java.util.concurrent.CompletionStage;
  * @author Simon Tian
  */
 public final class LoginPreview extends Application implements LoginPane.Actions, LoginListener {
+    private BilibiliRuntime runtime;
     private LoginCoordinator login;
     private LoginPane pane;
+    private LiveWindow live;
 
     @Override
     public void start(Stage stage) {
@@ -29,7 +32,8 @@ public final class LoginPreview extends Application implements LoginPane.Actions
             new SessionLab().show(stage, null);
             return;
         }
-        login = new LoginCoordinator();
+        runtime = new BilibiliRuntime();
+        login = runtime.authenticator();
         pane = new LoginPane(this, System::nanoTime);
         stage.setTitle(LoginPane.text("window"));
         stage.setScene(new Scene(pane));
@@ -37,6 +41,20 @@ public final class LoginPreview extends Application implements LoginPane.Actions
         stage.setOnHidden(event -> stop());
         stage.show();
         pane.start();
+    }
+
+    @Override public void openLive() {
+        if (live != null && live.isShowing()) {
+            live.toFront();
+            return;
+        }
+        live = new LiveWindow(runtime, this, () -> {
+            var stage = (Stage) pane.getScene().getWindow();
+            stage.setIconified(false);
+            stage.toFront();
+            stage.requestFocus();
+        });
+        live.show();
     }
 
     @Override public void request(boolean replace) {
@@ -99,7 +117,8 @@ public final class LoginPreview extends Application implements LoginPane.Actions
     }
 
     @Override public void stop() {
+        if (live != null) live.close();
         if (pane != null) pane.close();
-        if (login != null) login.close();
+        if (runtime != null) runtime.close();
     }
 }

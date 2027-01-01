@@ -17,6 +17,9 @@ import java.util.function.Supplier;
 public interface AuthenticatedRoomAccess {
     CompletionStage<SessionIdentitySnapshot> requireIdentity();
 
+    /** Force one shared account check after a negative room acknowledgement. */
+    CompletionStage<Void> revalidate();
+
     /** Recheck the original login and apply local policy before any account-bound request. */
     void authorize(SessionIdentitySnapshot identity, RoomInfo room);
 

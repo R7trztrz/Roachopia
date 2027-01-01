@@ -8,6 +8,7 @@ import com.r7trztrz.roachopia.bilibili.auth.room.RoomAccessPolicy;
 import com.r7trztrz.roachopia.bilibili.auth.room.RoomOwnershipResult;
 import com.r7trztrz.roachopia.bilibili.auth.room.RoomVerificationDiagnostics;
 import com.r7trztrz.roachopia.bilibili.connection.AuthenticatedRoomAccess;
+import com.r7trztrz.roachopia.bilibili.connection.ConnectionCoordinator;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.bilibili.room.RoomDiscovery;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
@@ -63,6 +64,7 @@ public final class LoginCoordinator implements LiveAuthenticator {
     private final AccountVerifier verifier;
     private final Profiles profiles;
     private final RoomVerification rooms;
+    private ConnectionCoordinator connections;
     private final LoginMetrics metrics = new LoginMetrics();
     private volatile LoginSnapshot state = LoginSnapshot.of(LOGGED_OUT);
     private volatile LoginAttempt current;
@@ -98,8 +100,20 @@ public final class LoginCoordinator implements LiveAuthenticator {
         metrics.reset(clock.getAsLong());
     }
 
+    /** Hand the restricted adapter directly to the room coordinator, never to the UI. */
+    public synchronized ConnectionCoordinator attachRooms(ScheduledThreadPoolExecutor dispatcher, RoomAccessPolicy policy) {
+        if (closed || dispatcher != serial || connections != null) throw new IllegalStateException("Invalid attachment");
+        connections = ConnectionCoordinator.shared(dispatcher, roomAccess(policy));
+        return connections;
+    }
+
     AuthenticatedRoomAccess roomAccess(RoomAccessPolicy policy) {
-        return new SessionRoomAccess(() -> closed ? null : session, () -> state.state() == SESSION_EXPIRED, policy);
+        return roomAccess(policy, new AuthenticatedChannelDiscovery(new BilibiliHttpClient()));
+    }
+
+    AuthenticatedRoomAccess roomAccess(RoomAccessPolicy policy, AuthenticatedChannelDiscovery channels) {
+        return new SessionRoomAccess(() -> closed ? null : session, () -> state.state() == SESSION_EXPIRED,
+                policy, serial, channels);
     }
 
     @Override public LivePlatform platform() { return LivePlatform.BILIBILI; }
@@ -514,6 +528,7 @@ public final class LoginCoordinator implements LiveAuthenticator {
 
     private void endSession(LoginSession owner, LoginState next) {
         session = null;
+        if (connections != null) connections.loginEnded(next == SESSION_EXPIRED);
         if (next == SESSION_EXPIRED) rooms.expire();
         else rooms.cancel();
         owner.close();

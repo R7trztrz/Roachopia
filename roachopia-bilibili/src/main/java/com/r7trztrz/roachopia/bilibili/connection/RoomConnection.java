@@ -51,6 +51,9 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     private CompletionStage<Void> joinWrite;
     private HeartbeatMonitor heartbeat;
     private boolean closed;
+    private boolean rejected;
+
+    boolean rejectedJoin() { return rejected; }
     private long businessPackets;
 
     RoomConnection(LiveSession.Attempt attempt, HttpClient http, Executor worker,
@@ -81,6 +84,10 @@ final class RoomConnection implements PacketListener, AutoCloseable {
         this.clock = clock;
         packets = new PacketDispatcher(worker, dispatcher, this);
         transport = new WebSocketTransport(http, dispatcher, packets);
+    }
+
+    void open(ConnectionPlan plan, AuthenticatedRoomAccess access) {
+        open(plan, socket -> socket.open(plan.endpoint()), access);
     }
 
     void open(ConnectionPlan plan) {
@@ -129,7 +136,12 @@ final class RoomConnection implements PacketListener, AutoCloseable {
     @Override
     public void onAuthReply(Packet packet) {
         if (closed || !attempt.isConnecting()) return;
-        RoomHandshake.verify(packet);
+        try {
+            RoomHandshake.verify(packet);
+        } catch (LiveConnectionException failure) {
+            rejected = failure.reason() == ACCESS_DENIED;
+            throw failure;
+        }
         // An overdue acknowledgement must lose even if the timer is still queued.
         deadline.remaining();
         timer.cancel(false);

@@ -27,6 +27,13 @@ final class FixtureRoomAccess implements AuthenticatedRoomAccess {
     final CompletableFuture<SessionIdentitySnapshot> validation = new CompletableFuture<>();
     final AtomicInteger lookups = new AtomicInteger();
     volatile boolean expired;
+    final AtomicInteger checks = new AtomicInteger();
+    final CompletableFuture<Void> recovery = new CompletableFuture<>();
+
+    @Override public CompletionStage<Void> revalidate() {
+        checks.incrementAndGet();
+        return recovery;
+    }
 
     @Override public CompletionStage<SessionIdentitySnapshot> requireIdentity() { return validation; }
 

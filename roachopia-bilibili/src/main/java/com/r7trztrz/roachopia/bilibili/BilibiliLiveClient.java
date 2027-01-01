@@ -1,6 +1,7 @@
 package com.r7trztrz.roachopia.bilibili;
 
 import com.r7trztrz.roachopia.bilibili.connection.ConnectionCoordinator;
+import com.r7trztrz.roachopia.bilibili.connection.LoginConnectionDiagnostics;
 import com.r7trztrz.roachopia.core.interaction.event.LivePlatform;
 import com.r7trztrz.roachopia.core.live.*;
 
@@ -32,6 +33,10 @@ public final class BilibiliLiveClient implements LiveClient {
     @Override
     public ConnectionState state() {
         return coordinator.state();
+    }
+
+    public CompletionStage<LoginConnectionDiagnostics> loginDiagnostics() {
+        return coordinator.loginDiagnostics();
     }
 
     @Override

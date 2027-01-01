@@ -8,15 +8,17 @@ import com.r7trztrz.roachopia.bilibili.connection.ConnectionPlan;
 import com.r7trztrz.roachopia.bilibili.connection.JoinIdentity;
 import com.r7trztrz.roachopia.bilibili.connection.RoomHandshake;
 import com.r7trztrz.roachopia.bilibili.http.BilibiliApiException;
-import com.r7trztrz.roachopia.bilibili.http.BilibiliHttpClient;
 import com.r7trztrz.roachopia.bilibili.room.ChannelInfo;
 import com.r7trztrz.roachopia.bilibili.room.RoomInfo;
 import com.r7trztrz.roachopia.core.live.LiveConnectionException;
+import com.r7trztrz.roachopia.core.live.auth.LoginException;
+import com.r7trztrz.roachopia.core.live.auth.SessionValidationResult;
 
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -31,9 +33,13 @@ final class SessionRoomAccess implements AuthenticatedRoomAccess {
     private final Supplier<LoginSession> current;
     private final BooleanSupplier expired;
     private final RoomAccessPolicy policy;
-    private final AuthenticatedChannelDiscovery channels = new AuthenticatedChannelDiscovery(new BilibiliHttpClient());
+    private final Executor dispatcher;
+    private final AuthenticatedChannelDiscovery channels;
 
-    SessionRoomAccess(Supplier<LoginSession> current, BooleanSupplier expired, RoomAccessPolicy policy) {
+    SessionRoomAccess(Supplier<LoginSession> current, BooleanSupplier expired, RoomAccessPolicy policy,
+                      Executor dispatcher, AuthenticatedChannelDiscovery channels) {
+        this.channels = channels;
+        this.dispatcher = dispatcher;
         this.current = current;
         this.expired = expired;
         this.policy = Objects.requireNonNull(policy);
@@ -48,6 +54,16 @@ final class SessionRoomAccess implements AuthenticatedRoomAccess {
         });
     }
 
+    @Override public CompletionStage<Void> revalidate() {
+        var owner = current.get();
+        if (owner == null) return CompletableFuture.failedStage(unavailable());
+        return owner.monitor.validate(false).thenApply(result -> {
+            if (owner != current.get() || result.expiresSession()) throw new LiveConnectionException(LOGIN_EXPIRED);
+            if (result != SessionValidationResult.VALID) throw new LiveConnectionException(LOGIN_UNVERIFIED);
+            return null;
+        });
+    }
+
     private LiveConnectionException unavailable() {
         return new LiveConnectionException(expired.getAsBoolean() ? LOGIN_EXPIRED : LOGIN_REQUIRED);
     }
@@ -58,7 +74,10 @@ final class SessionRoomAccess implements AuthenticatedRoomAccess {
         if (!owner.id.equals(identity.sessionId()) || !owner.identity.userId().equals(identity.userId())) {
             throw new LiveConnectionException(LOGIN_EXPIRED);
         }
-        if (!owner.credentials.hasSession()) throw new LiveConnectionException(LOGIN_EXPIRED);
+        if (!owner.credentials.hasSession()) {
+            invalidate(owner, SessionValidationResult.CREDENTIALS_MISSING);
+            throw new LiveConnectionException(LOGIN_EXPIRED);
+        }
         return owner;
     }
 
@@ -89,9 +108,24 @@ final class SessionRoomAccess implements AuthenticatedRoomAccess {
             throws BilibiliApiException, InterruptedException {
         var owner = bound(identity);
         checkRoom(identity, room);
-        var channel = channels.resolve(owner.credentials, identity.userId(), room.roomId(), remaining);
-        bound(identity);
-        return channel;
+        try {
+            var channel = channels.resolve(owner.credentials, identity.userId(), room.roomId(), remaining);
+            bound(identity);
+            return channel;
+        } catch (LoginException error) {
+            if (error.reason() != LoginException.Reason.IDENTITY_MISMATCH) throw new LiveConnectionException(PROTOCOL);
+            invalidate(owner, SessionValidationResult.IDENTITY_MISMATCH);
+            throw new LiveConnectionException(LOGIN_EXPIRED);
+        } catch (LiveConnectionException failure) {
+            if (failure.reason() == LOGIN_EXPIRED) invalidate(owner, SessionValidationResult.SIGNED_OUT);
+            throw failure;
+        }
+    }
+
+    private void invalidate(LoginSession owner, SessionValidationResult reason) {
+        dispatcher.execute(() -> {
+            if (current.get() == owner) owner.monitor.invalidate(reason);
+        });
     }
 
     @Override public void authorize(SessionIdentitySnapshot identity, RoomInfo room) {

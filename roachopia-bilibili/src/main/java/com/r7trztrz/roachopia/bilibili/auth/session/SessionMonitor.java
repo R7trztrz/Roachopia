@@ -246,6 +246,20 @@ public final class SessionMonitor implements AutoCloseable {
         }
     }
 
+    /** A channel response can supply explicit invalidation evidence between scheduled checks. */
+    void invalidate(SessionValidationResult reason) {
+        if (!reason.expiresSession()) throw new IllegalArgumentException("Expected terminal evidence");
+        if (closed) return;
+        if (request != null) request.cancel(true);
+        if (round == null) {
+            round = new CompletableFuture<>();
+            started = wall.instant();
+            startTick = nanos.getAsLong();
+        }
+        next = null;
+        finish(Reply.failure(reason));
+    }
+
     private void finish(Reply reply) {
         var completed = round;
         round = null;

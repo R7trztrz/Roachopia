@@ -1,9 +1,7 @@
 package com.r7trztrz.roachopia.bilibili;
 
+import com.r7trztrz.roachopia.bilibili.auth.room.RoomAccessPolicy;
 import com.r7trztrz.roachopia.bilibili.auth.session.LoginCoordinator;
-import com.r7trztrz.roachopia.bilibili.connection.ConnectionCoordinator;
-import com.r7trztrz.roachopia.core.live.LiveClient;
-import com.r7trztrz.roachopia.core.live.auth.LiveAuthenticator;
 
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 
@@ -27,11 +25,12 @@ public final class BilibiliRuntime implements AutoCloseable {
         dispatcher.setRemoveOnCancelPolicy(true);
         dispatcher.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         login = new LoginCoordinator(dispatcher);
-        client = new BilibiliLiveClient(ConnectionCoordinator.shared(dispatcher));
+        var policy = Boolean.getBoolean("roachopia.dev") ? RoomAccessPolicy.DEVELOPMENT : RoomAccessPolicy.PRODUCTION;
+        client = new BilibiliLiveClient(login.attachRooms(dispatcher, policy));
     }
 
-    public LiveAuthenticator authenticator() { return login; }
-    public LiveClient client() { return client; }
+    public LoginCoordinator authenticator() { return login; }
+    public BilibiliLiveClient client() { return client; }
 
     @Override public synchronized void close() {
         if (closed) return;

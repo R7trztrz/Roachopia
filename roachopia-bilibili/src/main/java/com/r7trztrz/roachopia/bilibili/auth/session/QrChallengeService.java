@@ -95,6 +95,13 @@ final class QrChallengeService implements AutoCloseable {
         return challenge == null ? Duration.ZERO : Duration.ofNanos(challenge.remainingNanos(clock.getAsLong()));
     }
 
+    /** Remove the completed attempt without closing the credentials now owned by the session. */
+    synchronized LoginSession transfer(LoginAttempt attempt, com.r7trztrz.roachopia.core.live.auth.LoginIdentity identity) {
+        if (current != attempt || closed) throw new CancellationException();
+        current = null;
+        return attempt.transfer(identity);
+    }
+
     /** A delayed cancel from an older preview cannot affect a newer one. */
     public void cancel(UUID loginId) {
         LoginAttempt previous;

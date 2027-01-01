@@ -7,14 +7,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledFuture;
 
 /**
- * Single resource owner from QR generation through logout. The serial dispatcher
+ * Owns resources until verification hands off the credentials. The serial dispatcher
  * owns transitions; the worker may only use the credentials for this attempt.
  *
  * @author Simon Tian
  */
 final class LoginAttempt {
     final UUID id = UUID.randomUUID();
-    final LoginCredentials credentials = new LoginCredentials();
+    LoginCredentials credentials = new LoginCredentials();
     final CompletableFuture<LoginIdentity> verified = new CompletableFuture<>();
     final LoginListener listener;
     CompletableFuture<LoginQrCode> result = new CompletableFuture<>();
@@ -38,9 +38,17 @@ final class LoginAttempt {
         challenge = null;
     }
 
+    LoginSession transfer(LoginIdentity account) {
+        if (credentials == null) throw new IllegalStateException("Credentials already released");
+        var session = new LoginSession(id, credentials, listener, account);
+        credentials = null;
+        release();
+        return session;
+    }
+
     void release() {
         if (next != null) next.cancel(false);
         clearQr();
-        credentials.close();
+        if (credentials != null) credentials.close();
     }
 }

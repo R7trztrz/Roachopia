@@ -57,6 +57,17 @@ class SessionMonitorTest implements SessionMonitor.Observer {
     private <T> T onSerial(Callable<T> op) throws Exception { return serial.submit(op).get(2, SECONDS); }
     private SessionDiagnostics stats() throws Exception { return onSerial(monitor::snapshot); }
 
+    @Test void aMissedPulseCannotLeaveAnOverdueIdentityUsable() throws Exception {
+        assertTrue(onSerial(monitor::current));
+        wallSeconds.set(600);
+        assertFalse(onSerial(monitor::current));
+        replies.add(VALID);
+        onSerial(() -> monitor.validate(false)).toCompletableFuture().get(2, SECONDS);
+        assertTrue(onSerial(monitor::current));
+        ticks.set(SECONDS.toNanos(601));
+        assertFalse(onSerial(monitor::current));
+    }
+
     private void advance(int seconds) throws Exception {
         wallSeconds.addAndGet(seconds);
         ticks.addAndGet(SECONDS.toNanos(seconds));

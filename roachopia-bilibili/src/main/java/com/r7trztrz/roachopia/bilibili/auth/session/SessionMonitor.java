@@ -107,6 +107,11 @@ public final class SessionMonitor implements AutoCloseable {
                 health == EXPIRED ? 1 : 0, Optional.ofNullable(lastFailure), retries, policy.interval());
     }
 
+    /** Check both clocks even before the first scheduled pulse after resume. */
+    boolean current() {
+        return !closed && health == HEALTHY && until(next, nextTick).compareTo(Duration.ZERO) > 0;
+    }
+
     public void interval(SessionValidationPolicy replacement) {
         policy = replacement;
         if (!closed && health == HEALTHY) {

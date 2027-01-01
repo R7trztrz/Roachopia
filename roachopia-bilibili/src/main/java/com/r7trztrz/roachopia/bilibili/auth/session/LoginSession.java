@@ -1,10 +1,15 @@
 package com.r7trztrz.roachopia.bilibili.auth.session;
 
+import com.r7trztrz.roachopia.bilibili.auth.room.SessionIdentitySnapshot;
+import com.r7trztrz.roachopia.core.live.LiveConnectionException;
 import com.r7trztrz.roachopia.core.live.auth.LoginIdentity;
 import com.r7trztrz.roachopia.core.live.auth.LoginListener;
+import com.r7trztrz.roachopia.core.live.auth.SessionValidationResult;
 
 import java.net.URI;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
 
 /**
@@ -23,6 +28,17 @@ final class LoginSession implements AutoCloseable {
     SessionMonitor monitor;
     Future<?> profileWork;
     long revision;
+
+    /** Only the serial dispatcher may inspect the session or join its validation round. */
+    CompletionStage<SessionIdentitySnapshot> verifiedIdentity() {
+        var snapshot = new SessionIdentitySnapshot(id, identity.userId());
+        if (monitor.current()) return CompletableFuture.completedStage(snapshot);
+        return monitor.validate(false).thenApply(result -> {
+            if (result == SessionValidationResult.VALID) return snapshot;
+            throw new LiveConnectionException(result.expiresSession()
+                    ? LiveConnectionException.Reason.LOGIN_EXPIRED : LiveConnectionException.Reason.LOGIN_UNVERIFIED);
+        });
+    }
 
     LoginSession(UUID id, LoginCredentials credentials, LoginListener listener, LoginIdentity identity) {
         this.id = id;

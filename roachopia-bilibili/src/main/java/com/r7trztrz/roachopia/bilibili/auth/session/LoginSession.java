@@ -7,6 +7,7 @@ import com.r7trztrz.roachopia.core.live.auth.LoginListener;
 import com.r7trztrz.roachopia.core.live.auth.SessionValidationResult;
 
 import java.net.URI;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -28,6 +29,7 @@ final class LoginSession implements AutoCloseable {
     SessionMonitor monitor;
     Future<?> profileWork;
     long revision;
+    final CompletableFuture<Optional<String>> initialRoom = new CompletableFuture<>();
 
     /** Only the serial dispatcher may inspect the session or join its validation round. */
     CompletionStage<SessionIdentitySnapshot> verifiedIdentity() {
@@ -54,6 +56,7 @@ final class LoginSession implements AutoCloseable {
     }
 
     @Override public void close() {
+        initialRoom.cancel(false);
         if (monitor != null) monitor.close();
         stopProfile();
         credentials.close();

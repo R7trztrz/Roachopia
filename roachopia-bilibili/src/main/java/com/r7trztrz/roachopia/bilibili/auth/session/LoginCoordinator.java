@@ -165,6 +165,25 @@ public final class LoginCoordinator implements LiveAuthenticator {
         return CompletableFuture.supplyAsync(() -> metrics.snapshot(clock.getAsLong()), serial).minimalCompletionStage();
     }
 
+    /** Reuse the preview's current QR challenge or start a fresh one on explicit user request. */
+    public synchronized CompletionStage<LoginIdentity> signInForRoom(LoginListener listener) {
+        if (closed) return CompletableFuture.failedStage(new IllegalStateException("Closed"));
+        return CompletableFuture.completedFuture(listener).thenComposeAsync(next -> {
+            if (session != null) return CompletableFuture.completedStage(session.identity);
+            if (current != null) return current.verified.minimalCompletionStage();
+            return login(next);
+        }, serial).minimalCompletionStage();
+    }
+
+    /** Await the initial optional lookup without polling or delaying successful authentication. */
+    public CompletionStage<Optional<String>> accountRoom() {
+        var owner = session;
+        if (closed || owner == null) return CompletableFuture.failedStage(
+                new LiveConnectionException(LiveConnectionException.Reason.LOGIN_REQUIRED));
+        var known = owner.identity.roomId();
+        return known.isPresent() ? CompletableFuture.completedStage(known) : owner.initialRoom.minimalCompletionStage();
+    }
+
     @Override public CompletionStage<LoginIdentity> login(LoginListener listener) {
         return start(listener, false);
     }
@@ -346,6 +365,7 @@ public final class LoginCoordinator implements LiveAuthenticator {
                 new SessionMonitor.Observer() {
                     @Override public void checking() {
                         owner.stopProfile();
+                        owner.initialRoom.complete(Optional.empty());
                         threads.worker.purge();
                         metrics.room = metrics.avatar = false;
                         owner.listener.onSessionHealthChanged(owner.id, SessionHealth.CHECKING);
@@ -429,6 +449,7 @@ public final class LoginCoordinator implements LiveAuthenticator {
                 if (room.isPresent() && !room.equals(previous.roomId())) {
                     publishIdentity(owner, new LoginIdentity(previous.userId(), previous.nickname(), previous.avatar(), room));
                 }
+                owner.initialRoom.complete(room);
                 loadAvatar(owner);
             });
         });

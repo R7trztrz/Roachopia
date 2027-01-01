@@ -12,6 +12,9 @@ public interface LoginListener {
     /** The first notification for each attempt is GENERATING_QR with a fresh ID. */
     void onStateChanged(UUID loginId, LoginSnapshot snapshot);
 
+    /** Session checks do not repeat the login success callback. */
+    default void onSessionHealthChanged(UUID loginId, SessionHealth health) {}
+
     /** Optional enrichment never repeats the successful login transition. */
     default void onIdentityUpdated(UUID loginId, LoginIdentity identity) {}
 

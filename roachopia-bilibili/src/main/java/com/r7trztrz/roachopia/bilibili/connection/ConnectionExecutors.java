@@ -12,12 +12,20 @@ import java.util.concurrent.TimeUnit;
  * @author Simon Tian
  */
 final class ConnectionExecutors implements AutoCloseable {
-    final ScheduledThreadPoolExecutor dispatcher = new ScheduledThreadPoolExecutor(1,
-            work -> new Thread(work, "bilibili-dispatch"));
+    final ScheduledThreadPoolExecutor dispatcher;
+    private final boolean ownsDispatcher;
     final ThreadPoolExecutor network = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(1), work -> new Thread(work, "bilibili-network"));
 
     ConnectionExecutors() {
+        this(null);
+    }
+
+    ConnectionExecutors(ScheduledThreadPoolExecutor shared) {
+        ownsDispatcher = shared == null;
+        dispatcher = ownsDispatcher ? new ScheduledThreadPoolExecutor(1,
+                work -> new Thread(work, "bilibili-dispatch")) : shared;
+        if (!ownsDispatcher) return;
         dispatcher.setRemoveOnCancelPolicy(true);
         dispatcher.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
@@ -25,6 +33,6 @@ final class ConnectionExecutors implements AutoCloseable {
     @Override
     public void close() {
         network.shutdownNow();
-        dispatcher.shutdown();
+        if (ownsDispatcher) dispatcher.shutdown();
     }
 }

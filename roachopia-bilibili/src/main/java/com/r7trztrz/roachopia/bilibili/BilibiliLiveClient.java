@@ -14,7 +14,15 @@ import java.util.concurrent.CompletionStage;
  * @author Simon Tian
  */
 public final class BilibiliLiveClient implements LiveClient {
-    private final ConnectionCoordinator coordinator = ConnectionCoordinator.anonymous();
+    private final ConnectionCoordinator coordinator;
+
+    public BilibiliLiveClient() {
+        this(ConnectionCoordinator.anonymous());
+    }
+
+    BilibiliLiveClient(ConnectionCoordinator coordinator) {
+        this.coordinator = coordinator;
+    }
 
     @Override
     public LivePlatform platform() {

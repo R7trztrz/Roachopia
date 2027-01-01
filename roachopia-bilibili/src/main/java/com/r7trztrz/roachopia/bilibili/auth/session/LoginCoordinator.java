@@ -70,7 +70,12 @@ public final class LoginCoordinator implements LiveAuthenticator {
     private volatile boolean closed;
 
     public LoginCoordinator() {
-        this(new LoginHttpClient(), QrPollingPolicy.DEFAULT, System::nanoTime, new PublicProfiles(), null);
+        this(null);
+    }
+
+    /** A runtime owns the shared dispatcher; the login worker remains independent. */
+    public LoginCoordinator(ScheduledExecutorService dispatcher) {
+        this(new LoginHttpClient(), QrPollingPolicy.DEFAULT, System::nanoTime, new PublicProfiles(), dispatcher);
     }
 
     LoginCoordinator(LoginHttpClient http, QrPollingPolicy policy, LongSupplier clock, Profiles profiles,

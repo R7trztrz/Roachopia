@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
@@ -31,7 +32,7 @@ import static com.r7trztrz.roachopia.core.live.LiveConnectionException.Reason.PR
  * @author Simon Tian
  */
 public final class ConnectionCoordinator implements AutoCloseable {
-    private final ConnectionExecutors executors = new ConnectionExecutors();
+    private final ConnectionExecutors executors;
     private final ConnectionInitializer initializer;
     private final HttpClient http = HttpClient.newHttpClient();
     private final BiConsumer<RoomConnection, ConnectionPlan> opener;
@@ -40,7 +41,7 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private LiveConnectionRequest request;
     private InitializationTask initialization;
     private RoomConnection socket;
-    private CommandDispatcher commands = new CommandDispatcher(executors.dispatcher);
+    private CommandDispatcher commands;
     private ReconnectPolicy policy;
     private ChannelEndpoint previous;
     private long canonicalRoom;
@@ -56,13 +57,29 @@ public final class ConnectionCoordinator implements AutoCloseable {
     private boolean closed;
 
     public static ConnectionCoordinator anonymous() {
+        return create(new ConnectionExecutors());
+    }
+
+    /** Borrow the runtime dispatcher while retaining a separate connection worker. */
+    public static ConnectionCoordinator shared(ScheduledThreadPoolExecutor dispatcher) {
+        return create(new ConnectionExecutors(Objects.requireNonNull(dispatcher)));
+    }
+
+    private static ConnectionCoordinator create(ConnectionExecutors threads) {
         var http = new BilibiliHttpClient();
         return new ConnectionCoordinator(new RoomDiscovery(http),
-                new ChannelDiscovery(http, new AnonymousChannelRequests(http)), RoomConnection::open);
+                new ChannelDiscovery(http, new AnonymousChannelRequests(http)), RoomConnection::open, threads);
     }
 
     ConnectionCoordinator(RoomDiscovery rooms, ChannelDiscovery channels,
                           BiConsumer<RoomConnection, ConnectionPlan> opener) {
+        this(rooms, channels, opener, new ConnectionExecutors());
+    }
+
+    private ConnectionCoordinator(RoomDiscovery rooms, ChannelDiscovery channels,
+                                  BiConsumer<RoomConnection, ConnectionPlan> opener, ConnectionExecutors threads) {
+        executors = threads;
+        commands = new CommandDispatcher(threads.dispatcher);
         initializer = new ConnectionInitializer(rooms, channels, executors);
         this.opener = Objects.requireNonNull(opener);
     }
